@@ -36,7 +36,7 @@ Each character is in one of five groups by its state. The group decides who can 
 | group | states |
 |---|---|
 | solid | standing, walking, aiming, crouch, landing, stop_pause, standing_b (and states outside milestone 2) |
-| flying | getting_up, falling, sliding, tumbling, blown, blown_b, dying, drowning, and the shot states charging, firing, after_shot, idle_d, rope_shot |
+| flying | getting_up, falling, sliding, tumbling, blown, blown_b (03; set only by a water skim, 02), dying, drowning, and the shot states charging, firing, after_shot, idle_d, rope_shot |
 | jumping | jumping (and states outside milestone 2) |
 | roping | rope, rope_fall (and states outside milestone 2) |
 | other | one state outside milestone 2 |
@@ -280,7 +280,9 @@ removed when it reaches the kill line. Rows show `drowning` for that whole time.
    - its outline meets nothing from now on: it passes through land and characters, and characters
      pass through it (it is in the flying group);
    - blasts skip it (07), and the fall checks of 03 no longer apply (they are for other states).
-3. **Sinking** (every later frame). The physics pass runs with the water step every frame:
+3. **Sinking** (every later frame). The physics pass runs with the water step every frame, wherever
+   the character is, even if it was thrown above the water line again in the frame it entered (it never
+   gets out; 02, "Water"):
    vx = mul(vx, d), vy = mul(vy, d) + 19660, then the move, which meets nothing. There is no skim
    (the flag was already 1) and no gravity. d is the character's water damping.
 4. **Removed** (behaviour step). In 03, step 5, the first behaviour step whose position (after
@@ -294,13 +296,15 @@ removed when it reaches the kill line. Rows show `drowning` for that whole time.
    is not an idle state), so settling waits until it is removed.
 
 **Columns while drowning:** `state` drowning; x, y, vx, vy as computed in step 3; health 0;
-`present` 1; `list_index` as for any body. Everything else is carried unchanged from the row before
-(facing, the fall-hurt value, max_ax / max_ay, the clocks). If the character had the turn, the turn
+`present` 1; `list_index` as for any body; the rolling angle turns in every pass as 02 says ("The
+rolling angle", with the speeds after the move): 36,070 of 36,070 recorded drowning rows. Everything
+else is carried unchanged from the row before (facing, the fall-hurt value, max_ax / max_ay, the
+clocks). If the character had the turn, the turn
 ends (turn logic, given by the case). Whether an input event could still act in these rows was
 not checked; no recorded case needs it.
 
 **The water damping d** is a per-character constant (02 already says so). Recorded values lie
-between 49152 and 52377 (0.75 to 0.80), different for each character, and the same in the water step
+between 49152 and 52416 (0.75 to 0.80), different for each character, and the same in the water step
 that comes before the state changes and in every drowning row. It is not derived from anything in the cases, so it is
 proposed as a given header value per character, `c<k>_water_damping`.
 
@@ -574,10 +578,6 @@ random sequence (00), so a program that tracks the sequence must make them:
 - An exchange of speeds when the struck character is jumping, falling or in the tumbling group.
   This cannot happen with the recorded settings, because only solid characters are ever struck.
 - The state outside milestone 2 that takes only pushes and ignores contacts.
-- `blown_b`: a second blown state that nothing in milestones 1 and 2 enters (not blasts, knocks,
-  02 or 03; it comes from a hit outside milestone 2). Where it appears it follows every rule of
-  blown (group, knocks, contacts, fall damage). Recorded once in 425 games. 03 and 05 need no
-  word for it; the mentions in this file can be read as "blown".
 - More than one character dying in the same settle: the next one waits for a new settle. Recorded
   only as single deaths separated by settles.
 - A projectile touching a dying or drowning character.

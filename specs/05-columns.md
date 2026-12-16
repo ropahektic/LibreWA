@@ -175,12 +175,13 @@ exists. The terms are these.
 | carve_left, carve_top, carve_right, carve_bottom | the carvable rectangle (pixels; right and bottom not included) | 0 0 1920 696 (also 0 8 1920 696, 8 8 1912 688) | 07 |
 | land_indestructible | whole-map indestructible option (0 = off) | 0 | 07 |
 | bodies | number of characters in the run (each has its own column group) | | |
-| c<k>_water_damping | the water damping d of character k (08, "Drowning"), one key per character | 49152 .. 52377 | 02, 08 |
+| c<k>_water_damping | the water damping d of character k (08, "Drowning"), one key per character | 49152 .. 52416 | 02, 08 |
 
 ### New state words
 
 `charging`, `firing`, `after_shot` (06), and `idle_d` (a second state after the shot, 08). The words
-of 03 keep their meaning; `blown` and `tumbling` are what a blast sets (07).
+of 03 keep their meaning; `blown` and `tumbling` are what a blast sets (07). `blown_b` is what a
+water skim sets (02, "Water"; 03 gives its rules: those of blown).
 
 ### When `list_index` is taken
 

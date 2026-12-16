@@ -23,6 +23,7 @@ character that is not on the rope, plus what each state change does. Flight itse
 | rope | hanging on the rope (04) |
 | rope_fall | let go of the rope (04) |
 | blown | thrown by a blast; flies like tumbling (02) and stands when it stops |
+| blown_b | thrown off the water by a skim (02, "Water"); every rule of blown holds for it: the tumbling group in contacts (its first contact on any face but top makes it sliding or tumbling, 02), the flying group (08), and the blown rules of steps 8 and 9 below |
 | drowning | in the water, sinking to the kill line (08, "Drowning") |
 
 These words are the values of the case column `state` (05). Any other value in a case means the
@@ -111,11 +112,11 @@ In this order (parts for the rope are in 04):
    - landing: if finished, standing.
    - getting_up: if finished, standing.
    - sliding: if not moving, getting_up (normal or long variant, "Clocks").
-   - blown: vx < -26214 makes the facing -1 and vx > 26214 makes it +1 (every frame, no 10-frame
+   - blown, blown_b: vx < -26214 makes the facing -1 and vx > 26214 makes it +1 (every frame, no 10-frame
      limit; vx as it is now).
    - other states: nothing that moves the character.
 9. **Final check** on the state as it is now:
-    - jumping, falling, tumbling, blown, rope_fall: if not moving, standing. (Also, when it becomes
+    - jumping, falling, tumbling, blown, blown_b, rope_fall: if not moving, standing. (Also, when it becomes
       standing here: the turn's "rope attached" mark (04) is cleared unless a rope shot is
       flying.)
     - rope: nothing.

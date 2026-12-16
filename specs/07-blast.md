@@ -16,6 +16,10 @@ so within a frame:
 4. every character's behaviour step, in the state the blast left it in;
 5. the frame counter goes up.
 
+No blast happens under water: a projectile in the water never goes off (06, "Nothing goes off
+under water"), and drowning characters are skipped by blasts (below) and removed at the kill line
+without one (08).
+
 The characters are met by the blast where their own physics pass of this frame left them (the
 case columns `mid_x`, `mid_y`), with the speed they have then (`mid_vx`, `mid_vy`). In the blast
 frame no character is moved by it; the push changes speeds only, and the next frame's physics

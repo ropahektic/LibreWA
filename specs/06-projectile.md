@@ -286,6 +286,13 @@ character's behaviour step (07, "When"). In it, in this order:
    removed: no blast. (8 recorded shots drowned this way.)
 4. **Spent**: a spent projectile goes off now at its position (x, y) and is removed (07).
 
+**Nothing goes off under water.** Once its "in water" flag is 1, a projectile never blasts: its
+fuse stops (step 1), so it cannot run out there; from then on its outline meets nothing, so no
+contact can spend it; and it sinks with the water step, drawn as it is, until it reaches the kill
+line, where step 3 removes it without a blast. A skim (the flag stays 0) is not "in water".
+(Recorded: 8 shots drowned, none blasted after reaching the water. A contact in the very pass in
+which the flag is set was not recorded.)
+
 Leaving the map at the sides or the top does nothing by itself: the land outside the grid is
 empty (01), so the projectile flies on, falls, and ends in the water or on the fuse.
 

@@ -140,7 +140,8 @@ does.
 ### Sliding, tumbling and blown ("tumbling group")
 
 (Blown is the state of a character thrown by a blast; milestone-1 runs may start in it. Its first
-contact handled here turns it into sliding or tumbling by step 5.)
+contact handled here turns it into sliding or tumbling by step 5. Everything said here for blown
+holds for blown_b too, the state a water skim sets ("Water").)
 
 In this order:
 1. The largest contact speeds since the character last stood are updated: max_ax = max(max_ax,
@@ -225,18 +226,71 @@ right, and either change records the frame number. The vx used is the one after 
 
 ## Water
 
-Characters are subject to the water step when the pixel row of y is below the water line
-(`water_line`, strictly greater). Then, instead of gravity:
-- If the "in water" flag was 0 before this frame and the character skims (abs(vy) times 3 is less
-  than abs(mul(vx, skim factor)), abs(vy) < 8 px and abs(vx) > 6 px) and the outline is free at
-  (x, water line), it skims: vx = mul(vx, 52428), y = water line * 65536, vy = -vy, and the
-  gravity step then runs normally.
-- Else vx = mul(vx, water damping), vy = mul(vy, water damping) + 19660, and the "in water" flag
-  becomes 1.
-A character with the "in water" flag becomes drowning in its behaviour step and sinks to the kill
-line (08, "Drowning"); milestone-1 runs stop there. (The water damping is the per-character
-header value `c<k>_water_damping` (05, 08). The skim factor is a per-character constant not yet
-specified, so a skim is not expected to be exact yet.)
+**Which step.** A character whose "in water" flag was 0 before this frame takes the water step,
+instead of gravity, when the pixel row of y is below the water line (`water_line`, strictly
+greater) at the start of its pass. Once the flag has been 1, the character never leaves the water:
+it takes the plain water step (below) in every later frame, wherever it is, and it is drowning
+(08, "Drowning").
+
+**The skim.** If the flag was 0 before this frame, the character first tries to skim. All of these
+must hold, with vx and vy as they are at the start of the pass (before any gravity):
+- abs(mul(vx, 131072)) > 3 * abs(vy) (131072 is the skim factor, 2.0: in effect 2 * abs(vx) >
+  3 * abs(vy));
+- abs(vy) < 524288 (8 px);
+- abs(vx) > 393216 (6 px);
+- the outline (01) is free at (x, water line * 65536).
+Then:
+- vx = mul(vx, 52428) (0.8 of it is kept);
+- y = water line * 65536 (x is unchanged);
+- vy = -vy;
+- the "in water" flag stays 0;
+- the state becomes blown_b (a state change, with its effects: a rope is let go, 03);
+- health does not change, and the skim itself changes neither the fall-hurt value (only the rope
+  effect of 03 can) nor the facing (the behaviour step's blown_b rule can, 03).
+Then gravity acts in the same frame as usual (vy = -vy + gravity), and the rest of the pass runs
+normally: the move from the water line with the new speeds, with contacts as for any blown_b
+character (tumbling group), the speed cap and the support check.
+
+Because each skim keeps 0.8 of vx and turns vy upward, the character flies on and may come down
+on the water again. Each new arrival is tested the same way; so the speed and the angle to the
+surface decide whether, and how many times in a row, it skims.
+
+**The plain water step** (no skim): vx = mul(vx, d), vy = mul(vy, d) + 19660, and the "in water"
+flag becomes 1. d is the character's water damping, the header value `c<k>_water_damping` (05, 08),
+between 49152 and 52416 in the recorded games. There is no gravity in that frame. The move then
+runs; from the behaviour step of the same frame on the character is drowning (08), and every later
+pass is this water step followed by a move that meets nothing.
+
+A character never touches the water without either skimming or drowning: there is no third case.
+Milestone-1 runs stop at the water.
+
+**Measured** (all 425 games, every frame in which a character with the flag 0 started below the
+water line: 1,107):
+- the skim factor read 131072 for all 2,966 characters and never changed during a game; it is a
+  constant, not a per-character value;
+- the four conditions predicted 10 skims and 1,097 plain water steps, and every one happened as
+  predicted;
+- 10 skims, 10 exact: 9 with a free move (vx, vy, x and y after the pass exactly as above), 1 on
+  the rope whose move had a side contact afterwards, exact with the tumbling group's rebound
+  (vx = -(mul(668798, 39321)) = -401272, vy = mul(-207470, 62914) = -199170; the speed then made it
+  tumbling, 02);
+- from tumbling 6, blown 1, blown_b 2, rope 1; all ended blown_b (the rope one tumbling after its
+  contact); health and the fall-hurt value unchanged in all 10; one character with facing +1 and
+  vx = -414823 had facing -1 after the frame (03, the blown_b rule), the other 8 kept it; the turn
+  ended in the rope case only. That turn end is not a rule of the skim: it is turn logic, given by
+  the case (`in_turn_end`, 05), like every turn end;
+- three characters skimmed twice in a row, each time keeping 0.8 of vx (530868, 424687, 339744;
+  819200, 655350, 524272; 836011, then -401272 after the contact, then -321013); none three times;
+- all 1,097 plain water steps became drowning in the same frame; no character got out.
+
+Worked example (recorded). A tumbling character starts the frame at y = 45850657 (pixel row 699,
+the water line is 696) with vx = 424823, vy = 247230 and the flag 0.
+- 2 * 424823 = 849646 > 3 * 247230 = 741690; 247230 < 8 px; 424823 > 6 px; the outline is free at
+  the water line: it skims.
+- vx = mul(424823, 52428) = 339853; y = 696 * 65536 = 45613056; vy = -247230.
+- Gravity: vy = -247230 + 15728 = -231502.
+- The move is free: x = 38084068 + 339853 = 38423921, y = 45613056 - 231502 = 45381554.
+- Recorded after the pass: (38423921, 45381554), speed (339853, -231502), state blown_b.
 
 ## Coming to rest
 
