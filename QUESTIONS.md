@@ -36,6 +36,23 @@ Milestone 2. The code does what is written here until it is answered:
     - In t099 the aim also moves in firing, after_shot and shot_done (rows 36104 to 36110, down held).
       `o<j>_aim_moves` speaks of aiming only.
 
+74. **A slider that meets land and somebody at the same step**: a plain knock works, but not this. Floor from
+    row 177, and from row 176 at columns 194 and up. A slider from (188.0, 170.99998) with vx 200000
+    comes to the edge of one row. Somebody stands on the higher ground at (200.0, 169.99998). In the next
+    test position both the edge and that character block. By 08, "Land first", the contact is with the
+    land. The step over the edge (02) is then blocked by the character, as 08 has every outline test see
+    it. So the slider is thrown back with vx -110587, and the other one is not touched. Message
+    2026-12-16-08 says a slider is never stopped by somebody who stands. Is it a knock here too? If so,
+    does the character come before the land, or is it met by the step over the edge?
+75. **Which outline tests see the character that was just hit?** By message 2026-12-16-08 a jumper bounces off
+    somebody beside it, so the test for ground one row lower (02, left or right face) leaves that
+    character out in the code, though 08 says that every outline test sees solid characters. Not
+    said, and left as 02 has it with the character seen as land:
+    - a falling character with the same side contact lands on the other one's shoulder;
+    - a jumper that touches the shoulder with its bottom face (6 rows higher at 8 columns, 10 at 7, 13 at
+      6) lands there;
+    - a jumper that rises and touches with its top face, 5 to 8 rows lower, stops with both speeds 0.
+
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered

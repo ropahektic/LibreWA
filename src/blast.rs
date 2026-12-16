@@ -13,6 +13,8 @@ use crate::vector::Vector;
 
 /// Characters pushed this fast (horizontal plus vertical) fly off; slower ones tumble.
 const BLOWN_SPEED: Fixed = Fixed::from_pixels(7);
+/// How much of a push a grave takes: 32768.
+const GRAVE_SHARE: Fixed = Fixed::ratio(1, 2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Blast {
@@ -53,7 +55,7 @@ impl Blast {
         if matches!(character.state, State::Dying | State::Drowning) {
             return;
         }
-        let (damage, push) = self.effect_at(character.position);
+        let (damage, push) = self.effect_at(character.position, Fixed::ONE);
         character.velocity = character.velocity + push;
         if character.state == State::Rope && self.reaches_rope(character) {
             let_go(character, rules);
@@ -63,19 +65,20 @@ impl Blast {
         }
     }
 
-    /// Pushes a grave up or down, as hard as it would push a character there.
+    /// Pushes a grave up or down, half as hard as it would push a character there.
     pub fn push_grave(&self, grave: &mut Grave) {
         if !grave.lost {
-            grave.speed_down += self.effect_at(grave.position).1.y;
+            grave.speed_down += self.effect_at(grave.position, GRAVE_SHARE).1.y;
         }
     }
 
-    /// The damage and the push at this place. Where there is no damage there is no push.
-    fn effect_at(&self, position: Vector) -> (i32, Vector) {
+    /// The damage at this place, and the push for a body that takes this `share` of it. Where there is
+    /// no damage there is no push.
+    fn effect_at(&self, position: Vector, share: Fixed) -> (i32, Vector) {
         let offset = position - self.center;
         let distance = offset.coarse_length();
         let damage = self.damage_at(distance);
-        (damage, self.push(offset.divided_by_length(distance), damage))
+        (damage, self.push(offset.divided_by_length(distance), damage, share))
     }
 
     /// The share of the reach that is left at this distance is the share of the damage done.
@@ -89,9 +92,14 @@ impl Blast {
     }
 
     /// The speed given in `direction`, a vector of length 1.
-    fn push(&self, direction: Vector, damage: i32) -> Vector {
-        let along = |part: Fixed| part.fraction_of(damage, 5).fraction_of(self.strength, 100);
+    fn push(&self, direction: Vector, damage: i32, share: Fixed) -> Vector {
+        let along = |part: Fixed| self.share_of_push(part.fraction_of(damage, 5), share);
         Vector::new(along(direction.x), along(direction.y))
+    }
+
+    /// The share comes before the strength, and each of the two rounds on its own.
+    fn share_of_push(&self, full: Fixed, share: Fixed) -> Fixed {
+        full.scaled_by(share).fraction_of(self.strength, 100)
     }
 
     /// Takes health and breaks off whatever the character was doing.
@@ -157,6 +165,21 @@ mod tests {
     }
 
     #[test]
+    fn a_grave_takes_half_the_push_rounded_down() {
+        let pushed = |strength, push, share| {
+            let blast = Blast { strength, ..Blast::of_bazooka(Vector::ZERO) };
+            blast.share_of_push(Fixed::from_units(push), share).units()
+        };
+        // The four recorded pairs.
+        for (full, half) in [(49181, 24590), (253075, 126537), (371265, 185632), (-87162, -43581)] {
+            assert_eq!(pushed(100, full, GRAVE_SHARE), half);
+            assert_eq!(pushed(100, full, Fixed::ONE), full);
+        }
+        // Down is toward minus infinity, and comes before the strength: -3 gives -2, and half of that.
+        assert_eq!([pushed(100, -3, GRAVE_SHARE), pushed(50, -3, GRAVE_SHARE)], [-2, -1]);
+    }
+
+    #[test]
     fn a_grave_only_gets_the_push_up_or_down() {
         // The same place as in the first worked example, where a character gets (-584660, 164183).
         let blast = Blast::of_bazooka(vector(34668544, 6537435));
@@ -164,7 +187,7 @@ mod tests {
         let before = Grave { speed_down: Fixed::from_units(1000), ..Grave::rising_from(place, 0) };
         let mut grave = before.clone();
         blast.push_grave(&mut grave);
-        let speed_down = Fixed::from_units(1000 + 164183);
+        let speed_down = Fixed::from_units(1000 + 82091);
         assert_eq!(grave, Grave { speed_down, ..before.clone() });
 
         for (far, lost) in [(103, false), (0, true)] {

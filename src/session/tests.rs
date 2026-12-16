@@ -156,7 +156,7 @@ fn damaged_recordings_are_refused() {
         recording.and_then(|recording| recording.replay()).is_err()
     };
     assert!(!damaged("", ""));
-    assert!(damaged("loam recording 8", "loam recording 7"));
+    assert!(damaged("loam recording 9", "loam recording 8"));
     assert!(damaged("rope 462", "rope long"));
     assert!(damaged("rope 462", "rope 0"));
     assert!(damaged("map caves 3", "map caves 4"));

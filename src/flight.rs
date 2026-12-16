@@ -134,7 +134,7 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
             Obstacle::Character(struck) => {
                 let has_turn = orders[struck].situation.has_turn;
                 let (mover, other) = bodies.pair_mut(number, struck);
-                contact::run_into(mover, other, has_turn, face, &obstacles, scene);
+                contact::run_into(mover, other, struck, has_turn, face, &obstacles, scene);
                 let was_set_going = other.state.group() == Group::Flying;
                 bodies.regroup(number);
                 bodies.regroup(struck);

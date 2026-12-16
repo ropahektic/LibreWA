@@ -50,6 +50,7 @@ pub fn respond(character: &mut Character, face: Face, obstacles: &Obstacles, sce
 pub fn run_into(
     mover: &mut Character,
     struck: &mut Character,
+    struck_number: usize,
     struck_has_turn: bool,
     face: Face,
     obstacles: &Obstacles,
@@ -66,6 +67,10 @@ pub fn run_into(
         State::Jumping if is_right_below(mover, struck) => {
             struck.velocity = Vector::new(Fixed::ZERO, mover.velocity.y);
             struck.tumble();
+        }
+        // It bounces off somebody beside it, and does not land on that round shoulder.
+        State::Jumping if face.is_side() => {
+            respond(mover, face, &obstacles.without(struck_number), scene)
         }
         _ => respond(mover, face, obstacles, scene),
     }
@@ -227,6 +232,7 @@ mod tests {
     use crate::controls::Orders;
     use crate::land::tests::{flat_floor, land_where};
     use crate::land::Land;
+    use crate::obstacles::Bystander;
     use crate::rules::Rules;
     use crate::world::World;
 
@@ -459,6 +465,46 @@ mod tests {
         let jumper = world.character(2);
         assert_eq!((jumper.state, jumper.position.x.units()), (State::Jumping, 199 * 65536));
         assert_eq!(jumper.velocity.x.units(), 471845);
+    }
+
+    #[test]
+    fn a_jumper_does_not_land_on_the_shoulder_of_somebody_beside_it() {
+        // Both stand 6 rows lower. At 8 columns the outlines are just apart there, and one row lower
+        // they touch, as ground under the jumper would.
+        let standers =
+            [190, 210].map(|column| body(State::Standing, at(column, 106), Vector::ZERO));
+        let jumper = body(State::Jumping, at(200, 100), vector(20 * 65536, 0));
+        let land = land_where(|column, row| row >= 113 && !(192..=208).contains(&column));
+        let [left, right] = standers;
+        let world = after_a_frame(land, &[left, right, jumper], None);
+        // Thrown back at column 202 and, in the same frame, at 198, which is the second contact.
+        let jumper = world.character(2);
+        assert_eq!((jumper.state, jumper.position.x.units()), (State::Jumping, 198 * 65536));
+        assert_eq!(jumper.velocity.x.units(), 471845);
+        for number in [0, 1] {
+            let struck = world.character(number);
+            assert_eq!((struck.state, struck.velocity), (State::Standing, Vector::ZERO));
+        }
+    }
+
+    #[test]
+    fn a_jumper_beside_somebody_still_lands_on_land() {
+        let place = at(192, 100);
+        let stander = Bystander { number: 0, position: at(200, 106) };
+        let after = |land: &Land| {
+            let obstacles = Obstacles::from(place, land, &[stander]);
+            let scene = Scene { frame: 100, land, rules: &Rules::default() };
+            let mut jumper = body(State::Jumping, place, vector(400000, 0));
+            let mut struck = body(State::Standing, stander.position, Vector::ZERO);
+            run_into(&mut jumper, &mut struck, 0, false, Face::Right, &obstacles, &scene);
+            (jumper.state, jumper.velocity.x.units())
+        };
+        assert_eq!(after(&land_where(|_, row| row >= 107)), (State::Landing, 0));
+        assert_eq!(after(&land_where(|_, row| row >= 113)), (State::Jumping, -239996));
+    }
+
+    fn at(column: i32, row: i32) -> Vector {
+        Vector::ZERO.offset_pixels(column, row)
     }
 
     #[test]

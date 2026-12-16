@@ -35,6 +35,15 @@ impl<'a> Obstacles<'a> {
         Obstacles { land, bystanders: bystanders.iter().filter(is_apart).copied().collect() }
     }
 
+    /// The same, as if the character with this number were not there.
+    pub fn without(&self, number: usize) -> Obstacles<'a> {
+        let is_other = |other: &&Bystander| other.number != number;
+        Obstacles {
+            bystanders: self.bystanders.iter().filter(is_other).copied().collect(),
+            ..*self
+        }
+    }
+
     /// What a character at `place` would touch. Land comes before anybody who stands there too.
     pub fn at(&self, place: Vector) -> Option<Obstacle> {
         if self.land.blocks(place) {

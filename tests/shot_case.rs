@@ -173,6 +173,53 @@ fn each_character_sinks_by_its_own_damping() {
     assert_eq!(run(&["step", path_text(&case)]), free);
 }
 
+/// The worked example of a knock in spec 08: the slide touches the floor and then somebody who stands
+/// there. It is not stopped by that, and takes the other one along.
+#[test]
+fn a_slide_into_somebody_is_a_knock_in_both_modes() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("knock_case");
+    fs::create_dir_all(&folder).unwrap();
+    let case = folder.join("shot.tsv");
+    fs::write(folder.join("shot.pbm"), land_image()).unwrap();
+
+    let (mut names, mut first) = (Vec::new(), Vec::new());
+    add_columns("", PROJECTILE, &mut names, &mut first);
+    first.iter_mut().skip(1).for_each(|value| *value = "0".to_string());
+    // The slider is at (200.0, 170.99998), and the stander 10 pixels to the left.
+    let on_floor = CHARACTER.replace("y 11141120", "y 11206655");
+    let slider = on_floor.replace("vx 0", "vx -65613").replace("rest_counter 1", "rest_counter 0");
+    let stander = "x 12451840 list_index 1 state standing has_turn 0 weapon none";
+    add_columns("c0_", stander, &mut names, &mut first);
+    add_columns("c0_", &on_floor, &mut names, &mut first);
+    let who = "x 13107200 list_index 2 state sliding has_turn 0 weapon none";
+    add_columns("c1_", who, &mut names, &mut first);
+    add_columns("c1_", &slider, &mut names, &mut first);
+
+    let header = HEADER.replace("bodies 3", "bodies 2");
+    let (names, first) = (names.join("\t"), first.join("\t"));
+    let rows = vec![first.as_str(); ROWS].join("\n");
+    fs::write(&case, format!("{header}{names}\n{rows}\n")).unwrap();
+    let free = run(&["free", path_text(&case)]);
+    let table: Vec<Vec<&str>> = free.lines().map(|line| line.split('\t').collect()).collect();
+    let values = |row: usize, wanted: [&str; 4]| {
+        wanted.map(|name| {
+            let column = table[0].iter().position(|column| *column == name).unwrap();
+            table[row][column]
+        })
+    };
+    let struck = ["c0_state", "c0_vx", "c0_vy", "c0_x"];
+    let mover = ["c1_state", "c1_vx", "c1_vy", "c1_list_index"];
+    assert_eq!(values(1, struck), ["sliding", "-62988", "0", "12451840"]);
+    assert_eq!(values(1, mover)[..3], ["sliding", "-62988", "0"]);
+    // Both go on from there, and lose the same speed to the floor: -62988 * 62914 / 65536.
+    assert_eq!(values(2, struck)[..2], ["sliding", "-60468"]);
+    assert_eq!(values(2, mover)[..2], ["sliding", "-60468"]);
+
+    let (_, predicted) = free.split_once('\n').unwrap();
+    fs::write(&case, format!("{header}{names}\n{first}\n{predicted}")).unwrap();
+    assert_eq!(run(&["step", path_text(&case)]), free);
+}
+
 /// The first character dies, and its grave falls through the hole into the water. In the frame in
 /// which it gets there, its neighbour goes off. The grave feels that only if both are in one team,
 /// as it acts right after its team, and from then on takes no blasts any more.
