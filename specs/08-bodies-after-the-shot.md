@@ -589,7 +589,10 @@ The moment a death starts comes from turn logic. It is not movement, so cases gi
 A few weapons can be used while jumping. Fire with such a weapon in the jumping state uses it at
 once. In the recordings this was always one weapon, whose own effect belongs to a later weapon spec. Only the character's clocks are described here. That effect can also move another character near it in the same frame (recorded once). It is not
 a contact and no rule here gives it; a run in which this weapon's use moves another character
-cannot be predicted from these specs.
+cannot be predicted from these specs. `jump_after_fire` and `land_after_fire` belong to this weapon (`jump_weapon`) alone. Another
+weapon used in a jump (`o<j>_in_air` 1, 05; t030) sets the power (3276 there) and changes nothing
+else: the clock kind stays as it was and the landing is chosen by speed as usual (land_short in
+t030). This rests on that one run.
 
 **`jump_after_fire`:**
 - The state stays jumping and the speeds are not changed.

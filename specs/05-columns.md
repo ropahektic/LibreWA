@@ -314,8 +314,18 @@ those):
 - kind E (t081, t082): not charged, power 0. Its after_shot is not seen: the turn ends in the frame
   of the press, and the end of a turn makes a character in a shot state stand (04, "When the turn
   ends"). So `o<j>_after_shot` of 0 is not what those rows show.
-- other kinds in t039, t060, t076 are only selected or held up without keys; their aim did not
-  move (no limit reached).
+- other kinds in t039, t060, t076 are only selected, held up, or stepped by 512 a few times
+  (t039 59904 -> 60416, t060 43008 -> 43520), never fired and never at a limit: the full range
+  serves for them.
+- An unknown value stands as: aim range 0 .. 65536 (claims nothing), charged 0, power 0,
+  after_shot -1, in_air 0. A run in which an unknown value would matter is dropped from the
+  export. Should a program still meet `o<j>_after_shot` -1, it predicts as with 0 and reports
+  the difference there; it does not refuse the case.
+- Use from the attached rope (the fire event in state rope, 04, "Keys"): not inside any 1g run (48
+  runs end the row before, `to_weapon`). What such a use does is not recorded yet; a later weapon
+  spec will give it, for the weapons that can be used there. No key for now; if such runs are wanted, a key
+  `o<j>_on_rope` (1: usable there). The fire events with an `other` weapon selected in rope_fall
+  (t004, t014, t060, t099: 21 seen) shoot the rope again, as 04 says, whatever the weapon.
 - Left out: the kind of t099. One press gives it many shots, with the aim moving between them;
   it would need more keys. Drop t099.
 
