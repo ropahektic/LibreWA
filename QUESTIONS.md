@@ -1,6 +1,7 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e and 2a are exact.
+Of the whole turns (1g), 84 of 106 are; see 64 to 70 for the others.
 
 ## Open
 
@@ -12,24 +13,46 @@ Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e a
 
 Milestone 2. The code does what is written here until it is answered:
 
-59. **Getting into the water on the rope without a skim**: 02, "Water" gives such a character the plain
-    water step, and "the move then runs". 04, "The physics pass on the rope" puts the swing in the place
-    of the move while the rope is attached. Which one runs in that single frame, before the behaviour
-    step lets the rope go? And does the angle roll on, or follow the rope? The code does the plain
-    move of 02, with its contacts, and the angle rolls on.
+59. **The water step on the rope**: the main point is answered (02, "Water"; 04, "The physics pass on the
+    rope"; 08, "Drowning", step 1): the water test comes first, and a skim lets the rope go. Not
+    recorded is whether the pass with a water step swings or makes the plain move. The code does the
+    plain move of 02, with its contacts, and the angle rolls on.
 60. **Who is in which team**: a grave acts right after its own team (08, "Its behaviour step"), but no
     column or header key tells the teams. The rule is in the code, and `step` and `free` take all
     characters of a run for one team, so there the graves act last. It matters only if somebody of a
     later team goes off in the frame in which a grave gets into the water.
-61. **The place of a weapon select among the events** (03, "Open: the place of a weapon select"): the code
-    takes it first, before all other events, so the whole frame goes by the new weapon. With up or down
-    held, the aim first goes to the rope's floor and then takes its step. The place is the first line of
-    `obey` in `src/controls.rs`.
-62. **The idle count after a select in `rope_shot`**: 03 says that "it goes on counting" there, as step 3
-    has it. But `weapon_in_use` is 1 in that state (04, "A shot is a weapon use in progress"), and then
-    step 3 does not count. The code sets it to 0 and leaves it there. What did the rows show?
 63. **A select while weapons are not enabled**: the idle count raises a weapon only with `weapons_on` 1.
     For a select 03 does not ask for that, so the code does not either.
+
+From the whole turns (1g). The code has no rule for these, and 22 of the 106 runs are not exact:
+
+64. **Aiming `other` weapons with up and down** (this is 7 again; t004, t005, t013, t014, t039, t051, t060,
+    t076, t096, t099): with some of them the keys start the aiming and move the aim by 512, as with the
+    bazooka. In other frames the aim stays where it is: at 40960 with up held (31 frames), at 55296 with
+    up (8), at 32768 with down (8). Those may be fixed aims, or limits. In t005 and t076 the key
+    starts the aiming, and in t005 the aim goes from 32768 to 40960 with it. With `weapon_raised` 0 a
+    standing character does nothing (14 frames). `weapon` is `other` for all of these, so no rule can
+    tell them apart. Can the cases say whether the aim of the weapon can be moved, and which aim it
+    brings along? And within which limits does it move?
+65. **Firing `other` weapons** (t004, t013, t016, t051, t081, t082, t096, t099; in a jump t030): some go
+    from aiming to `firing` at once, with the power unchanged (t081) or 3276 (t016, from standing). t013
+    charges like the bazooka. `after_shot` lasts up to 26 rows, or `firing` ends in `standing`
+    (t081), or `shot_done` goes back to `firing` (t099). In t030 the press in a jump sets the power to
+    3276. This needs their specs, or words that tell them apart.
+66. **The rope's aim floor at a select** (t002, t011, t024, t105): 03 has a select of the rope raise every aim
+    below the floor. In 1g it does so in aiming (3 of 3), but not in walking (3 of 3) or landing
+    (1 of 1), where the aim stays at 11776 to 27648. Does it hold only for aiming, and for standing by
+    the entry rule of 04? The code still follows the text of 03.
+67. **A select in the frame in which a shot from the air attaches** (t024 frame 36386, t094 frame 21933): the
+    idle count keeps its 5 and its 4, where 03 sets it to 0. In another run (the jump at frame 33007)
+    it goes from 1 to 0. Are the two among the late selects of 03, and do those not reset it?
+68. **An idle count that starts again by itself** (t009 frame 15281): aiming with the rope, no event on the
+    row, and 500 is followed by 1. The 8 other recorded counts that reach 500 go on.
+69. **A hard-landing mark that goes away early** (t043 frame 41504): still getting up, no event on the row,
+    and `hard_landing` goes from 1 to 0. 03 clears it only on entering standing.
+70. **A turn that ends on the rope** (t089 frame 15899): `turn_end_hold` is 0 and the turn was not paused,
+    which 04 says never happens. The character is tumbling on the next row, with the angle 0, its speed
+    kept and the rope gone. What ended the turn, and is tumbling the rule?
 
 A case with `aim_fold_rule` on, or with `turn_end_hold` 1 to 3, is refused, because 04 does not cover
 these values.
@@ -83,6 +106,10 @@ these values.
     needs `weapons_on`, and `weapon_in_use` stays 0.
 58. **The worked example of the grave's movement**: 08, corrected there. The contact at y = 41578961 is
     the second.
+61. **The place of a weapon select among the events**: 03, "Input events". It comes first, before the held
+    keys and every other event. How the 98 late ones show on their row is not checked by a case; see 67.
+62. **The idle count after a select in `rope_shot`**: step 3 as it stands. In 1g all 57 of these selects come
+    in the frame in which the shot attaches. `weapon_in_use` is 0 by then, so it counts to 1.
 34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.

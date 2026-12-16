@@ -200,6 +200,11 @@ impl Bodies {
         self.list.push(Body::Projectile(projectile));
     }
 
+    /// Goes on without the projectiles, for a world that is to hold nothing but characters.
+    pub fn forget_projectiles(&mut self) {
+        self.list.retain(|body| !matches!(body, Body::Projectile(_)));
+    }
+
     /// Tells a grave its place, if it is known from elsewhere.
     pub fn set_grave_place(&mut self, number: usize, list_position: i32) {
         if let Some(grave) = self.graves_mut().find(|grave| grave.number == number) {

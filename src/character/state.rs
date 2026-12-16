@@ -57,7 +57,7 @@ pub enum State {
 impl State {
     const NAMES: [(State, &'static str); 24] = [
         (State::Standing, "standing"),
-        (State::StandingAfterTurn, "standing_b"),
+        (State::StandingAfterTurn, "standing_alt"),
         (State::Aiming, "aiming"),
         (State::Walking, "walking"),
         (State::StopPause, "stop_pause"),
@@ -74,7 +74,7 @@ impl State {
         (State::Charging, "charging"),
         (State::Firing, "firing"),
         (State::AfterShot, "after_shot"),
-        (State::ShotDone, "idle_d"),
+        (State::ShotDone, "shot_done"),
         (State::Blown, "blown"),
         (State::BlownOffWater, "blown_b"),
         (State::Dying, "dying"),

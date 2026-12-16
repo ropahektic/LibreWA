@@ -115,6 +115,8 @@ pub struct Situation {
     pub starts_dying: bool,
     /// The turn is over when this frame ends.
     pub turn_ends: bool,
+    /// Health that the character is given in this frame.
+    pub health_gained: i32,
 }
 
 /// Everything one character is told for one frame.
@@ -130,9 +132,9 @@ pub struct Orders {
 ///
 /// Returns the projectile that the fire key sent off, if it did.
 pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Option<Projectile> {
-    // Nobody knows yet where among the events a select has its place. This line alone decides it
-    // (question 61).
+    // A select comes before every other event, so that all of them find the new weapon.
     select_weapon(character, &mut orders.situation, rules);
+    character.health += orders.situation.health_gained;
 
     let Orders { controls, situation } = &*orders;
     if gives_something_to_do(controls, situation) {

@@ -1,13 +1,16 @@
 //! Reading case files: a recorded run and the land around it.
 
+use crate::words::{read, Words};
 use loam::aim::GroundAim;
 use loam::{Character, Fixed, Land, Roof, RopeRules, Rules, World};
 use std::fs;
 use std::path::Path;
 use std::str::FromStr;
 
-/// One recorded run. Values stay text until somebody needs them.
+/// One recorded run. Values stay text until somebody needs them, but in the new words throughout.
 pub struct Case {
+    /// The words of the file itself.
+    pub words: Words,
     pub columns: Vec<String>,
     /// What the column names of each character begin with, in the order of the body list. Nothing,
     /// in a case that says nothing of `bodies` and so has one character.
@@ -29,7 +32,10 @@ impl Case {
 
         let mut table = table.into_iter().map(|line| line.split('\t').map(String::from).collect());
         let columns: Vec<String> = table.next().ok_or_else(|| in_file("no column names".into()))?;
-        let rows: Vec<Vec<String>> = table.collect();
+        let words = Words::of_columns(&columns);
+        let in_new_words = |texts: Vec<String>| texts.iter().map(|text| read(text)).collect();
+        let columns: Vec<String> = in_new_words(columns);
+        let rows: Vec<Vec<String>> = table.map(in_new_words).collect();
         if rows.iter().any(|row| row.len() != columns.len()) {
             return Err(in_file("a row does not fit the column names".into()));
         }
@@ -39,9 +45,16 @@ impl Case {
             land: load_land(path, &settings).map_err(in_file)?,
             water_dampings: settings.water_dampings(prefixes.len()).map_err(in_file)?,
             prefixes,
+            words,
             columns,
             rows,
         })
+    }
+
+    /// One line of a table, in the words of the case's own file.
+    pub fn line(&self, texts: &[String]) -> String {
+        let written: Vec<String> = texts.iter().map(|text| self.words.write(text)).collect();
+        written.join("\t") + "\n"
     }
 }
 
@@ -50,6 +63,11 @@ impl Case {
     pub fn owner<'a>(&self, column: &'a str) -> Option<(usize, &'a str)> {
         let owned = |prefix: &String| column.strip_prefix(prefix.as_str());
         self.prefixes.iter().map(owned).enumerate().find_map(|(number, name)| Some((number, name?)))
+    }
+
+    /// Whole turns have shots in them, but no columns for what is shot.
+    pub fn describes_projectiles(&self) -> bool {
+        self.columns.iter().any(|column| column == "p_on")
     }
 
     pub fn describes_rope(&self) -> bool {

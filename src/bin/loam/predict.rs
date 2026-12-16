@@ -55,6 +55,11 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         let flown: Vec<Character> = after_flight.characters().cloned().collect();
         let flown_to = after_flight.projectiles().next().map(|projectile| projectile.position);
         world = after_flight.after_orders(&orders);
+        if !case.describes_projectiles() {
+            // The run ends before any blast could matter, and does not tell the wind. A shot that
+            // flew on here would go elsewhere, and could come down on the character.
+            world.bodies.forget_projectiles();
+        }
 
         let value = |column: &str| {
             if column == "frame" {
@@ -122,6 +127,7 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::Words;
     use loam::{Rules, Vector};
 
     /// Every column the reader asks for, with the values of a character that stands at rest at
@@ -130,7 +136,7 @@ mod tests {
         facing_set_frame 0 angle 0 in_water 0 gravity_applied 0 rest_counter 1 list_index 0 \
         max_contact_vx 0 max_contact_vy 0 hard_landing 0 fall_hurt_gate 0 idle_count 0 \
         input_lock 0 walk_phase 0 walk_anchor_x 0 walk_cycle -1 walk_dir_last 0 jump_kind 1 \
-        backflip 0 clock_kind other clock 0 shot_flying 0 has_turn 1 paused 0 weapon none \
+        double_back_jump 0 clock_kind other clock 0 shot_flying 0 has_turn 1 paused 0 weapon none \
         weapon_raised 0 weapon_in_use 0 weapons_on 1 in_left 0 in_right 1 in_up 0 in_down 0 \
         in_face_left 0 in_face_right 0 in_jump 0 in_backjump 0 in_fire 0 in_no_turn 0";
 
@@ -185,6 +191,7 @@ mod tests {
         let solid = (0..300 * 200).map(|pixel| pixel / 300 >= 177).collect();
         let case = Case {
             columns: columns.clone(),
+            words: Words::New,
             prefixes: vec![String::new()],
             water_dampings: vec![Character::USUAL_WATER_DAMPING],
             rows,
@@ -245,6 +252,30 @@ mod tests {
         assert_eq!(after("in_select 0", rope), ["standing 10 24576"; 2]);
         let bazooka = "in_select 0 weapon bazooka weapon_raised 1 aim 40960";
         assert_eq!(after(select, bazooka), ["aiming 1 24576"; 2]);
+    }
+
+    #[test]
+    fn a_shot_is_followed_only_if_the_case_has_columns_for_it() {
+        // A weak shot straight up, which comes down on the shooter's head.
+        let firing = "in_right 0 state firing weapon bazooka weapon_in_use 1 aim 65536 power 3276 \
+            health 100";
+        let no_shot = "p_on 0 p_x 0 p_y 0 p_vx 0 p_vy 0 p_in_water 0 p_fuse 0";
+        let last_health = |parts: &[&str]| {
+            let mut predicted = after_rows(parts, &[""; 60], "health", Mode::Free).unwrap();
+            predicted.pop().unwrap().parse::<i32>().unwrap()
+        };
+        assert_eq!(last_health(&[STANDING, firing]), 100);
+        assert!(last_health(&[STANDING, firing, no_shot]) < 100);
+    }
+
+    #[test]
+    fn health_from_outside_is_added_in_its_frame() {
+        let healthy = "in_right 0 health 40 in_heal 0";
+        for mode in [Mode::Step, Mode::Free] {
+            let rows = ["", "in_heal 80", "health 120"];
+            let health = after_rows(&[STANDING, healthy], &rows, "health", mode).unwrap();
+            assert_eq!(health, ["40", "120", "120"]);
+        }
     }
 
     #[test]

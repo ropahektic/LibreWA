@@ -12,6 +12,7 @@ mod projectile_columns;
 mod replay;
 mod rope_columns;
 mod row_log;
+mod words;
 
 use case::{write_bitmap, Case};
 use predict::Mode;
@@ -72,9 +73,9 @@ fn answer(path: &str, mode: Mode, land_file: Option<&str>) -> Result<(), String>
         let image = write_bitmap(predicted.land.window_width(), predicted.land.window_pixels());
         fs::write(file, image).map_err(|error| format!("{file}: {error}"))?;
     }
-    let mut text = case.columns.join("\t") + "\n";
-    for row in predicted.rows {
-        text += &(row.join("\t") + "\n");
+    let mut text = case.line(&case.columns);
+    for row in &predicted.rows {
+        text += &case.line(row);
     }
     io::stdout().write_all(text.as_bytes()).map_err(|error| error.to_string())
 }
