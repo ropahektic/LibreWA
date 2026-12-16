@@ -10,8 +10,8 @@ pub enum ClockKind {
     Crouch,
     LandShort,
     LandLong,
-    /// A landing with a parachute. Nothing starts one yet, but a run may begin inside it.
-    LandChute,
+    /// A landing that nothing in milestones 1 and 2 starts. A run may begin inside it.
+    LandGentle,
     GetUp,
     GetUpLong,
     GetUpHard,
@@ -47,14 +47,14 @@ impl ClockKind {
     /// How much the clock grows per frame. So many whole steps fall just short of 1.0: the clock is
     /// finished one step later.
     fn step(self) -> Fixed {
-        // The steps listed in the spec are the quotients of this, rounded down.
+        // Its quotients, rounded down, are all the clock steps that specs 03 and 08 list.
         const BELOW_ONE: i32 = 65500;
         Fixed::from_units(BELOW_ONE / self.steps_before_last())
     }
 
     fn steps_before_last(self) -> i32 {
         match self {
-            ClockKind::LandShort | ClockKind::LandChute => 12,
+            ClockKind::LandShort | ClockKind::LandGentle => 12,
             ClockKind::LandLong | ClockKind::LandAfterFire => 18,
             ClockKind::Crouch => 20,
             ClockKind::JumpAfterFire => 22,
@@ -72,7 +72,7 @@ mod tests {
     #[test]
     fn clocks_run_as_fast_as_the_spec_says() {
         use ClockKind::*;
-        let kinds = [Crouch, LandShort, LandLong, LandChute, GetUp, GetUpLong, GetUpHard];
+        let kinds = [Crouch, LandShort, LandLong, LandGentle, GetUp, GetUpLong, GetUpHard];
         let steps = kinds.map(|kind| kind.step().units());
         assert_eq!(steps, [3275, 5458, 3638, 5458, 1488, 909, 668]);
         assert_eq!([JumpAfterFire, LandAfterFire].map(|kind| kind.step().units()), [2977, 3638]);

@@ -9,14 +9,14 @@ use crate::fixed::Fixed;
 use crate::projectile::Projectile;
 use crate::vector::Vector;
 
-/// Power gained per frame. At full power, 1.0, the shot goes by itself: in the 76th frame, as 75 of
+/// Power gained per frame: 873. At full power, 1.0, the shot goes by itself: in the 76th frame, as 75 of
 /// these steps, rounded down, fall just short of it.
 const CHARGE: Fixed = Fixed::ratio(1, 75);
 /// How far in front of the character a shot starts, in pixels.
 const MUZZLE_DISTANCE: i32 = 14;
 /// Pixels per frame at full power.
 const FULL_SPEED: i32 = 24;
-/// A shot from the rope that would be weaker than this is dropped.
+/// A shot from the rope that would be weaker than this (655) is dropped.
 const WEAKEST_THROW: Fixed = Fixed::ratio(1, 100);
 
 /// The fire key goes down. On the ground that begins a shot, on the rope it is one already.
@@ -30,7 +30,7 @@ pub fn press_trigger(
     }
     use State::*;
     match character.state {
-        Standing | StandingB | Aiming | Walking if !character.weapon_in_use => {
+        Standing | StandingAfterTurn | Aiming | Walking if !character.weapon_in_use => {
             if let (Some(direction), false) = (controls.direction(), controls.no_turn) {
                 character.facing = direction;
             }
@@ -239,7 +239,7 @@ mod tests {
         let shooter = world.character(0);
         assert_eq!((shooter.weapon_in_use, shooter.idle_frames), (true, 0));
         let mut world = play(world, release(), 1);
-        for state in [State::Firing, State::AfterShot, State::IdleD] {
+        for state in [State::Firing, State::AfterShot, State::ShotDone] {
             let shooter = world.character(0);
             assert_eq!(
                 (shooter.state, shooter.weapon_in_use, shooter.idle_frames),
@@ -255,7 +255,7 @@ mod tests {
     fn another_press_does_not_disturb_the_shot() {
         let mut world = play(on_floor(), press(), 5);
         assert_eq!(world.character(0).power.units(), 5 * 873);
-        for state in [State::Firing, State::AfterShot, State::IdleD] {
+        for state in [State::Firing, State::AfterShot, State::ShotDone] {
             world.character_mut(0).state = state;
             press_trigger(world.character_mut(0), &press(), &orders(press())[0].situation);
             let shooter = world.character(0);

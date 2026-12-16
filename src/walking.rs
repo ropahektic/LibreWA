@@ -10,7 +10,7 @@ use crate::world::Scene;
 
 /// The highest step, up or down, a walking character takes.
 const STEP_HEIGHT: i32 = 8;
-/// How much of a stride passes per frame.
+/// How much of a stride passes per frame: 3932.
 const PHASE_PER_FRAME: Fixed = Fixed::ratio(6, 100);
 /// Where walks need a pause, they are held to this length in this time.
 const WALK_LENGTH: Fixed = Fixed::from_pixels(27);
@@ -141,7 +141,7 @@ fn step(character: &mut Character, direction: Facing, land: &Land) {
             }
         }
         Footing::Wall => {
-            if !matches!(character.state, State::Standing | State::StandingB) {
+            if !matches!(character.state, State::Standing | State::StandingAfterTurn) {
                 character.stand();
             }
         }

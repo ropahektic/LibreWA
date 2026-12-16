@@ -16,10 +16,10 @@ use crate::world::Scene;
 const MAX_PASSES_PER_FRAME: usize = 10;
 /// A rope this short does not swing.
 const SHORTEST_SWING: Fixed = Fixed::PIXEL;
-/// The rope never turns further than this, in full turns, in one pass.
+/// The rope never turns further than this (6553), in full turns, in one pass.
 const MAX_TURN: Fixed = Fixed::ratio(1, 10);
-/// Within this angle of pointing straight up from its pivot, a rising rope is slowed down: nearly 83
-/// degrees, so in almost all of the upper half of the circle.
+/// Within this angle (15073) of pointing straight up from its pivot, a rising rope is slowed down:
+/// nearly 83 degrees, so in almost all of the upper half of the circle.
 const ASCENT_GATE: Angle = Angle::of_turn(23, 100);
 /// Marks a wrap that bends by nothing at all: a full turn, with the sign of the swing.
 const WRAP_WITHOUT_BEND: Angle = Angle::FULL_TURN;

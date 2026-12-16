@@ -55,7 +55,9 @@ pub fn fire(character: &mut Character, orders: &Orders, rules: &Rules) {
 
     use State::*;
     match character.state {
-        Standing | StandingB | Aiming | Walking if rope_in_hand && !character.weapon_in_use => {
+        Standing | StandingAfterTurn | Aiming | Walking
+            if rope_in_hand && !character.weapon_in_use =>
+        {
             if let (Some(direction), false) = (controls.direction(), controls.no_turn) {
                 character.facing = direction;
             }
@@ -108,7 +110,7 @@ fn lets_shots_fly(state: State) -> bool {
     matches!(
         state,
         Standing
-            | StandingB
+            | StandingAfterTurn
             | RopeShot
             | RopeFall
             | Crouch
@@ -297,7 +299,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scheme_can_count_the_shots() {
+    fn the_settings_can_count_the_shots() {
         let mut world = under_ceiling(155);
         world.rules.rope.extra_shots = 1;
         let world = world.advance(&orders(FIRE));

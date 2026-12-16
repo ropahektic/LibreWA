@@ -157,6 +157,17 @@ mod tests {
         assert_eq!((0..=1024).map(|step| sine(step).abs()).sum::<i32>(), 42722232);
     }
 
+    /// The formula of specs/00, "Sine and cosine". Floating point is fine here: the simulation only
+    /// ever reads the numbers that this checks.
+    #[test]
+    fn every_entry_of_the_sine_curve_follows_the_formula() {
+        for step in 0..=STEPS_PER_TURN {
+            let turn = f64::from(step) / f64::from(STEPS_PER_TURN);
+            let exact = 65536.0 * (2.0 * std::f64::consts::PI * turn).sin();
+            assert_eq!(table_sine(step).units(), exact.trunc() as i32, "entry {step}");
+        }
+    }
+
     #[test]
     fn sines_between_table_entries() {
         assert_eq!(sin(16384), 65536);

@@ -289,12 +289,9 @@ function angleBetween(before, now, part) {
   return (before + turn * part) / UNITS_PER_TURN * 2 * Math.PI;
 }
 
-/** In these the player does nothing, and the camera can show something else. */
-const WATCHING_STATES = ["after_shot", "idle_d", "standing", "aiming"];
-
 /** What the camera looks after: the player, or a shot or a death that the player only watches. */
 function findFocus(player, picture, part) {
-  const isWaiting = WATCHING_STATES.includes(text(simulation.state_name()));
+  const isWaiting = simulation.player_only_watches();
   const shot = picture.projectiles[0];
   const dying = picture.characters.find(({ framesDying }) => framesDying > 0);
   if (isWaiting && shot) return { name: "shot", place: placeBetween(shot, part) };

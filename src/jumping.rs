@@ -7,14 +7,15 @@ use crate::character::{Character, JumpKind, State};
 use crate::fixed::Fixed;
 use crate::vector::Vector;
 
-/// The speed of every jump, 4.5 pixels per frame; only its direction differs (and the backflip stretches it).
+/// The speed of every jump, 4.5 pixels per frame (294912); only its direction differs, and the
+/// second back jump stretches it.
 const LAUNCH_SPEED: Fixed = Fixed::PIXEL.fraction_of(9, 2);
 
-/// Launch angles above the horizon.
+/// Launch angles above the horizon: 10922 and 14563.
 const FORWARD_ANGLE: Angle = Angle::from_degrees(60);
 const BACK_ANGLE: Angle = Angle::from_degrees(80);
-/// A little over 86 degrees.
-const BACKFLIP_ANGLE: Angle = Angle::of_turn(24, 100);
+/// The second back jump goes up at a little over 86 degrees: 15728.
+const DOUBLE_BACK_JUMP_ANGLE: Angle = Angle::of_turn(24, 100);
 const HOP_ANGLE: Angle = Angle::QUARTER_TURN;
 
 /// Adds the jump's speed and starts the flight. The character first moves in the next frame.
@@ -35,8 +36,8 @@ fn launch_velocity(character: &Character) -> Vector {
     match character.jump_kind {
         JumpKind::Forward => forward(FORWARD_ANGLE),
         JumpKind::Back => backward(BACK_ANGLE),
-        JumpKind::Hop if character.backflip => {
-            let Vector { x, y } = backward(BACKFLIP_ANGLE);
+        JumpKind::Hop if character.double_back_jump => {
+            let Vector { x, y } = backward(DOUBLE_BACK_JUMP_ANGLE);
             Vector::new(x.fraction_of(3, 2), y.fraction_of(4, 3))
         }
         JumpKind::Hop => forward(HOP_ANGLE),
@@ -53,10 +54,10 @@ mod tests {
     use super::*;
     use crate::character::Facing;
 
-    fn launch_of(jump_kind: JumpKind, backflip: bool, facing: Facing) -> (i32, i32) {
+    fn launch_of(jump_kind: JumpKind, double_back_jump: bool, facing: Facing) -> (i32, i32) {
         let mut jumper = Character::standing_at(Vector::ZERO, facing);
         jumper.jump_kind = jump_kind;
-        jumper.backflip = backflip;
+        jumper.double_back_jump = double_back_jump;
         take_off(&mut jumper);
         assert_eq!(jumper.state, State::Jumping);
         (jumper.velocity.x.units(), jumper.velocity.y.units())

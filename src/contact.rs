@@ -21,7 +21,7 @@ const SPEED_PER_HEALTH_POINT: i32 = 18;
 const STEEPNESS: i32 = 20;
 /// Bodies that keep this much sideways speed after a contact tumble; slower ones slide.
 const TUMBLE_SPEED: Fixed = Fixed::from_pixels(5);
-/// Slower than this sideways, a contact does not turn the character round.
+/// Slower than this (26214) sideways, a contact does not turn the character round.
 pub const TURNING_SPEED: Fixed = Fixed::ratio(4, 10);
 /// A jumper that hits somebody's feet from at least this far below throws that character up.
 const HEAD_BUTT_DEPTH: Fixed = Fixed::from_pixels(8);

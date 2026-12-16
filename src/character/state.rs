@@ -9,7 +9,7 @@ pub enum State {
     Standing,
     /// A second way of standing, used by some game events. Leaving it for [`State::Standing`]
     /// keeps the memory of the last fall.
-    StandingB,
+    StandingAfterTurn,
     /// Standing with a weapon raised.
     Aiming,
     Walking,
@@ -41,7 +41,7 @@ pub enum State {
     /// The shot has left.
     AfterShot,
     /// The frame after that, before the character is free again.
-    IdleD,
+    ShotDone,
     /// Thrown by a blast.
     Blown,
     /// Out of health, and about to go off. Nothing moves it any more.
@@ -55,7 +55,7 @@ pub enum State {
 impl State {
     const NAMES: [(State, &'static str); 23] = [
         (State::Standing, "standing"),
-        (State::StandingB, "standing_b"),
+        (State::StandingAfterTurn, "standing_b"),
         (State::Aiming, "aiming"),
         (State::Walking, "walking"),
         (State::StopPause, "stop_pause"),
@@ -72,7 +72,7 @@ impl State {
         (State::Charging, "charging"),
         (State::Firing, "firing"),
         (State::AfterShot, "after_shot"),
-        (State::IdleD, "idle_d"),
+        (State::ShotDone, "idle_d"),
         (State::Blown, "blown"),
         (State::Dying, "dying"),
         (State::Drowning, "drowning"),
@@ -92,15 +92,17 @@ impl State {
     /// Standing around, free to start something new.
     pub fn is_idle(self) -> bool {
         use State::*;
-        matches!(self, Standing | StandingB | Aiming | Walking | StopPause)
+        matches!(self, Standing | StandingAfterTurn | Aiming | Walking | StopPause)
     }
 
     pub fn group(self) -> Group {
         use State::*;
         match self {
-            Standing | StandingB | Aiming | Walking | StopPause | Crouch | Landing => Group::Solid,
+            Standing | StandingAfterTurn | Aiming | Walking | StopPause | Crouch | Landing => {
+                Group::Solid
+            }
             Falling | Sliding | Tumbling | Blown | GettingUp | Dying | Drowning => Group::Flying,
-            RopeShot | Charging | Firing | AfterShot | IdleD => Group::Flying,
+            RopeShot | Charging | Firing | AfterShot | ShotDone => Group::Flying,
             Jumping => Group::Jumping,
             Rope | RopeFall => Group::Roping,
             Other => Group::Other,
@@ -115,7 +117,7 @@ impl State {
     /// Standing still for a shot, from the key that begins it until it is over.
     pub(super) fn is_shooting(self) -> bool {
         use State::*;
-        matches!(self, RopeShot | Charging | Firing | AfterShot | IdleD)
+        matches!(self, RopeShot | Charging | Firing | AfterShot | ShotDone)
     }
 }
 

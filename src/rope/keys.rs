@@ -8,7 +8,7 @@ use crate::rules::Rules;
 use crate::vector::Vector;
 use crate::world::Scene;
 
-/// Speed added by left and right: to the side, and always the same amount downward.
+/// Speed added by left and right (6553): to the side, and always the same amount downward.
 const PUSH: Fixed = Fixed::ratio(1, 10);
 /// How much the rope is drawn in or let out per frame.
 const REEL: Fixed = Fixed::from_pixels(4);
@@ -16,8 +16,8 @@ const SHORTEST_ROPE: Fixed = Fixed::from_pixels(10);
 /// How far past the sides of the map the rope still holds.
 const ROOM_BESIDE_MAP: Fixed = Fixed::from_pixels(8);
 
-/// The flattest shots that can follow on letting go, to the right and to the left: a tenth of a turn
-/// from straight up.
+/// The flattest shots that can follow on letting go, to the right (26214) and to the left (39321):
+/// a tenth of a turn from straight up.
 const NEXT_SHOT_RIGHTMOST: Angle = Angle::of_turn(4, 10);
 const NEXT_SHOT_LEFTMOST: Angle = Angle::of_turn(6, 10);
 

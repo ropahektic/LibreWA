@@ -10,7 +10,7 @@ mod picture;
 use keyboard::{Key, Keyboard, Player};
 use loam::maps::{MapKind, MAP_HEIGHT, MAP_WIDTH};
 use loam::session::Session;
-use loam::{Bodies, Fixed, Weapon};
+use loam::{Bodies, Fixed, State, Weapon};
 use picture::OldBlast;
 use std::cell::RefCell;
 
@@ -202,6 +202,15 @@ pub extern "C" fn may_shoot() -> bool {
 #[no_mangle]
 pub extern "C" fn state_name() -> *const u8 {
     leave_text(look_at_game(|game| game.session.character().state.name().to_string()))
+}
+
+/// The player does nothing right now, so the camera can show something else.
+#[no_mangle]
+pub extern "C" fn player_only_watches() -> bool {
+    use State::*;
+    look_at_game(|game| {
+        matches!(game.session.character().state, AfterShot | ShotDone | Standing | Aiming)
+    })
 }
 
 /// The session as text that `loam replay` understands.

@@ -66,7 +66,7 @@ pub struct RopeRules {
 }
 
 impl Rules {
-    /// How much speed survives stepping over a one-pixel edge.
+    /// How much speed survives stepping over a one-pixel edge: 58981 with the standard friction.
     pub fn step_friction(&self) -> Fixed {
         self.friction.fraction_of(30, 32)
     }
@@ -75,11 +75,11 @@ impl Rules {
 impl Default for Rules {
     fn default() -> Rules {
         Rules {
-            gravity: Fixed::ratio(24, 100),
-            friction: Fixed::ratio(96, 100),
-            wall_bounce: Fixed::ratio(6, 10),
+            gravity: Fixed::ratio(24, 100),   // 15728
+            friction: Fixed::ratio(96, 100),  // 62914
+            wall_bounce: Fixed::ratio(6, 10), // 39321
             floor_bounce: Fixed::ZERO,
-            stop_threshold: Fixed::ratio(4, 10),
+            stop_threshold: Fixed::ratio(4, 10), // 26214
             speed_cap: Some(Fixed::from_pixels(32)),
             wind: Fixed::ZERO,
             water_row: i32::MAX,
@@ -104,8 +104,8 @@ impl Default for RopeRules {
             mark_outlives_turn: false,
             aim_floor: GroundAim::LEVEL,
             ground_shot_keeps_floor: true,
-            damping: Fixed::ratio(985, 1000),
-            bounce: Fixed::ratio(6, 10),
+            damping: Fixed::ratio(985, 1000), // 64552
+            bounce: Fixed::ratio(6, 10),      // 39321
             swing_cap: Some(Fixed::from_pixels(16)),
         }
     }

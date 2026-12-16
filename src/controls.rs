@@ -160,18 +160,18 @@ fn press_jump(character: &mut Character, controls: &Controls) {
     }
 }
 
-/// Back jump is a hop straight up; pressed again during the crouch, it becomes a backflip.
+/// Back jump is a hop straight up; pressed again during the crouch, it becomes the second back jump.
 fn press_back_jump(character: &mut Character, controls: &Controls) {
     if character.state.is_idle() {
         prepare_jump(character, JumpKind::Hop, controls);
     } else if character.state == State::Crouch && character.jump_kind == JumpKind::Hop {
-        character.backflip = true;
+        character.double_back_jump = true;
     }
 }
 
 fn prepare_jump(character: &mut Character, kind: JumpKind, controls: &Controls) {
     character.jump_kind = kind;
-    character.backflip = false;
+    character.double_back_jump = false;
     character.crouch();
     if let (Some(direction), false) = (controls.direction(), controls.no_turn) {
         character.facing = direction;
@@ -197,7 +197,7 @@ mod tests {
             press(&mut character, controls);
         }
         assert_eq!(character.state, State::Crouch);
-        (character.jump_kind, character.backflip)
+        (character.jump_kind, character.double_back_jump)
     }
 
     #[test]

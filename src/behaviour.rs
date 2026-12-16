@@ -67,10 +67,10 @@ fn take_time(character: &mut Character) -> Option<Deed> {
         }
         State::Firing => bazooka::fire(character).map(Deed::Shoots),
         State::AfterShot => {
-            character.enter(State::IdleD);
+            character.enter(State::ShotDone);
             None
         }
-        State::IdleD => {
+        State::ShotDone => {
             // A bazooka has one shot per turn. A weapon with more to come would stay raised.
             character.stand();
             None
@@ -105,7 +105,7 @@ fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Ru
     character.idle_frames += 1;
     let bored = character.idle_frames >= IDLE_FRAMES_BEFORE_AIMING;
     let armed = situation.weapon_raised_when_idle && situation.weapons_enabled;
-    if bored && armed && matches!(character.state, State::Standing | State::StandingB) {
+    if bored && armed && matches!(character.state, State::Standing | State::StandingAfterTurn) {
         raise_weapon(character, situation, rules);
     }
 }
@@ -114,7 +114,7 @@ fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Ru
 /// aimed at.
 fn raise_weapon(character: &mut Character, situation: &Situation, rules: &Rules) {
     let from_rest =
-        matches!(character.state, State::Standing | State::StandingB | State::StopPause);
+        matches!(character.state, State::Standing | State::StandingAfterTurn | State::StopPause);
     match situation.weapon {
         Weapon::Bazooka => character.raise_bazooka(),
         Weapon::Rope if from_rest => {
@@ -222,7 +222,7 @@ fn react_to_moving_or_stopping(character: &mut Character) {
                 character.rope.attached_this_turn = false;
             }
         }
-        Crouch | Landing | GettingUp | RopeShot | Charging | Firing | AfterShot | IdleD
+        Crouch | Landing | GettingUp | RopeShot | Charging | Firing | AfterShot | ShotDone
             if moving =>
         {
             character.enter(Falling)

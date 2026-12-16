@@ -70,7 +70,7 @@ these values.
    progress (`weapon_in_use`) stops the idle count.
 6. **A drop first, then a wall 1 px on**: the step counts as moved, on the spot.
 9. **Where ascent damping acts**: near the top of the circle, as the formula in 04 says.
-10. **The fall-hurt value on losing the turn**: the scheme's value.
+10. **The fall-hurt value on losing the turn**: the settings' value.
 11. **The fall-hurt value beside the map**: 0.
 12. **Pause and turn end** act at the very end of the frame that `in_pause` or `in_turn_end` marks.
 13. **Reeling in past a wrap and out again**: the mark stays and counts again.

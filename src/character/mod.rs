@@ -44,7 +44,7 @@ impl Facing {
 pub enum JumpKind {
     Forward,
     Back,
-    /// Straight up, or a backflip when [`Character::backflip`] is set.
+    /// Straight up, or the second back jump when [`Character::double_back_jump`] is set.
     Hop,
 }
 
@@ -91,8 +91,8 @@ pub struct Character {
     pub idle_frames: i32,
     pub walk: Walk,
     pub jump_kind: JumpKind,
-    /// A hop was asked for twice: do a backflip.
-    pub backflip: bool,
+    /// Back jump was pressed twice: do the second back jump, which goes higher.
+    pub double_back_jump: bool,
     /// Runs during a crouch, a landing and getting up. A finished recovery leaves its clock behind
     /// for one frame, which has no effect.
     pub clock: Option<Clock>,
@@ -132,7 +132,7 @@ impl Character {
             idle_frames: 0,
             walk: Walk::none(position.x),
             jump_kind: JumpKind::Forward,
-            backflip: false,
+            double_back_jump: false,
             clock: None,
             health: FULL_HEALTH,
             aim: GroundAim::default(),
@@ -170,7 +170,7 @@ impl Character {
     }
 
     pub fn stand(&mut self) {
-        if self.state != State::StandingB {
+        if self.state != State::StandingAfterTurn {
             self.forget_fall();
         }
         self.enter(State::Standing);
@@ -367,7 +367,7 @@ mod tests {
     fn standing_up_forgets_the_fall_except_from_the_second_standing_state() {
         let mut faller = character();
         faller.fall_hurt = 50;
-        faller.state = State::StandingB;
+        faller.state = State::StandingAfterTurn;
         faller.stand();
         assert_eq!(faller.fall_hurt, 50);
         faller.state = State::Landing;
