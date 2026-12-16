@@ -91,6 +91,9 @@ fn character_rows<'a>(case: &'a Case, values: &'a [String]) -> impl Iterator<Ite
 fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(), String> {
     let mut characters = Vec::new();
     let mut standings = Vec::new();
+    // Whoever is there in the frame before and gone on the row has died without the program
+    // expecting it. A grave that is new on the row is theirs.
+    let mut unexpected_dead = None;
     for (number, row) in character_rows(case, values).enumerate() {
         if case.rules.walks_need_a_pause && !row.knows_last_walk() {
             return Err("walk_delay is on, but the case does not tell about the last walk".into());
@@ -101,7 +104,12 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         let about_to_shoot = known.is_some_and(|known| known.about_to_shoot);
         let frames_dying = known.map_or(0, |known| known.frames_dying);
         let character = row.character(case.water_dampings[number])?;
-        characters.push(Character { about_to_shoot, frames_dying, ..character });
+        // Also for somebody who is gone, whose grave acts with the team.
+        let team = case.teams[number];
+        characters.push(Character { about_to_shoot, frames_dying, team, ..character });
+        if known.is_some() && world.bodies.is_present(number) && !row.is_present()? {
+            unexpected_dead.get_or_insert(number);
+        }
         // The case does not tell the projectile's place either.
         let standing = match known {
             _ if !row.is_present()? => Standing::Gone,
@@ -115,7 +123,7 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
     let whole_row = Row { columns: &case.columns, values, prefix: "" };
     world.frame = whole_row.number("frame")?;
     let known: Vec<Grave> = world.bodies.graves().cloned().collect();
-    let graves = whole_row.graves(&known)?;
+    let graves = whole_row.graves(&known, case.teams[unexpected_dead.unwrap_or(0)])?;
     let last_seen = graves.iter().map(|grave| grave.number + 1).max().unwrap_or(0);
     let made = world.bodies.graves_made().max(last_seen);
     world.bodies =
@@ -194,6 +202,7 @@ mod tests {
             words: Words::New,
             prefixes: vec![String::new()],
             water_dampings: vec![Character::USUAL_WATER_DAMPING],
+            teams: vec![0],
             rows,
             rules: Rules::default(),
             land: Land::empty(300, 200).with_window(0, 0, 300, solid),
@@ -285,7 +294,7 @@ mod tests {
             let (mut columns, mut values) = (Vec::new(), Vec::new());
             fill_in(&[grave, text], &mut columns, &mut values);
             let row = Row { columns: &columns, values: &values, prefix: "" };
-            (row.grave_places().unwrap(), row.graves(&[]).unwrap()[0].list_position)
+            (row.grave_places().unwrap(), row.graves(&[], 0).unwrap()[0].list_position)
         };
         assert_eq!(places("g0_list_index 5"), (vec![(0, 5)], 5));
         assert_eq!(places(""), (vec![], 0));

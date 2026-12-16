@@ -17,6 +17,8 @@ pub struct Case {
     pub prefixes: Vec<String>,
     /// How much speed water leaves each character, in the same order.
     pub water_dampings: Vec<Fixed>,
+    /// Which team each character is in, in the same order. Teams count from 0, as they act.
+    pub teams: Vec<usize>,
     pub rows: Vec<Vec<String>>,
     pub rules: Rules,
     pub land: Land,
@@ -44,6 +46,7 @@ impl Case {
             rules: settings.rules().map_err(in_file)?,
             land: load_land(path, &settings).map_err(in_file)?,
             water_dampings: settings.water_dampings(prefixes.len()).map_err(in_file)?,
+            teams: settings.teams(prefixes.len()).map_err(in_file)?,
             prefixes,
             words,
             columns,
@@ -157,6 +160,20 @@ impl<'a> Settings<'a> {
             .collect()
     }
 
+    /// Cases count teams from 1. One that says nothing of teams has all characters in one; one that
+    /// names the team of only some of them is refused, as the others could be in any.
+    fn teams(&self, characters: usize) -> Result<Vec<usize>, String> {
+        if (0..characters).all(|number| self.text(&team_key(number)).is_err()) {
+            return Ok(vec![0; characters]);
+        }
+        let team_of = |number| {
+            let team = self.number(&team_key(number))?;
+            let from_0 = usize::try_from(team).ok().and_then(|team| team.checked_sub(1));
+            from_0.ok_or_else(|| format!("there is no team {team}: teams count from 1"))
+        };
+        (0..characters).map(team_of).collect()
+    }
+
     fn number_or(&self, key: &str, default: i32) -> Result<i32, String> {
         self.text(key).map_or(Ok(default), parse_number)
     }
@@ -188,6 +205,10 @@ impl<'a> Settings<'a> {
 
 fn water_damping_key(number: usize) -> String {
     format!("c{number}_water_damping")
+}
+
+fn team_key(number: usize) -> String {
+    format!("c{number}_team")
 }
 
 /// The `# key value` lines that tell [`Case::load`] about a world: the reverse of [`Settings`]. The
@@ -233,10 +254,12 @@ pub fn header(world: &World, wind: Fixed, land_name: &str) -> String {
         ("bodies", world.characters().count() as i32),
     ];
     let lines = numbers.map(|(key, number)| format!("# {key} {number}\n"));
-    let dampings = world.characters().enumerate().map(|(number, character)| {
-        format!("# {} {}\n", water_damping_key(number), character.water_damping.units())
+    let of_characters = world.characters().enumerate().map(|(number, character)| {
+        let (damping, team) = (character.water_damping.units(), character.team + 1);
+        let (damping_key, team_key) = (water_damping_key(number), team_key(number));
+        format!("# {damping_key} {damping}\n# {team_key} {team}\n")
     });
-    format!("# land {land_name}\n") + &lines.concat() + &dampings.collect::<String>()
+    format!("# land {land_name}\n") + &lines.concat() + &of_characters.collect::<String>()
 }
 
 /// Reads the run's land image, which is kept in the folder `land` next to the run's own folder.
@@ -348,6 +371,15 @@ mod tests {
         };
         assert_eq!(dampings(&[]), [52428, 52428]);
         assert_eq!(dampings(&["# c1_water_damping 49152"]), [52428, 49152]);
+    }
+
+    #[test]
+    fn a_case_names_the_teams_of_all_characters_or_of_none() {
+        let teams = |lines: &[&str]| Settings::parse(lines).teams(3);
+        assert_eq!(teams(&[]), Ok(vec![0, 0, 0]));
+        assert_eq!(teams(&["# c0_team 1", "# c1_team 1", "# c2_team 2"]), Ok(vec![0, 0, 1]));
+        assert!(teams(&["# c0_team 1", "# c2_team 2"]).is_err());
+        assert!(teams(&["# c0_team 0", "# c1_team 1", "# c2_team 2"]).is_err());
     }
 
     #[test]

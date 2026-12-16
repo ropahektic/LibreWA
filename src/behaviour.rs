@@ -261,7 +261,7 @@ mod tests {
     use super::*;
     use crate::angle::Angle;
     use crate::character::Facing;
-    use crate::controls::Controls;
+    use crate::controls::{Controls, Selection};
     use crate::land::tests::{flat_floor, land_where};
     use crate::rope::shot::Shot;
     use crate::vector::Vector;
@@ -441,6 +441,22 @@ mod tests {
         assert_eq!(after_a_frame(aiming_up(), fire, 120), (State::RopeShot, 0, true));
         assert_eq!(after_a_frame(waiting_for_shot(40), nothing, 120), (State::Rope, 1, false));
         assert_eq!(after_a_frame(aiming_up(), fire, 155), (State::Rope, 1, false));
+    }
+
+    #[test]
+    fn a_select_in_a_rope_shot_counts_as_idle_only_once_the_rope_holds() {
+        let after_select = |shot_length| {
+            let mut orders = with_rope(Controls::default());
+            let selection = Selection { weapon: Weapon::Rope, raised_when_idle: true, aim: None };
+            orders.situation.selection = Some(selection);
+            let land = land_where(|_, row| row >= 177 || row <= 120);
+            let shooter = waiting_for_shot(shot_length);
+            let world = World::new(Rules::default(), land, vec![shooter]).advance(&[orders]);
+            (world.character(0).state, world.character(0).idle_frames)
+        };
+        // The ceiling is 50 pixels above, and a shot grows by 20 a frame.
+        assert_eq!(after_select(0), (State::RopeShot, 0));
+        assert_eq!(after_select(40), (State::Rope, 1));
     }
 
     #[test]

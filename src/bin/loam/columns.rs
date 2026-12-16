@@ -86,7 +86,7 @@ impl<'a> Row<'a> {
             return Ok(Character::standing_at(Vector::ZERO, Facing::Right));
         }
         Ok(Character {
-            // No case tells who is in which team (question 60).
+            // Not in the row: the top of the case tells it.
             team: 0,
             position: Vector::new(self.fixed("x")?, self.fixed("y")?),
             velocity: Vector::new(self.fixed("vx")?, self.fixed("vy")?),

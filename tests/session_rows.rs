@@ -112,7 +112,7 @@ fn a_player_that_drowns_comes_back_row_by_row() {
         assert!(session.world().frame < 5000);
     }
     let text = rows_of(&session, "water_rows");
-    assert!(text.contains("\n# c0_water_damping 52428\n"));
+    assert!(text.contains("\n# c0_water_damping 52428\n# c0_team 1\n"));
     let table = Table::parse(&text);
     let states = table.column("c0_state");
     let drowning = states.iter().filter(|state| **state == "drowning").count();

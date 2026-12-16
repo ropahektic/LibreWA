@@ -132,7 +132,8 @@ pub struct Orders {
 ///
 /// Returns the projectile that the fire key sent off, if it did.
 pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Option<Projectile> {
-    // A select comes before every other event, so that all of them find the new weapon.
+    // A select is input too, and comes before all the rest, so that every other event finds the new
+    // weapon. What the turn logic selects after the step is no input ("Late selects" in spec 03).
     select_weapon(character, &mut orders.situation, rules);
     character.health += orders.situation.health_gained;
 
@@ -356,6 +357,18 @@ mod tests {
         for state in [State::Standing, State::StandingAfterTurn] {
             assert_eq!(after_select(idle_for(0, state), RAISED, NOTHING).state, State::Aiming);
             assert_eq!(after_select(idle_for(0, state), NOT_RAISED, NOTHING).state, state);
+        }
+    }
+
+    #[test]
+    fn a_select_raises_the_weapon_even_while_weapons_are_not_enabled() {
+        // No recorded case shows this; 03 asks for it until one does.
+        for selection in [RAISED, ROPE] {
+            let mut character = idle_for(0, State::Standing);
+            let situation = Situation { selection: Some(selection), ..Situation::default() };
+            assert!(!situation.weapons_enabled);
+            obey(&mut character, &mut Orders { controls: NOTHING, situation }, &Rules::default());
+            assert_eq!(character.state, State::Aiming);
         }
     }
 

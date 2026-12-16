@@ -13,7 +13,8 @@ fn column_name(number: usize, name: &str) -> String {
 impl Row<'_> {
     /// The graves at the start of the row's frame. The row tells where they are and how fast, and the
     /// frame before, in `known`, all the rest. If a case has no such columns, that is all there is.
-    pub fn graves(&self, known: &[Grave]) -> Result<Vec<Grave>, String> {
+    /// A grave that the program did not expect belongs to `team_of_new`.
+    pub fn graves(&self, known: &[Grave], team_of_new: usize) -> Result<Vec<Grave>, String> {
         if !self.has(&column_name(0, "x")) {
             return Ok(known.to_vec());
         }
@@ -25,7 +26,10 @@ impl Row<'_> {
                 continue;
             }
             let known = known.iter().find(|grave| grave.number == number).cloned();
-            let grave = known.unwrap_or_else(|| Grave::rising_from(position, number));
+            let grave = known.unwrap_or_else(|| Grave {
+                team: team_of_new,
+                ..Grave::rising_from(position, number)
+            });
             let list_position = self.grave_place(number)?.unwrap_or(grave.list_position);
             graves.push(Grave { position, speed_down, list_position, ..grave });
         }

@@ -173,6 +173,77 @@ fn each_character_sinks_by_its_own_damping() {
     assert_eq!(run(&["step", path_text(&case)]), free);
 }
 
+/// The first character dies, and its grave falls through the hole into the water. In the frame in
+/// which it gets there, its neighbour goes off. The grave feels that only if both are in one team,
+/// as it acts right after its team, and from then on takes no blasts any more.
+#[test]
+fn the_header_tells_whose_team_a_grave_acts_with() {
+    const ROWS: usize = 300;
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("team_case");
+    fs::create_dir_all(&folder).unwrap();
+    let case = folder.join("shot.tsv");
+    fs::write(folder.join("shot.pbm"), land_image()).unwrap();
+
+    let (mut names, mut first) = (Vec::new(), Vec::new());
+    add_columns("", PROJECTILE, &mut names, &mut first);
+    first.iter_mut().skip(1).for_each(|value| *value = "0".to_string());
+    // 45 pixels apart: out of the hole that the other one's blast leaves, but within its reach.
+    for (prefix, x, place) in [("c0_", 6553600, 1), ("c1_", 9502720, 2)] {
+        let who =
+            format!("x {x} list_index {place} state standing has_turn 0 weapon none in_die 0");
+        add_columns(prefix, &who, &mut names, &mut first);
+        add_columns(prefix, &CHARACTER.replace("health 100", "health 0"), &mut names, &mut first);
+    }
+    for prefix in ["g0_", "g1_"] {
+        add_columns(prefix, "x 0 y 0 vx 0 vy 0", &mut names, &mut first);
+    }
+    let column = |name: &str| names.iter().position(|column| column == name).unwrap();
+    let names_line = names.join("\t");
+    let header = HEADER.replace("bodies 3", "bodies 2").replace("kill_line 400", "kill_line 215");
+
+    // Runs the case in both modes, and returns the rows with the column names before them.
+    let play = |teams: &str, second_death: Option<usize>| -> Vec<Vec<String>> {
+        let rows = (0..ROWS).map(|row| {
+            let mut values = first.clone();
+            values[column("c0_in_die")] = u8::from(row == 0).to_string();
+            values[column("c1_in_die")] = u8::from(Some(row) == second_death).to_string();
+            values.join("\t")
+        });
+        let rows: Vec<String> = rows.collect();
+        fs::write(&case, format!("{header}{teams}{names_line}\n{}\n", rows.join("\n"))).unwrap();
+        let free = run(&["free", path_text(&case)]);
+        let (_, predicted) = free.split_once('\n').unwrap();
+        let recorded = format!("{header}{teams}{names_line}\n{}\n{predicted}", rows[0]);
+        fs::write(&case, recorded).unwrap();
+        assert_eq!(run(&["step", path_text(&case)]), free);
+        free.lines().map(|line| line.split('\t').map(String::from).collect()).collect()
+    };
+    let speed =
+        |table: &[Vec<String>], row: usize| -> i32 { table[row][column("g0_vy")].parse().unwrap() };
+
+    // Only the water slows it down on its way.
+    let alone = play("", None);
+    let fall = (89..ROWS).find(|&row| speed(&alone, row) < speed(&alone, row - 1)).unwrap();
+    // Somebody told to die on one row is gone 87 rows later.
+    let second_death = Some(fall - 87);
+
+    let one_team = play("# c0_team 1\n# c1_team 1\n", second_death);
+    let two_teams = play("# c0_team 1\n# c1_team 2\n", second_death);
+    for table in [&one_team, &two_teams] {
+        let present = |row: usize| table[row][column("c1_present")].as_str();
+        assert_eq!((present(fall - 1), present(fall)), ("1", "0"));
+    }
+    // The blast is above the grave by now, so it pushes down.
+    assert!(speed(&one_team, fall) > speed(&alone, fall));
+    assert_eq!(speed(&two_teams, fall), speed(&alone, fall));
+    // Without the key, everybody is in one team.
+    assert_eq!(play("", second_death), one_team);
+
+    // The second grave still acts when nobody of its team is left: it is gone at the kill line.
+    assert_ne!(two_teams[fall + 1][column("g1_y")], "0");
+    assert_eq!(two_teams[ROWS - 1][column("g1_y")], "0");
+}
+
 /// The case says when a character starts to die. All the rest comes from the program, which has to
 /// remember for how long the character has been dying, as no column tells.
 #[test]

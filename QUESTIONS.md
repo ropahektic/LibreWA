@@ -17,12 +17,6 @@ Milestone 2. The code does what is written here until it is answered:
     rope"; 08, "Drowning", step 1): the water test comes first, and a skim lets the rope go. Not
     recorded is whether the pass with a water step swings or makes the plain move. The code does the
     plain move of 02, with its contacts, and the angle rolls on.
-60. **Who is in which team**: a grave acts right after its own team (08, "Its behaviour step"), but no
-    column or header key tells the teams. The rule is in the code, and `step` and `free` take all
-    characters of a run for one team, so there the graves act last. It matters only if somebody of a
-    later team goes off in the frame in which a grave gets into the water.
-63. **A select while weapons are not enabled**: the idle count raises a weapon only with `weapons_on` 1.
-    For a select 03 does not ask for that, so the code does not either.
 
 From the whole turns (1g). The code has no rule for these, and 22 of the 106 runs are not exact:
 
@@ -41,11 +35,12 @@ From the whole turns (1g). The code has no rule for these, and 22 of the 106 run
     3276. This needs their specs, or words that tell them apart.
 66. **The rope's aim floor at a select** (t002, t011, t024, t105): 03 has a select of the rope raise every aim
     below the floor. In 1g it does so in aiming (3 of 3), but not in walking (3 of 3) or landing
-    (1 of 1), where the aim stays at 11776 to 27648. Does it hold only for aiming, and for standing by
-    the entry rule of 04? The code still follows the text of 03.
+    (1 of 1), where the aim stays at 11776 to 27648. These four may be late selects (03, "Late
+    selects"); the rows cannot tell. The code keeps the rule, and this waits for the next export.
 67. **A select in the frame in which a shot from the air attaches** (t024 frame 36386, t094 frame 21933): the
     idle count keeps its 5 and its 4, where 03 sets it to 0. In another run (the jump at frame 33007)
-    it goes from 1 to 0. Are the two among the late selects of 03, and do those not reset it?
+    it goes from 1 to 0. These two may be late selects as well, and wait for the next export too.
+    For the late ones 03 does not say yet what they do to the idle count, the aim and the state.
 68. **An idle count that starts again by itself** (t009 frame 15281): aiming with the rope, no event on the
     row, and 500 is followed by 1. The 8 other recorded counts that reach 500 go on.
 69. **A hard-landing mark that goes away early** (t043 frame 41504): still getting up, no event on the row,
@@ -106,10 +101,18 @@ these values.
     needs `weapons_on`, and `weapon_in_use` stays 0.
 58. **The worked example of the grave's movement**: 08, corrected there. The contact at y = 41578961 is
     the second.
-61. **The place of a weapon select among the events**: 03, "Input events". It comes first, before the held
-    keys and every other event. How the 98 late ones show on their row is not checked by a case; see 67.
-62. **The idle count after a select in `rope_shot`**: step 3 as it stands. In 1g all 57 of these selects come
-    in the frame in which the shot attaches. `weapon_in_use` is 0 by then, so it counts to 1.
+60. **Who is in which team**: 05, "New header keys", `c<k>_team`, and 08, "Its behaviour step". A grave has
+    the team of the character whose death made it. The cases do not carry the key yet; without it the
+    code takes all characters for one team.
+61. **The place of a weapon select among the events**: 03, "Input events". A select that is input comes
+    first, before the held keys and every other event. Corrected by message 2026-12-16-06: the late ones
+    are not input but made by the turn logic after the step (03, "Late selects"). `in_select` counts them
+    too until the next export, and the code does not try to tell them apart.
+62. **The idle count after a select in `rope_shot`**: 03, "Weapon select". It stays 0, as step 3 does not
+    count while `weapon_in_use` is 1. In the frame in which the rope takes hold it goes to 1, as at
+    every attach.
+63. **A select while weapons are not enabled**: 03, "Weapon select". Not known, as every recorded select has
+    `weapons_on` 1. It raises the weapon until a case shows otherwise.
 34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.
