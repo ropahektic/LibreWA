@@ -67,6 +67,14 @@ each right after another event (most of them after a fire event), so it is not a
 frame's movement could see. So with up held and a select to the rope, the rope's aim
 floor comes first and the aim step after it. How the 98 late selects show on their row is not
 checked by a case.
+**Late selects.** The 98 late ones are not input: the turn logic selects a weapon itself, after the
+character's step of that frame, and in the recordings this happened after a fire event or at the
+end of a weapon's use. That description is not shown to pick out every late select without
+exception, so do not build a rule on it. `in_select` now counts both kinds, and a case row cannot
+tell them apart. The next export splits them: `in_select` will count only the selects that come
+first, and a separate given column will carry the late ones. Until then, a row whose select is a
+late one can differ from what the rule above predicts; report such rows as differences, and do not
+change the rule for them.
 
 - **Left, right, up, down held**: raise the "held this frame" flag for that key. Nothing else
   happens now.
@@ -89,7 +97,13 @@ checked by a case.
   - The idle count is set back to 0, like the other events listed in step 3 of the behaviour step;
     that step then adds one where its conditions hold, so an idle character shows 1 on the row.
     The exceptions in the recordings follow from step 3 itself: in `idle_d` it stays 0, on the
-    rope it stays 0, in rope_shot it goes on counting.
+    rope it stays 0, and in rope_shot it stays 0 too (step 3 does not count while `weapon_in_use` is
+    1, 04). Recorded: all 128 selects in rope_shot came in the frame the rope took hold, and the
+    next row shows rope with the count 1, as at every attach (04; also 25 of 25 attaches without a
+    select); the 2,081 other rope_shot rows keep 0.
+  - `weapons_on`: every recorded select (1,584 rows) came with `weapons_on` 1, so whether a select
+    with `weapons_on` 0 still raises the weapon (standing to aiming) is not known; raise it, as
+    below, until a case shows otherwise.
   - Standing (or standing_b) with a weapon that is held up when idle (`weapon_raised` 1 on the next
     row): the state becomes aiming at once, without waiting for the idle count.
   - Aiming with a weapon that is not held up (`weapon_raised` 0): the state becomes standing.

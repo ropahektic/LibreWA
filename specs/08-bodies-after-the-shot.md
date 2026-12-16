@@ -478,7 +478,7 @@ rests.
 and a blast or other push never gives it an x speed (below). So it never moves sideways and never
 has a side contact.
 
-**Its behaviour step.** A grave belongs to the dead character's team. Its behaviour step comes
+**Its behaviour step.** A grave belongs to the dead character's team (header key `c<k>_team` of that character, 05). Its behaviour step comes
 right after the behaviour steps of that team's characters and before the next team's (graves of
 one team in the order they were made). In it:
 - if it is moving, or has the "in water" flag, it sets the activity count to 12 (so also in the

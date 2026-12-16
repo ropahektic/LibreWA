@@ -128,4 +128,5 @@ run ends (`turn_end`, `to_shot`, `to_weapon`, `to_throw`, `to_contact`; 05).
 - These files use the new case words (`shot_done`, `standing_alt`, `land_gentle`, the column
   `double_back_jump`); the other groups still use the old ones (`idle_d`, `standing_b`,
   `land_chute`, `backflip`). Accept both until those groups are exported again (05, "Case words").
-- A weapon select comes before every other input event of its frame (03, "Input events").
+- A weapon select comes before every other input event of its frame (03, "Input events"), except
+  the late selects (03, "Late selects"), which `in_select` still counts until the next export.

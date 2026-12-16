@@ -178,6 +178,7 @@ exists. The terms are these.
 | land_indestructible | whole-map indestructible option (0 = off) | 0 | 07 |
 | bodies | number of characters in the run (each has its own column group) | | |
 | c<k>_water_damping | the water damping d of character k (08, "Drowning"), one key per character | 49152 .. 52416 | 02, 08 |
+| c<k>_team | the team of character k: 1, 2, ... numbered in the order the teams take their behaviour steps; equal numbers = one team. A grave has the team of the character whose death made it (08), so it needs no key of its own (proposed; the export does not write it yet) | | 08 |
 
 ### New state words
 
@@ -272,7 +273,7 @@ with the rope columns (1c), `health`, `power`, `in_fire_up` (2a) and the followi
 
 | column | meaning | unit | carried / given | file |
 |---|---|---|---|---|
-| in_select | weapon selects in this frame (as above; 03, "Input events") | integer | input | 03 |
+| in_select | weapon selects in this frame (as above; 03, "Input events"). For now it also counts the late selects of 03, "Late selects"; the next export moves those to a column of their own | integer | input | 03 |
 | in_heal | health gained in this frame from outside the movement (0 else); `health` on row N + 1 = `health` on row N + `in_heal` | whole points | input | 08 |
 
 ### Case words
