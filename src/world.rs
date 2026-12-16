@@ -89,6 +89,11 @@ impl World {
     /// frame play no part yet; only who has the turn does.
     pub fn after_flight(mut self, orders: &[Orders]) -> World {
         self.unrest = (self.unrest - 1).max(0);
+        for (character, orders) in self.bodies.characters.iter_mut().zip(orders) {
+            if orders.situation.idling_restarts {
+                character.idle_frames = 0;
+            }
+        }
         // Whoever goes to the end of the list in the meantime still moves only once.
         let mut has_moved = vec![false; self.bodies.characters.len()];
         let mut index = 0;

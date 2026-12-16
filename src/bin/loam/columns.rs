@@ -6,8 +6,8 @@ use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
 use loam::walking::Walk;
 use loam::{
-    Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, Selection,
-    Situation, State, Vector, Weapon,
+    Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, OtherWeapon,
+    Selection, Situation, State, Vector, Weapon,
 };
 
 const CLOCK_WORDS: [(ClockKind, &str); 9] = [
@@ -177,8 +177,24 @@ impl<'a> Row<'a> {
         Ok(if just_used { before } else { self })
     }
 
+    /// Which of the case's other weapons the character has in hand. Older cases do not tell.
+    pub fn other_weapon<'b>(
+        &self,
+        weapons: &'b [OtherWeapon],
+    ) -> Result<Option<&'b OtherWeapon>, String> {
+        let number = self.number_or("other_kind", -1)?;
+        if number == -1 || !self.is_present()? {
+            return Ok(None);
+        }
+        let weapon = usize::try_from(number).ok().and_then(|number| weapons.get(number));
+        weapon.map(Some).ok_or_else(|| format!("the case does not describe other weapon {number}"))
+    }
+
     /// The weapon that this row's frame puts in the character's hand, which the next row names. Older
     /// cases have no such column, and no selects.
+    ///
+    /// What the turn logic selects after the step, in `in_select_late`, has no effect in its frame.
+    /// The next row's `weapon` shows it, and that is given.
     fn selection(&self, next_row: &Row) -> Result<Option<Selection>, String> {
         if self.number_or("in_select", 0)? <= 0 || !next_row.is_present()? {
             return Ok(None);
@@ -221,6 +237,7 @@ impl<'a> Row<'a> {
                 turn_ends: rope_run && self.flag("in_turn_end")?,
                 starts_dying: self.number_or("in_die", 0)? > 0,
                 health_gained: self.number_or("in_heal", 0)?,
+                idling_restarts: self.number_or("in_idle_restart", 0)? > 0,
                 turn_pauses: rope_run && self.flag("in_pause")?,
                 weapon: armed_row.weapon()?,
                 selection: self.selection(next_row)?,
@@ -262,6 +279,7 @@ pub fn given_value(character: &Character, orders: &Orders, column: &str) -> Opti
         "in_turn_end" => situation.turn_ends.into(),
         "in_die" => situation.starts_dying.into(),
         "in_heal" => situation.health_gained,
+        "in_idle_restart" => situation.idling_restarts.into(),
         _ => return None,
     };
     Some(number.to_string())

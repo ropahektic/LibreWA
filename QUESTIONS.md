@@ -1,7 +1,8 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e and 2a are exact.
-Of the whole turns (1g), 84 of 106 are; see 64 to 70 for the others.
+Of the whole turns (1g), 89 of 106 are. The others need columns of the next export: see 64, 65, 67 and
+68 under "Answered".
 
 ## Open
 
@@ -18,39 +19,24 @@ Milestone 2. The code does what is written here until it is answered:
     recorded is whether the pass with a water step swings or makes the plain move. The code does the
     plain move of 02, with its contacts, and the angle rolls on.
 
-From the whole turns (1g). The code has no rule for these, and 22 of the 106 runs are not exact:
+71. **Selecting the rope in standing_alt** with an aim below the floor. 03, "Weapon select", keeps the aim in
+    every state but aiming and standing. But the select also makes standing_alt aim, and 04, "Aiming on
+    the ground", brings the aim into range on entering aiming from standing_b. Which one holds? No case
+    shows it. The code follows 04 here, so the aim is raised.
+72. **Two selects in one frame**: if a row has both `in_select` and `in_select_late`, the next row's `weapon`
+    names the late one. Which weapon did the first select choose? The same holds for an `in_select` of 2.
+    The code takes the weapon of the next row.
+73. **The proposed keys for `other` weapons** (05) leave these rows open:
+    - t081 and t082: `firing` is followed by `standing`, which 05 takes for an `o<j>_after_shot` of 0. But in
+      both the turn ends in that same frame (`in_turn_end` 1 on rows 5855 and 9501). Does the end of the
+      turn make the character stand instead?
+    - In t081 and t082 the power stays 0 through the shot. Which `o<j>_power_step` says that: 0?
+    - In t099 `shot_done` goes back to `firing` without a new press. Is that the rule for all further
+      shots of `o<j>_shots`?
+    - In t099 the aim also moves in firing, after_shot and shot_done (rows 36104 to 36110, down held).
+      `o<j>_aim_moves` speaks of aiming only.
 
-64. **Aiming `other` weapons with up and down** (this is 7 again; t004, t005, t013, t014, t039, t051, t060,
-    t076, t096, t099): with some of them the keys start the aiming and move the aim by 512, as with the
-    bazooka. In other frames the aim stays where it is: at 40960 with up held (31 frames), at 55296 with
-    up (8), at 32768 with down (8). Those may be fixed aims, or limits. In t005 and t076 the key
-    starts the aiming, and in t005 the aim goes from 32768 to 40960 with it. With `weapon_raised` 0 a
-    standing character does nothing (14 frames). `weapon` is `other` for all of these, so no rule can
-    tell them apart. Can the cases say whether the aim of the weapon can be moved, and which aim it
-    brings along? And within which limits does it move?
-65. **Firing `other` weapons** (t004, t013, t016, t051, t081, t082, t096, t099; in a jump t030): some go
-    from aiming to `firing` at once, with the power unchanged (t081) or 3276 (t016, from standing). t013
-    charges like the bazooka. `after_shot` lasts up to 26 rows, or `firing` ends in `standing`
-    (t081), or `shot_done` goes back to `firing` (t099). In t030 the press in a jump sets the power to
-    3276. This needs their specs, or words that tell them apart.
-66. **The rope's aim floor at a select** (t002, t011, t024, t105): 03 has a select of the rope raise every aim
-    below the floor. In 1g it does so in aiming (3 of 3), but not in walking (3 of 3) or landing
-    (1 of 1), where the aim stays at 11776 to 27648. These four may be late selects (03, "Late
-    selects"); the rows cannot tell. The code keeps the rule, and this waits for the next export.
-67. **A select in the frame in which a shot from the air attaches** (t024 frame 36386, t094 frame 21933): the
-    idle count keeps its 5 and its 4, where 03 sets it to 0. In another run (the jump at frame 33007)
-    it goes from 1 to 0. These two may be late selects as well, and wait for the next export too.
-    For the late ones 03 does not say yet what they do to the idle count, the aim and the state.
-68. **An idle count that starts again by itself** (t009 frame 15281): aiming with the rope, no event on the
-    row, and 500 is followed by 1. The 8 other recorded counts that reach 500 go on.
-69. **A hard-landing mark that goes away early** (t043 frame 41504): still getting up, no event on the row,
-    and `hard_landing` goes from 1 to 0. 03 clears it only on entering standing.
-70. **A turn that ends on the rope** (t089 frame 15899): `turn_end_hold` is 0 and the turn was not paused,
-    which 04 says never happens. The character is tumbling on the next row, with the angle 0, its speed
-    kept and the rope gone. What ended the turn, and is tumbling the rule?
-
-A case with `aim_fold_rule` on, or with `turn_end_hold` 1 to 3, is refused, because 04 does not cover
-these values.
+A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
 
@@ -113,6 +99,21 @@ these values.
     every attach.
 63. **A select while weapons are not enabled**: 03, "Weapon select". Not known, as every recorded select has
     `weapons_on` 1. It raises the weapon until a case shows otherwise.
+64. **Aiming `other` weapons** and 65. **firing them**: 05, "Proposed: how an `other` weapon is aimed and
+    used". The code reads the keys `o<j>_...` and the column `other_kind`, but no rule uses them yet. Until
+    the next export these runs differ: t004, t005, t013, t014, t016, t030, t039, t051, t060, t076, t081,
+    t082, t096, t099. For what the proposal leaves open see 73.
+66. **The rope's aim floor at a select**: 03, "Weapon select", the aim. Only in aiming and standing; all
+    other states keep the aim. For standing_alt see 71.
+67. **A select in the frame in which a shot from the air attaches**: 03, "Late selects" and "What a late
+    select does". The two (t024 frame 36386, t094 frame 21933) are late ones, and do nothing in their
+    frame. They differ until the next export puts them in `in_select_late`.
+68. **An idle count that starts again by itself**: 03, step 3, "Idle restart". The code follows
+    `in_idle_restart`. t009 (frame 15281) differs until the next export has that column.
+69. **A hard-landing mark that goes away early**: 03, step 8, getting_up. It is cleared once the clock is at
+    44136 or more. Recorded once.
+70. **A turn that ends on the rope**: 04, "Contacts end the turn's rope". It depends on `turn_end_hold` and
+    on moving.
 34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.

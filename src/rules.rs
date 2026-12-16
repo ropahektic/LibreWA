@@ -51,8 +51,7 @@ pub struct RopeRules {
     /// How often the rope may stick in one turn after the first time. A negative number means as
     /// often as you like.
     pub extra_shots: i32,
-    /// Having used the rope still counts after the turn has ended.
-    pub mark_outlives_turn: bool,
+    pub turn_end_hold: TurnEndHold,
     /// Nobody on the ground aims lower than this.
     pub aim_floor: GroundAim,
     /// Firing from the ground brings the aim up to the floor first.
@@ -63,6 +62,17 @@ pub struct RopeRules {
     pub bounce: Fixed,
     /// The fastest swing.
     pub swing_cap: Option<Fixed>,
+}
+
+/// Who stays on the rope when the turn ends. If anybody does, having used the rope also still counts
+/// after the turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TurnEndHold {
+    #[default]
+    Nobody,
+    /// Whoever is moving. Whoever hangs still stands up.
+    Swingers,
+    Everybody,
 }
 
 impl Rules {
@@ -101,7 +111,7 @@ impl Default for RopeRules {
         RopeRules {
             reach: Fixed::from_pixels(462),
             extra_shots: -1,
-            mark_outlives_turn: false,
+            turn_end_hold: TurnEndHold::Nobody,
             aim_floor: GroundAim::LEVEL,
             ground_shot_keeps_floor: true,
             damping: Fixed::ratio(985, 1000), // 64552

@@ -19,6 +19,7 @@
 //! - [`controls`], [`behaviour`], [`walking`], [`jumping`]: the rest of a frame, where the
 //!   character obeys the player and changes state.
 //! - [`aim`], [`bazooka`], [`projectile`], [`blast`]: aiming, a shot from the key to the hole it makes.
+//! - [`other_weapon`]: what cases will say about all other weapons.
 //! - [`grave`]: what is left of a character that has died.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
 //! - [`world`], [`bodies`]: the order in which all of that happens, and to whom.
@@ -40,6 +41,7 @@ pub mod jumping;
 pub mod land;
 pub mod maps;
 pub mod obstacles;
+pub mod other_weapon;
 pub mod outline;
 pub mod projectile;
 pub mod rope;
@@ -59,8 +61,9 @@ pub use controls::{Controls, Orders, Selection, Situation, Weapon};
 pub use fixed::Fixed;
 pub use grave::Grave;
 pub use land::{Land, Roof};
+pub use other_weapon::OtherWeapon;
 pub use projectile::Projectile;
 pub use rope::RopeGear;
-pub use rules::{RopeRules, Rules};
+pub use rules::{RopeRules, Rules, TurnEndHold};
 pub use vector::Vector;
 pub use world::World;

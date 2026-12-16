@@ -13,7 +13,7 @@ use crate::obstacles::Bystander;
 use crate::projectile::Projectile;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
-use crate::rules::Rules;
+use crate::rules::{Rules, TurnEndHold};
 use crate::walking::walk;
 use crate::world::Scene;
 
@@ -23,6 +23,9 @@ const TUMBLING_FALL_SPEED: Fixed = Fixed::from_pixels(8);
 const IDLE_FRAMES_BEFORE_AIMING: i32 = 25;
 /// So many frames after it has begun to die, a character goes off.
 const FRAMES_OF_DYING: i32 = 86;
+/// How far somebody has to have got up for the hard landing not to count any more. Recorded once, so
+/// the true limit may be anywhere from 44089 to 44756.
+const HARD_LANDING_IS_OVER: Fixed = Fixed::from_units(44136);
 
 /// What a character may do that reaches beyond itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,7 +114,26 @@ pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &R
     }
     if situation.turn_ends {
         character.end_shot();
-        character.rope.attached_this_turn &= rules.rope.mark_outlives_turn;
+        if rules.rope.turn_end_hold == TurnEndHold::Nobody {
+            character.rope.attached_this_turn = false;
+        }
+        if character.state == State::Rope {
+            end_turn_on_rope(character, rules);
+        }
+    }
+}
+
+fn end_turn_on_rope(character: &mut Character, rules: &Rules) {
+    match (rules.rope.turn_end_hold, character.is_moving()) {
+        (TurnEndHold::Everybody, _) | (TurnEndHold::Swingers, true) => {}
+        (TurnEndHold::Nobody, true) => {
+            lose_hold(character, rules);
+            character.tumble();
+        }
+        (TurnEndHold::Nobody | TurnEndHold::Swingers, false) => {
+            lose_hold(character, rules);
+            character.stand();
+        }
     }
 }
 
@@ -218,6 +240,11 @@ fn follow_direction_keys(
 /// States that end by themselves.
 fn move_on_to_next_state(character: &mut Character, situation: &Situation) {
     let clock_finished = character.clock.is_some_and(|clock| clock.is_finished());
+    if character.state == State::GettingUp
+        && character.clock.is_some_and(|clock| clock.elapsed >= HARD_LANDING_IS_OVER)
+    {
+        character.hard_landing = false;
+    }
     match character.state {
         State::Crouch if clock_finished => take_off(character),
         State::Landing | State::GettingUp if clock_finished => character.finish_recovery(),
@@ -263,6 +290,7 @@ mod tests {
     use crate::character::Facing;
     use crate::controls::{Controls, Selection};
     use crate::land::tests::{flat_floor, land_where};
+    use crate::rope::chain::Chain;
     use crate::rope::shot::Shot;
     use crate::vector::Vector;
     use crate::world::World;
@@ -505,10 +533,74 @@ mod tests {
         assert!(character.rope.attached_this_turn);
         let ended = Situation { turn_ends: true, ..Situation::default() };
         let mut lasting = Rules::default();
-        lasting.rope.mark_outlives_turn = true;
-        react_to_turn(&mut character, &ended, &lasting);
-        assert!(character.rope.attached_this_turn);
+        for hold in [TurnEndHold::Swingers, TurnEndHold::Everybody] {
+            lasting.rope.turn_end_hold = hold;
+            react_to_turn(&mut character, &ended, &lasting);
+            assert!(character.rope.attached_this_turn);
+        }
         react_to_turn(&mut character, &ended, &Rules::default());
         assert!(!character.rope.attached_this_turn);
+    }
+
+    #[test]
+    fn the_end_of_a_turn_on_the_rope_depends_on_the_hold_and_on_moving() {
+        let after_turn = |turn_end_hold, velocity| {
+            let mut character = standing_in_row_170();
+            character.state = State::Rope;
+            character.velocity = velocity;
+            character.rotation = Angle::from_units(61548);
+            let anchor = character.position.offset_pixels(0, -100);
+            character.rope.chain = Chain::straight(anchor, Fixed::from_pixels(100), Angle::ZERO);
+            character.rope.attached_this_turn = true;
+            let mut rules = Rules::default();
+            rules.rope.turn_end_hold = turn_end_hold;
+            let ended = Situation { turn_ends: true, ..Situation::default() };
+            react_to_turn(&mut character, &ended, &rules);
+            assert_eq!(character.velocity, velocity);
+            let mark = character.rope.attached_this_turn;
+            assert_eq!(mark, turn_end_hold != TurnEndHold::Nobody);
+            let on_rope = character.rope.chain.is_some();
+            (character.state, on_rope, character.rotation.units(), character.fall_hurt)
+        };
+        // The speed recorded in t089 as its turn ended.
+        let swing = Vector::new(Fixed::from_units(-404581), Fixed::from_units(166674));
+        let held = (State::Rope, true, 61548, 0);
+        assert_eq!(after_turn(TurnEndHold::Nobody, swing), (State::Tumbling, false, 0, 50));
+        assert_eq!(after_turn(TurnEndHold::Swingers, swing), held);
+        assert_eq!(after_turn(TurnEndHold::Everybody, swing), held);
+        for hold in [TurnEndHold::Nobody, TurnEndHold::Swingers] {
+            let (state, on_rope, _, _) = after_turn(hold, Vector::ZERO);
+            assert_eq!((state, on_rope), (State::Standing, false));
+        }
+        assert_eq!(after_turn(TurnEndHold::Everybody, Vector::ZERO), held);
+    }
+
+    #[test]
+    fn a_hard_landing_is_forgotten_two_thirds_of_the_way_up() {
+        let mut character = standing_in_row_170();
+        character.get_up_from_hard_landing();
+        let mut world = World::new(Rules::default(), flat_floor(), vec![character]);
+        for step in 1..=67 {
+            world = world.advance(&[Orders::default()]);
+            let character = world.character(0);
+            assert_eq!(character.state, State::GettingUp);
+            assert_eq!(character.clock.unwrap().elapsed.units(), 668 * step);
+            // 66 steps make 44088, and 67 make 44756.
+            assert_eq!(character.hard_landing, step <= 66, "{step}");
+        }
+    }
+
+    #[test]
+    fn an_idle_restart_comes_before_the_frame_is_counted() {
+        let idle_after = |idling_restarts| {
+            let mut character = aiming_up();
+            character.idle_frames = 500;
+            let mut orders = with_rope(Controls::default());
+            orders.situation.idling_restarts = idling_restarts;
+            let world = World::new(Rules::default(), flat_floor(), vec![character]);
+            world.advance(&[orders]).character(0).idle_frames
+        };
+        assert_eq!(idle_after(true), 1);
+        assert_eq!(idle_after(false), 501);
     }
 }

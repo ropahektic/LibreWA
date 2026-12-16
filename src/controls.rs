@@ -115,6 +115,9 @@ pub struct Situation {
     pub starts_dying: bool,
     /// The turn is over when this frame ends.
     pub turn_ends: bool,
+    /// Something outside the rules of movement starts the count of idle frames again, before
+    /// anything else happens in this frame.
+    pub idling_restarts: bool,
     /// Health that the character is given in this frame.
     pub health_gained: i32,
 }
@@ -183,6 +186,10 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
     situation.weapon = weapon;
     situation.weapon_raised_when_idle = raised_when_idle;
     character.idle_frames = 0;
+    // Whoever is doing something else keeps its aim, even if the rope cannot be aimed that low.
+    if weapon == Weapon::Rope && matches!(character.state, State::Standing | State::Aiming) {
+        character.aim = character.aim.max(rules.rope.aim_floor);
+    }
     match character.state {
         State::Standing | State::StandingAfterTurn if raised_when_idle => {
             raise_weapon(character, situation, rules);
@@ -190,9 +197,6 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
         State::Aiming if !raised_when_idle => character.stand(),
         State::ShotDone => character.stand_before_shot_is_over(),
         _ => {}
-    }
-    if weapon == Weapon::Rope {
-        character.aim = character.aim.max(rules.rope.aim_floor);
     }
     if let Some(aim) = aim {
         character.aim = aim;
@@ -415,12 +419,31 @@ mod tests {
     }
 
     #[test]
+    fn only_the_standing_and_the_aiming_lift_their_aim_for_the_rope() {
+        use State::*;
+        let aim_after = |state| {
+            let aim = GroundAim::from_units(24576);
+            let mut character = Character { aim, ..idle_for(0, state) };
+            let situation = Situation { selection: Some(ROPE), ..Situation::default() };
+            obey(&mut character, &mut Orders { controls: NOTHING, situation }, &Rules::default());
+            character.aim.units()
+        };
+        assert_eq!([Standing, Aiming].map(aim_after), [32768; 2]);
+        for state in [
+            Walking, Crouch, Landing, GettingUp, Jumping, Falling, Sliding, Tumbling, Blown,
+            StopPause, ShotDone, Rope, RopeShot, RopeFall, Charging, Firing, AfterShot,
+        ] {
+            assert_eq!(aim_after(state), 24576, "{state:?}");
+        }
+    }
+
+    #[test]
     fn selecting_the_rope_lifts_the_aim_to_its_floor() {
         let aim_after = |state, aim, selection, controls| {
             let character = Character { aim: GroundAim::from_units(aim), ..idle_for(0, state) };
             after_select(character, selection, controls).aim.units()
         };
-        for state in [State::Standing, State::Aiming, State::Crouch] {
+        for state in [State::Standing, State::Aiming] {
             assert_eq!(aim_after(state, 24576, ROPE, NOTHING), 32768);
             assert_eq!(aim_after(state, 40960, ROPE, NOTHING), 40960);
             assert_eq!(aim_after(state, 24576, RAISED, NOTHING), 24576);

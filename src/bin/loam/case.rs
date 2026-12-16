@@ -2,7 +2,7 @@
 
 use crate::words::{read, Words};
 use loam::aim::GroundAim;
-use loam::{Character, Fixed, Land, Roof, RopeRules, Rules, World};
+use loam::{Character, Fixed, Land, OtherWeapon, Roof, RopeRules, Rules, TurnEndHold, World};
 use std::fs;
 use std::path::Path;
 use std::str::FromStr;
@@ -19,6 +19,8 @@ pub struct Case {
     pub water_dampings: Vec<Fixed>,
     /// Which team each character is in, in the same order. Teams count from 0, as they act.
     pub teams: Vec<usize>,
+    /// The weapons that the rows call `other`, by the number in their column `other_kind`.
+    pub other_weapons: Vec<OtherWeapon>,
     pub rows: Vec<Vec<String>>,
     pub rules: Rules,
     pub land: Land,
@@ -47,6 +49,7 @@ impl Case {
             land: load_land(path, &settings).map_err(in_file)?,
             water_dampings: settings.water_dampings(prefixes.len()).map_err(in_file)?,
             teams: settings.teams(prefixes.len()).map_err(in_file)?,
+            other_weapons: settings.other_weapons().map_err(in_file)?,
             prefixes,
             words,
             columns,
@@ -125,17 +128,19 @@ impl<'a> Settings<'a> {
         if self.number_or("aim_fold_rule", 0)? != 0 {
             return Err("aim_fold_rule is on, which is not part of the rules yet".into());
         }
-        let turn_end_hold = self.number_or("turn_end_hold", 0)?;
-        if (1..=3).contains(&turn_end_hold) {
-            return Err("turn_end_hold is 1 to 3, which is not part of the rules yet".into());
-        }
+        let turn_end_hold = match self.number_or("turn_end_hold", 0)? {
+            0 => TurnEndHold::Nobody,
+            1..=3 => TurnEndHold::Swingers,
+            4.. => TurnEndHold::Everybody,
+            _ => return Err("turn_end_hold is negative, which has no meaning".into()),
+        };
         let standard = RopeRules::default();
         let swing_cap = self.number("rope_speed_cap")?;
         Ok(RopeRules {
             reach: Fixed::from_pixels(self.number_or("rope_reach", standard.reach.pixel())?),
             ground_shot_keeps_floor: self.number_or("shot_clamp_rule", 0)? == 0,
             extra_shots: self.number_or("rope_shots", standard.extra_shots)?,
-            mark_outlives_turn: turn_end_hold != 0,
+            turn_end_hold,
             aim_floor: GroundAim::from_units(
                 self.number_or("rope_aim_floor", standard.aim_floor.units())?,
             ),
@@ -172,6 +177,31 @@ impl<'a> Settings<'a> {
             from_0.ok_or_else(|| format!("there is no team {team}: teams count from 1"))
         };
         (0..characters).map(team_of).collect()
+    }
+
+    /// The weapons described by keys `o0_...`, `o1_...` and so on. Most cases have none. One that
+    /// leaves out a key, or a whole weapon among others, is refused.
+    fn other_weapons(&self) -> Result<Vec<OtherWeapon>, String> {
+        let number_in = |key: &str| key.strip_prefix('o')?.split_once('_')?.0.parse().ok();
+        let last: Option<usize> = self.0.iter().filter_map(|(key, _)| number_in(key)).max();
+        (0..last.map_or(0, |last| last + 1)).map(|number| self.other_weapon(number)).collect()
+    }
+
+    fn other_weapon(&self, number: usize) -> Result<OtherWeapon, String> {
+        let value = |name: &str| self.number(&format!("o{number}_{name}"));
+        let aim = |name: &str| value(name).map(GroundAim::from_units);
+        let own_aim = value("aim_given")?;
+        Ok(OtherWeapon {
+            aim_moves: value("aim_moves")? != 0,
+            lowest_aim: aim("aim_low")?,
+            highest_aim: aim("aim_high")?,
+            own_aim: (own_aim != -1).then_some(GroundAim::from_units(own_aim)),
+            is_charged: value("charged")? != 0,
+            power_step: value("power_step").map(Fixed::from_units)?,
+            shots: value("shots")?,
+            frames_after_shot: value("after_shot")?,
+            works_in_jump: value("in_air")? != 0,
+        })
     }
 
     fn number_or(&self, key: &str, default: i32) -> Result<i32, String> {
@@ -243,8 +273,14 @@ pub fn header(world: &World, wind: Fixed, land_name: &str) -> String {
         ("rope_damping", rope.damping.units()),
         ("aim_fold_rule", 0),
         ("shot_clamp_rule", (!rope.ground_shot_keeps_floor).into()),
-        // 1 to 3 have a meaning that is not part of the rules yet.
-        ("turn_end_hold", if rope.mark_outlives_turn { 4 } else { 0 }),
+        (
+            "turn_end_hold",
+            match rope.turn_end_hold {
+                TurnEndHold::Nobody => 0,
+                TurnEndHold::Swingers => 1,
+                TurnEndHold::Everybody => 4,
+            },
+        ),
         ("wind", wind.units()),
         ("carve_left", 0),
         ("carve_top", 0),
@@ -380,6 +416,77 @@ mod tests {
         assert_eq!(teams(&["# c0_team 1", "# c1_team 1", "# c2_team 2"]), Ok(vec![0, 0, 1]));
         assert!(teams(&["# c0_team 1", "# c2_team 2"]).is_err());
         assert!(teams(&["# c0_team 0", "# c1_team 1", "# c2_team 2"]).is_err());
+    }
+
+    #[test]
+    fn the_hold_at_the_end_of_a_turn_has_three_meanings() {
+        let hold = |value| {
+            let settings = Settings(vec![("turn_end_hold", value), ("rope_speed_cap", "0")]);
+            settings.rope_rules().map(|rules| rules.turn_end_hold)
+        };
+        assert_eq!(hold("0"), Ok(TurnEndHold::Nobody));
+        assert_eq!([hold("1"), hold("3")], [Ok(TurnEndHold::Swingers), Ok(TurnEndHold::Swingers)]);
+        assert_eq!(
+            [hold("4"), hold("10")],
+            [Ok(TurnEndHold::Everybody), Ok(TurnEndHold::Everybody)]
+        );
+        assert!(hold("-1").is_err());
+    }
+
+    #[test]
+    fn a_case_may_describe_its_other_weapons() {
+        let charged = [
+            "# o0_aim_moves 1",
+            "# o0_aim_low 32768",
+            "# o0_aim_high 55296",
+            "# o0_aim_given -1",
+            "# o0_charged 1",
+            "# o0_power_step 873",
+            "# o0_shots 1",
+            "# o0_after_shot 6",
+            "# o0_in_air 0",
+        ];
+        let pressed = [
+            "# o1_aim_moves 0",
+            "# o1_aim_low 0",
+            "# o1_aim_high 65536",
+            "# o1_aim_given 40960",
+            "# o1_charged 0",
+            "# o1_power_step 3276",
+            "# o1_shots 2",
+            "# o1_after_shot 26",
+            "# o1_in_air 1",
+        ];
+        let expected = [
+            OtherWeapon {
+                aim_moves: true,
+                lowest_aim: GroundAim::from_units(32768),
+                highest_aim: GroundAim::from_units(55296),
+                own_aim: None,
+                is_charged: true,
+                power_step: Fixed::from_units(873),
+                shots: 1,
+                frames_after_shot: 6,
+                works_in_jump: false,
+            },
+            OtherWeapon {
+                aim_moves: false,
+                lowest_aim: GroundAim::from_units(0),
+                highest_aim: GroundAim::from_units(65536),
+                own_aim: Some(GroundAim::from_units(40960)),
+                is_charged: false,
+                power_step: Fixed::from_units(3276),
+                shots: 2,
+                frames_after_shot: 26,
+                works_in_jump: true,
+            },
+        ];
+        let weapons = |lines: &[&str]| Settings::parse(lines).other_weapons();
+        assert_eq!(weapons(&[charged, pressed].concat()), Ok(expected.to_vec()));
+        assert_eq!(weapons(&["# gravity 15728"]), Ok(vec![]));
+        // A missing key, and a missing weapon.
+        assert!(weapons(&charged[..8]).is_err());
+        assert!(weapons(&pressed).is_err());
     }
 
     #[test]

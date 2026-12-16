@@ -40,6 +40,8 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         }
         let mut orders = Vec::new();
         for (number, row) in character_rows(case, start).enumerate() {
+            // No rule uses it yet, but a case that names a weapon it does not describe is damaged.
+            row.other_weapon(&case.other_weapons)?;
             let character = world.character_mut(number);
             character.list_position = row.list_position()?;
             character.weapon_in_use = row.weapon_in_use()?;
@@ -136,7 +138,8 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
 mod tests {
     use super::*;
     use crate::words::Words;
-    use loam::{Rules, Vector};
+    use loam::aim::GroundAim;
+    use loam::{Fixed, OtherWeapon, Rules, Vector};
 
     /// Every column the reader asks for, with the values of a character that stands at rest at
     /// (100.0, 170.0) with the right key held.
@@ -157,6 +160,19 @@ mod tests {
     const HANGING: &str = "y 7864320 state rope gravity_applied 1 rest_counter 0 in_right 0 \
         in_down 1 rope_attached 1 shots_left -1 rope_on 1 anchor_x 6553600 anchor_y 6553600 \
         rope_len 1310720 links 3 links_mark 0;0;7 links_bend 32768;0;0";
+
+    /// Fires on the press, at a fixed aim.
+    const OTHER_WEAPON: OtherWeapon = OtherWeapon {
+        aim_moves: false,
+        lowest_aim: GroundAim::STRAIGHT_DOWN,
+        highest_aim: GroundAim::STRAIGHT_UP,
+        own_aim: Some(GroundAim::from_units(40960)),
+        is_charged: false,
+        power_step: Fixed::from_units(3276),
+        shots: 1,
+        frames_after_shot: 26,
+        works_in_jump: false,
+    };
 
     /// Sets columns to what `parts` say. A later part overrides the earlier ones.
     fn fill_in(parts: &[&str], columns: &mut Vec<String>, row: &mut Vec<String>) {
@@ -203,6 +219,7 @@ mod tests {
             prefixes: vec![String::new()],
             water_dampings: vec![Character::USUAL_WATER_DAMPING],
             teams: vec![0],
+            other_weapons: vec![OTHER_WEAPON],
             rows,
             rules: Rules::default(),
             land: Land::empty(300, 200).with_window(0, 0, 300, solid),
@@ -261,6 +278,53 @@ mod tests {
         assert_eq!(after("in_select 0", rope), ["standing 10 24576"; 2]);
         let bazooka = "in_select 0 weapon bazooka weapon_raised 1 aim 40960";
         assert_eq!(after(select, bazooka), ["aiming 1 24576"; 2]);
+    }
+
+    #[test]
+    fn a_late_select_does_nothing_in_its_frame() {
+        let idle = "in_right 0 in_select 0 in_select_late 0 idle_count 9 aim 24576 weapon other \
+            weapon_raised 0";
+        let after = |select: &str| {
+            [Mode::Step, Mode::Free].map(|mode| {
+                let rows = [select, "weapon rope weapon_raised 1"];
+                let wanted = "state idle_count aim weapon";
+                after_rows(&[STANDING, idle], &rows, wanted, mode).unwrap().remove(0)
+            })
+        };
+        assert_eq!(after("in_select_late 1"), ["standing 10 24576 rope"; 2]);
+        assert_eq!(after("in_select 1"), ["aiming 1 32768 rope"; 2]);
+    }
+
+    #[test]
+    fn a_case_may_start_the_idle_count_again() {
+        let idle = "in_right 0 state aiming idle_count 500 weapon rope weapon_raised 1 aim 32768";
+        let after = |restart: &str| {
+            [Mode::Step, Mode::Free].map(|mode| {
+                after_rows(&[STANDING, idle, restart], &[""], "state idle_count", mode).unwrap()
+            })
+        };
+        assert_eq!(after("in_idle_restart 1"), [["aiming 1"]; 2]);
+        assert_eq!(after("in_idle_restart 0"), [["aiming 501"]; 2]);
+        assert_eq!(after(""), [["aiming 501"]; 2]);
+    }
+
+    #[test]
+    fn a_row_names_one_of_the_weapons_that_the_case_describes() {
+        let weapon_in = |text: &str| {
+            let (mut columns, mut values) = (Vec::new(), Vec::new());
+            fill_in(&[STANDING, text], &mut columns, &mut values);
+            let row = Row { columns: &columns, values: &values, prefix: "" };
+            row.other_weapon(&[OTHER_WEAPON]).map(|weapon| weapon.copied())
+        };
+        assert_eq!(weapon_in("other_kind 0"), Ok(Some(OTHER_WEAPON)));
+        assert_eq!(weapon_in("other_kind -1"), Ok(None));
+        assert_eq!(weapon_in(""), Ok(None));
+        // All columns of a character that is gone are 0.
+        assert_eq!(weapon_in("present 0 other_kind 0"), Ok(None));
+        assert!(weapon_in("other_kind 1").is_err());
+        assert!(after_one_frame(&[STANDING, "other_kind 1"], "state", Mode::Free).is_err());
+        let after = after_one_frame(&[STANDING, "other_kind 0"], "state other_kind", Mode::Free);
+        assert_eq!(after.unwrap(), "walking 0");
     }
 
     #[test]
