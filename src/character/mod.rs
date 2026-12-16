@@ -269,6 +269,11 @@ impl Character {
         }
     }
 
+    /// The jump goes on as it was, but its landing will be a long one.
+    pub fn use_weapon_in_jump(&mut self) {
+        self.clock = Some(Clock::start(ClockKind::JumpAfterFire));
+    }
+
     fn fired_in_jump(&self) -> bool {
         self.clock.is_some_and(|clock| clock.kind == ClockKind::JumpAfterFire)
     }

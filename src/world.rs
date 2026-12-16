@@ -216,8 +216,8 @@ mod tests {
     use super::*;
     use crate::angle::Angle;
     use crate::bodies::Standing;
-    use crate::character::Facing;
-    use crate::controls::{Controls, Situation};
+    use crate::character::{Clock, ClockKind, Facing};
+    use crate::controls::{Controls, Situation, Weapon};
     use crate::fixed::Fixed;
     use crate::land::tests::{flat_floor, land_where};
     use crate::vector::Vector;
@@ -262,6 +262,35 @@ mod tests {
         assert_eq!(stander.clock.unwrap().elapsed, Fixed::from_units(70954));
         let world = world.advance(&press(Controls::default()));
         assert_eq!(world.character(0).clock, None);
+    }
+
+    #[test]
+    fn a_weapon_used_in_a_jump_changes_only_its_clock_and_its_landing() {
+        let nothing = press(Controls::default());
+        let jump = press(Controls { jumps: 1, ..Controls::default() });
+        let mut plain = world_with(flat_floor(), standing_at(100)).advance(&jump);
+        for _ in 0..22 {
+            plain = plain.advance(&nothing);
+        }
+        assert_eq!(plain.character(0).state, State::Jumping);
+        let mut fire = press(Controls { fire: true, ..Controls::default() });
+        fire[0].situation.weapon = Weapon::JumpWeapon;
+        let mut fired = plain.clone().advance(&fire);
+        plain = plain.advance(&nothing);
+
+        let mut elapsed = 0;
+        while plain.character(0).state == State::Jumping {
+            elapsed += 2977;
+            let (jumper, other) = (fired.character(0), plain.character(0));
+            let clock =
+                Clock { kind: ClockKind::JumpAfterFire, elapsed: Fixed::from_units(elapsed) };
+            assert_eq!(*jumper, Character { clock: Some(clock), ..other.clone() });
+            (fired, plain) = (fired.advance(&nothing), plain.advance(&nothing));
+        }
+        let lander = fired.character(0);
+        let clock = Clock { kind: ClockKind::LandAfterFire, elapsed: Fixed::from_units(3638) };
+        assert_eq!((lander.state, lander.clock), (State::Landing, Some(clock)));
+        assert_eq!(frames_in(State::Landing, fired).0, 18);
     }
 
     #[test]
@@ -485,6 +514,30 @@ mod tests {
         }
         world.character_mut(1).state = State::Dying;
         assert_eq!(world.next_to_die(), Some(3));
+    }
+
+    #[test]
+    fn only_those_who_act_later_pass_through_the_dying_at_once() {
+        // Both walkers are 9 columns from the one who dies, and touch it with the next whole pixel.
+        let mut characters = [100, 109, 118].map(standing_at).to_vec();
+        for walker in [0, 2] {
+            characters[walker].position.x = characters[walker].position.x.last_in_pixel();
+        }
+        characters[2].position.x = characters[2].position.x.first_in_pixel();
+        characters[1].health = 0;
+        let toward = |right: bool| Controls { left: !right, right, ..Controls::default() };
+        let mut orders = vec![Orders::default(); 3];
+        (orders[0].controls, orders[2].controls) = (toward(true), toward(false));
+        orders[1].situation.starts_dying = true;
+        let world = World::new(Rules::default(), flat_floor(), characters.clone());
+        let world = world.advance(&orders);
+        assert_eq!(world.character(1).state, State::Dying);
+
+        let walkers = [0, 2].map(|number| world.character(number).clone());
+        assert_eq!(walkers.clone().map(|walker| walker.state), [State::Standing, State::Walking]);
+        assert_eq!(walkers[0].position, characters[0].position);
+        let half_pixel = Fixed::from_units(32768);
+        assert_eq!(walkers[1].position.x, characters[2].position.x - half_pixel);
     }
 
     #[test]

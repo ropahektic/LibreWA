@@ -60,6 +60,10 @@ pub fn act(
     if character.state == State::Rope {
         stop_beside_map(character, scene.rules);
     }
+    // Whoever acts later in this frame already passes through the dying.
+    if orders.situation.starts_dying {
+        character.start_dying();
+    }
     deed
 }
 
@@ -104,9 +108,6 @@ pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &R
     if situation.turn_pauses && character.state == State::Rope {
         fall_off(character, rules);
     }
-    if situation.starts_dying {
-        character.start_dying();
-    }
     if situation.turn_ends {
         character.end_shot();
         character.rope.attached_this_turn &= rules.rope.mark_outlives_turn;
@@ -150,7 +151,7 @@ fn move_aim(character: &mut Character, step: Vertical, situation: &Situation, ru
     let floor = match situation.weapon {
         Weapon::Rope => rules.rope.aim_floor,
         Weapon::Bazooka => GroundAim::STRAIGHT_DOWN,
-        Weapon::None | Weapon::Other => return,
+        Weapon::None | Weapon::JumpWeapon | Weapon::Other => return,
     };
     if character.state.is_preparing_shot() {
         // The game around the character may have taken the weapon away.

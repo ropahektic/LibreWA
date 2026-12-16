@@ -42,7 +42,9 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
             let character = world.character_mut(number);
             character.list_position = row.list_position()?;
             character.weapon_in_use = row.weapon_in_use()?;
-            orders.push(row.orders()?);
+            let row_before =
+                index.checked_sub(2).map(|before| Row { values: &case.rows[before], ..row });
+            orders.push(row.orders(row_before.as_ref())?);
         }
         world.bodies.sort_by_place();
         let after_flight = world.after_flight(&orders);
@@ -132,11 +134,9 @@ mod tests {
         in_down 1 rope_attached 1 shots_left -1 rope_on 1 anchor_x 6553600 anchor_y 6553600 \
         rope_len 1310720 links 3 links_mark 0;0;7 links_bend 32768;0;0";
 
-    /// Predicts the second of two equal rows, and returns the values of the `wanted` columns.
-    /// The rows hold what the parts of `row` say; a later part overrides the earlier ones.
-    fn after_one_frame(row: &[&str], wanted: &str, mode: Mode) -> Result<String, String> {
-        let words: Vec<&str> = row.iter().flat_map(|part| part.split_whitespace()).collect();
-        let (mut columns, mut row) = (Vec::<String>::new(), Vec::<String>::new());
+    /// Sets columns to what `parts` say. A later part overrides the earlier ones.
+    fn fill_in(parts: &[&str], columns: &mut Vec<String>, row: &mut Vec<String>) {
+        let words: Vec<&str> = parts.iter().flat_map(|part| part.split_whitespace()).collect();
         for pair in words.chunks(2) {
             match columns.iter().position(|column| column == pair[0]) {
                 Some(column) => row[column] = pair[1].to_string(),
@@ -146,21 +146,72 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Predicts the second of two equal rows, and returns the values of the `wanted` columns.
+    fn after_one_frame(row: &[&str], wanted: &str, mode: Mode) -> Result<String, String> {
+        after_rows(row, &[""], wanted, mode).map(|mut predicted| predicted.remove(0))
+    }
+
+    /// Predicts every row after the first. Each row holds what the parts of `first` say, but for what
+    /// its own entry in `changes` overrides; the last row is like the one before it.
+    fn after_rows(
+        first: &[&str],
+        changes: &[&str],
+        wanted: &str,
+        mode: Mode,
+    ) -> Result<Vec<String>, String> {
+        let (mut columns, mut first_row) = (Vec::new(), Vec::new());
+        fill_in(first, &mut columns, &mut first_row);
+        let mut rows: Vec<Vec<String>> = changes
+            .iter()
+            .map(|change| {
+                let mut row = first_row.clone();
+                fill_in(&[change], &mut columns, &mut row);
+                row
+            })
+            .collect();
+        rows.extend(rows.last().cloned());
         let solid = (0..300 * 200).map(|pixel| pixel / 300 >= 177).collect();
         let case = Case {
             columns: columns.clone(),
             prefixes: vec![String::new()],
             water_dampings: vec![Character::USUAL_WATER_DAMPING],
-            rows: vec![row.clone(), row],
+            rows,
             rules: Rules::default(),
             land: Land::empty(300, 200).with_window(0, 0, 300, solid),
         };
-        let predicted = predict(&case, mode)?.rows.remove(0);
-        let value_of = |name| {
-            let column = columns.iter().position(|column| column == name).unwrap();
-            predicted[column].as_str()
+        let wanted_of = |row: &Vec<String>| {
+            let value_of = |name| {
+                let column = columns.iter().position(|column| column == name).unwrap();
+                row[column].as_str()
+            };
+            wanted.split_whitespace().map(value_of).collect::<Vec<_>>().join(" ")
         };
-        Ok(wanted.split_whitespace().map(value_of).collect::<Vec<_>>().join(" "))
+        Ok(predict(&case, mode)?.rows.iter().map(wanted_of).collect())
+    }
+
+    #[test]
+    fn a_weapon_used_in_a_jump_is_named_by_the_row_before() {
+        let jumping = "state jumping y 3276800 rest_counter 0 in_right 0 weapon jump_weapon";
+        let after = |changes: &[&str], mode| {
+            after_rows(&[STANDING, jumping], changes, "state clock_kind clock vy", mode).unwrap()
+        };
+        let pressed = "in_fire 1 weapon none";
+        let predicted = after(&["", pressed, "weapon none"], Mode::Free);
+        assert_eq!(
+            predicted,
+            [
+                "jumping other 0 15728",
+                "jumping jump_after_fire 2977 31456",
+                "jumping jump_after_fire 5954 47184"
+            ]
+        );
+        assert_eq!(after(&["", pressed], Mode::Step)[1], "jumping jump_after_fire 2977 15728");
+        // Without the weapon in the row before, the key does nothing.
+        assert_eq!(after(&[pressed, pressed], Mode::Free)[1], "jumping other 0 31456");
+        // Nor does it without the key.
+        assert_eq!(after(&["", "weapon none"], Mode::Free)[1], "jumping other 0 31456");
     }
 
     #[test]

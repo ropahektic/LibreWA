@@ -75,6 +75,8 @@ pub enum Weapon {
     None,
     Rope,
     Bazooka,
+    /// The one that can be used in a jump. Only what that does to the jump is known so far.
+    JumpWeapon,
     Other,
 }
 
@@ -94,7 +96,7 @@ pub struct Situation {
     pub input_locked: bool,
     /// The turn is paused when this frame ends.
     pub turn_pauses: bool,
-    /// This character is the next to die, and begins to when this frame ends.
+    /// This character is the next to die, and begins to when it acts in this frame.
     pub starts_dying: bool,
     /// The turn is over when this frame ends.
     pub turn_ends: bool,
@@ -137,6 +139,10 @@ pub fn obey(character: &mut Character, orders: &Orders, rules: &Rules) -> Option
     }
     if controls.fire && situation.recorded_shot.is_none() {
         fire(character, orders, rules);
+    }
+    if controls.fire && situation.weapon == Weapon::JumpWeapon && character.state == State::Jumping
+    {
+        character.use_weapon_in_jump();
     }
     let projectile = controls.fire.then(|| press_trigger(character, controls, situation));
     if controls.fire_release {
@@ -181,6 +187,7 @@ fn prepare_jump(character: &mut Character, kind: JumpKind, controls: &Controls) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::character::{Clock, ClockKind};
     use crate::vector::Vector;
 
     const JUMP: Controls = Controls { jumps: 1, ..NOTHING };
@@ -220,6 +227,26 @@ mod tests {
         assert_eq!(facing_after(Controls { left: true, ..JUMP }), Facing::Left);
         assert_eq!(facing_after(Controls { left: true, right: true, ..JUMP }), Facing::Right);
         assert_eq!(facing_after(Controls { left: true, no_turn: true, ..JUMP }), Facing::Right);
+    }
+
+    #[test]
+    fn only_a_jumper_with_the_right_weapon_uses_it_in_the_air() {
+        let fire = Controls { fire: true, ..NOTHING };
+        let after_fire = |state, weapon| {
+            let mut character = Character::standing_at(Vector::ZERO, Facing::Right);
+            character.state = state;
+            let situation = Situation { weapon, weapons_enabled: true, ..Situation::default() };
+            obey(&mut character, &Orders { controls: fire, situation }, &Rules::default());
+            (character.state, character.clock)
+        };
+        let started = Some(Clock::start(ClockKind::JumpAfterFire));
+        assert_eq!(after_fire(State::Jumping, Weapon::JumpWeapon), (State::Jumping, started));
+        for weapon in [Weapon::None, Weapon::Rope, Weapon::Bazooka, Weapon::Other] {
+            assert_eq!(after_fire(State::Jumping, weapon), (State::Jumping, None));
+        }
+        for state in [State::Standing, State::Falling, State::Tumbling, State::RopeFall] {
+            assert_eq!(after_fire(state, Weapon::JumpWeapon), (state, None));
+        }
     }
 
     #[test]

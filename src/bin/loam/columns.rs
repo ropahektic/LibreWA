@@ -22,8 +22,12 @@ const CLOCK_WORDS: [(ClockKind, &str); 9] = [
     (ClockKind::LandAfterFire, "land_after_fire"),
 ];
 
-const WEAPON_WORDS: [(Weapon, &str); 3] =
-    [(Weapon::None, "none"), (Weapon::Rope, "rope"), (Weapon::Bazooka, "bazooka")];
+const WEAPON_WORDS: [(Weapon, &str); 4] = [
+    (Weapon::None, "none"),
+    (Weapon::Rope, "rope"),
+    (Weapon::Bazooka, "bazooka"),
+    (Weapon::JumpWeapon, "jump_weapon"),
+];
 
 /// One row of a case, with its values reachable by column name.
 #[derive(Clone, Copy)]
@@ -156,10 +160,25 @@ impl<'a> Row<'a> {
         Ok(find_by_word(&CLOCK_WORDS, self.text("clock_kind")?).map(|kind| Clock { kind, elapsed }))
     }
 
+    fn weapon(&self) -> Result<Weapon, String> {
+        Ok(find_by_word(&WEAPON_WORDS, self.text("weapon")?).unwrap_or(Weapon::Other))
+    }
+
+    /// The weapon that the fire key of this row uses. One that is used in a jump is gone by the row of
+    /// the key itself, so only the row before still names it.
+    fn weapon_at_hand(&self, row_before: Option<&Row>) -> Result<Weapon, String> {
+        let weapon = self.weapon()?;
+        let weapon_before = row_before.map_or(Ok(weapon), Row::weapon)?;
+        let just_used = weapon == Weapon::None
+            && weapon_before == Weapon::JumpWeapon
+            && self.flag("in_fire")?;
+        Ok(if just_used { weapon_before } else { weapon })
+    }
+
     /// The row's inputs and the facts the case gives for its frame.
     ///
     /// Runs without rope columns stop before the turn changes, and only tell whether a shot flies.
-    pub fn orders(&self) -> Result<Orders, String> {
+    pub fn orders(&self, row_before: Option<&Row>) -> Result<Orders, String> {
         let rope_run = self.describes_rope();
         let count = |column| self.number(column).map(|count| count.max(0) as u32);
         Ok(Orders {
@@ -182,7 +201,7 @@ impl<'a> Row<'a> {
                 turn_ends: rope_run && self.flag("in_turn_end")?,
                 starts_dying: self.number_or("in_die", 0)? > 0,
                 turn_pauses: rope_run && self.flag("in_pause")?,
-                weapon: find_by_word(&WEAPON_WORDS, self.text("weapon")?).unwrap_or(Weapon::Other),
+                weapon: self.weapon_at_hand(row_before)?,
                 weapon_raised_when_idle: self.flag("weapon_raised")?,
                 recorded_shot: if rope_run { None } else { Some(self.flag("shot_flying")?) },
                 weapons_enabled: self.flag("weapons_on")?,
