@@ -92,7 +92,7 @@ Three new states follow each other (new words for the `state` column, 05): `char
    shot, 08): nothing happens. No new charge starts, and the state and power stay as they are.
    Only the states of step 1 (standing, walking, aiming, standing_b) start a charge. Recorded:
    974 presses in firing and 1 in after_shot, every one without effect. None was recorded in
-   charging or `idle_d`; for those two the rule comes from the source only.
+   charging or `idle_d`; for those two the rule is not recorded.
 
 So a press on frame P gives power 873 on row P + 1, 873 * k on row P + k while charging, and at
 most 75 charging rows (873 * 75 = 65475); the 76th step reaches full power.
@@ -123,7 +123,7 @@ two rows, then the projectile).
   - No fire press was recorded while it was 1, because no key events are given during a weapon
     use (04).
 - **The no-turn event** works as in 04. In the frame of a fire press it stops the turn to the held
-  walk key of step 1. The state and power change as usual. This comes from the source only. One
+  walk key of step 1. The state and power change as usual. This is not recorded. One
   recorded fire press had a walk key held; it had no no-turn event, and the character already
   faced that way.
 - **Walk keys in charging and firing.** While left or right is held in these states, the

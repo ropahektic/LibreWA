@@ -62,8 +62,8 @@ Measured, 425 recorded games, 38,674 frames with a group change:
 - in 208, they were together at the end, with a body made later in the same frame after them (a
   projectile, a grave or an effect).
 
-The 179 frames that an earlier count could not explain were counted twice, where a run was split
-and restarted. Counted once, there are none. Graves were not the cause.
+An earlier count reported 179 frames as unexplained; they were double counts. Counted once,
+there are none.
 
 **One blast, several characters.** A blast reaches the characters one after another in the fixed
 character order (team, then number), and each one's state change happens as it is reached. So
@@ -90,7 +90,28 @@ for the whole sweep, as with the projectile (06).
 **Land first.** At each test position of the sweep, land is tested first: if the outline is blocked
 by land there, that is the contact, even if a solid character is touched at the same position.
 Only when land is free are the solid characters tested, in body-list order; the first one touched
-is the contact. (Source; a test position blocked by both was not looked for in the recordings.)
+is the contact. (A test position blocked by both was not looked for in the recordings.)
+
+**Every outline test sees solid characters.** Not only the sweep: every test of 02, 03 and 04 that
+asks "is the outline blocked at (x, y)" counts solid characters as blocking, with the same
+exception for a character already overlapped at the character's own position. That includes:
+- the gravity step's "blocked one pixel lower" (02, step 3) and the support check (02, step 7):
+  a character can stand on another's head and stays there;
+- the step over an edge in the plain rebound (02);
+- the walk probes (03): a walker is stopped by a solid character as by a wall (it cannot climb the
+  16 rows of an outline in its 8-pixel steps);
+- the rope swing and reeling in or out (04): a reel step into a solid character is refused like
+  one into land (not looked for in the recordings).
+The rope itself (its wrapping and its line) bends only round land.
+
+Measured (350 games):
+- walkers approaching a solid character from apart (no overlap at the start, rows less than
+  10 apart): 2,411 frames; they ended 9 or more pixels apart in 2,168 and exactly 8 in 243, never
+  closer. Walkers that already overlapped one (234 frames) moved through it freely;
+- 510 pairs of still characters with the upper one exactly 16 rows above the lower (the outlines
+  touching) and at most 4 pixels aside, standing there for 13 frames or more in 503 of them (100
+  or more in 137). The rows under the upper one are inside the lower one's outline, where there is
+  no land, so the lower character is what holds it.
 
 **What every character contact shares with a land contact.** Up to the response, a contact with a
 character is handled like one with land (02, "What a contact does", "Responses"):
@@ -357,12 +378,13 @@ When the world has settled, characters with health 0 die one at a time.
 - The blast usually sets others moving. Then the world must settle again before the next
   character with health 0 starts dying.
 
-**Rows of a death.** Rows are the state at the end of their frame. Let F be the frame with `in_die`.
+**Rows of a death.** As everywhere in the cases (05), row N holds the state at the start of frame N
+and the inputs of frame N. Let F be the frame whose row has `in_die`.
 - In frame F the character enters dying in its own behaviour step (in team and number order, not
-  at the end of the frame). Row F already shows `dying`.
-- Rows F to F + 85 show `dying`: 86 rows.
+  at the end of the frame), so characters after it in that order already see it dying.
+- Rows F + 1 to F + 86 show `dying`: 86 rows.
 - In frame F + 86 the blast goes off in its behaviour step and the character is removed. Row
-  F + 86 shows the blast's effect on the others and `present` 0 for it.
+  F + 87 shows the blast's effect on the others and `present` 0 for it.
 Measured: 845 of 845 deaths entered dying in the frame the count was 0 at its start, and were
 removed exactly 86 frames later.
 The 86 frames are fixed, so a run must not begin during dying (cases do not).
@@ -483,7 +505,7 @@ once. In the recordings this was always one weapon, whose own effect belongs to 
   20 recorded entries, always the same one). It has no word in 05 yet; proposed word
   `jump_weapon` until its own spec names it. The pose starts when fire is pressed while jumping
   with it selected; the press row already shows `weapon` none. With no weapon selected a fire
-  press does nothing here (source).
+  press does nothing here (not recorded).
 
 **`land_after_fire`:**
 - A landing (02, 03) entered while the clock kind is `jump_after_fire` uses this clock, whatever
@@ -529,8 +551,7 @@ Other weapons had other lengths; they belong to their own specs.
 The projectile tests every character, whatever its state and group: standing ones, moving ones,
 dying ones and drowning ones (a drowning character is below the water line, so only a projectile
 in the water can reach it). A grave is never hit (see "The grave"). Recorded: 151 projectiles
-first touched a character. Contact with a dying or drowning character was not recorded; that
-part is source only.
+first touched a character. Contact with a dying or drowning character was not recorded.
 
 A character with health 0 that has not started dying is an ordinary character for the projectile
 and for blasts.
@@ -541,10 +562,10 @@ No rule in this file uses a drawn number for movement, but the draws below still
 random sequence (00), so a program that tracks the sequence must make them:
 - a knock: one draw, at the contact (for a sound);
 - a death: one draw during dying (a sound), when the death pose passes about a quarter of its
-  length (source only; the exact frame is still open);
+  length (not recorded; the exact frame is still open);
 - the death blast: draws like any blast (07, "Random draws").
 
-## Source-only rules (no recorded case)
+## Rules with no recorded case
 
 - The knock percentage for movers that have the turn after rope_fall (100 % in every recorded game: no effect).
 - Characters in the jumping or roping groups being run into: an option, off in every recorded game.
@@ -557,9 +578,8 @@ random sequence (00), so a program that tracks the sequence must make them:
   word for it; the mentions in this file can be read as "blown".
 - More than one character dying in the same settle: the next one waits for a new settle. Recorded
   only as single deaths separated by settles.
-- The length of after_shot and `idle_d` (above), and a projectile touching a dying or drowning
-  character.
-- Several things reached by one blast: each body handles the blast on its own, in tree order
+- A projectile touching a dying or drowning character.
+- Several things reached by one blast: each body handles the blast on its own, in this order
   (projectiles in their list order, then characters in team and number order), and sees what the
   ones before it left. In milestone 2 this matters only for the order of state changes (above);
   a blast never sets off another blast in the same frame here (one projectile, one death at a
