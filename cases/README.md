@@ -32,7 +32,8 @@ in 1/65536 of a turn. Words are used for states and clock kinds. The land image 
 
 - **Inputs** (`in_*`): events of this frame, counts (above 0 = happened / held). `in_left`,
   `in_right`, `in_up`, `in_down`, `in_face_left`, `in_face_right`, `in_jump`, `in_backjump`,
-  `in_fire`, `in_no_turn`.
+  `in_fire`, `in_no_turn`, and in newer files `in_select` (weapon selects; the weapon chosen is
+  the next row's `weapon`; 03, "Input events"). A file without `in_select` has no selects.
 - **Given facts** (read from the row, change only where a rule says so): `list_index`,
   `input_lock`, `shot_flying`, `has_turn`, `paused`, `weapon` (`none`, `rope`, `other`),
   `weapon_raised` (the selected weapon is one an idle character raises), `weapon_in_use` (a
@@ -47,12 +48,15 @@ in 1/65536 of a turn. Words are used for states and clock kinds. The land image 
   `land_chute`, `getup`, `getup_long`, `getup_hard`, `walk`, `jump_after_fire`, else `other`);
   `clock` is its value (0 for `other`).
 
+- **Grave columns** (newer files): one group per grave, `g<k>_x`, `g<k>_y`, `g<k>_vx`, `g<k>_vy`
+  (05, "Grave columns"; 08, "The grave"). A given `g<k>_list_index` will follow later (08).
+
 ## Order of the inputs within a frame
 
 Measured over all rows with more than one kind of event: the order is always the same,
 **up, down, left, right, no turn, jump or back jump**, never reversed in any row. Fire never
 came together with jump, back jump or no turn, and jump never with back jump, so their relative
-order is not measured. Face events do not occur in these runs.
+order is not measured. Face events do not occur in these runs. The place of a weapon select is open (03).
 
 ## Commands
 

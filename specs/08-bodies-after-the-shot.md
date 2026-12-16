@@ -98,16 +98,16 @@ exception for a character already overlapped at the character's own position. Th
 - the gravity step's "blocked one pixel lower" (02, step 3) and the support check (02, step 7):
   a character can stand on another's head and stays there;
 - the step over an edge in the plain rebound (02);
-- the walk probes (03): a walker is stopped by a solid character as by a wall (it cannot climb the
-  16 rows of an outline in its 8-pixel steps);
+- the walk probes (03), exactly as written there, with solid characters counted as blocking: a
+  walker climbs the round outline of a solid character, crosses over its head and comes down on
+  the other side, as it would over a bump of land of that shape (see "Walking over a character"
+  below). An earlier version of this file said a walker is stopped as by a wall; that was wrong.
 - the rope swing and reeling in or out (04): a reel step into a solid character is refused like
   one into land (not looked for in the recordings).
 The rope itself (its wrapping and its line) bends only round land.
 
 Measured (350 games):
-- walkers approaching a solid character from apart (no overlap at the start, rows less than
-  10 apart): 2,411 frames; they ended 9 or more pixels apart in 2,168 and exactly 8 in 243, never
-  closer. Walkers that already overlapped one (234 frames) moved through it freely;
+- walkers: see "Walking over a character" below;
 - 510 pairs of still characters with the upper one exactly 16 rows above the lower (the outlines
   touching) and at most 4 pixels aside, standing there for 13 frames or more in 503 of them (100
   or more in 137). The rows under the upper one are inside the lower one's outline, where there is
@@ -128,6 +128,43 @@ starts at the contact position with the time left, as if nothing had been hit. A
 struck character is treated like land (below) counts like a land contact.
 
 What the contact does depends on the moving character's state at that moment.
+
+### Walking over a character
+
+Nothing here is special: the probe of 03 sees solid characters as blocked pixels. On level ground,
+the outlines of 01 decide how high the walker must be to be free beside the other one. With dx =
+the columns between the two anchors and the walker's rows counted from the other's anchor row
+(negative = higher):
+- 9 columns or more: free at the same height;
+- 8 columns: free from 6 rows up;
+- 7 columns: from 10 rows up;
+- 6 columns: from 13 rows up;
+- 5 columns or fewer: only fully above, 16 rows up (the walker stands on the head).
+(These heights follow from the outline of 01: going up from the other's anchor row, they are the
+first heights at which the two outlines share no pixel.) Each walk step may climb at most 8 rows (03), so from level ground the step from 9 to 8 columns
+climbs 6 rows, and the next steps go on to 10, 13 and 16 rows up; walking on, the walker comes
+down the other side the same way (the probe's 8 rows down). A walker that would need more than 8
+rows in one step (it is lower than the other by more than 2 rows at 9 columns) is blocked there,
+as by a step of land too high to climb (03). A walker that already overlaps the other ignores it (as for every test).
+
+Worked example (recorded; the land is 2 rows below the other's anchor row on the right and 1 row
+above it on the left). The walker comes from the right; rows relative to the
+other's anchor: at 9 columns, 2 rows lower (dy +2); next step 8 columns, dy -6; then 7 columns,
+dy -10; 5 columns, dy -16; on the head it walks 4, 2, 1, 0, -1, ... -5 columns at dy -16; then -7
+columns dy -10, -8 columns dy -6, -9 columns dy -1, back on the land beyond.
+
+**Measured** (60 games, every frame with a walker near a solid character):
+- 2,866 frames with the walker higher than the other and at most 8 columns aside: 2,504 exactly at
+  the height above (6, 10, 13 or 16 rows by the columns), 213 higher (land under the walker), 149
+  overlapping from the start;
+- the stops, with the direction keys of the stopping frame read (62 games): 88 walks that
+  stopped near another character without crossing it. 47 stopped because no key toward the other
+  was held any more (key released, turned away, or the turn over); 9 became crouch (a jump key);
+  21 stopped with the key held exactly where the rule says a step is blocked (the walker more
+  than 2 rows lower at 9 columns, or lower than the needed height at 8 or 7 columns); 1 walked
+  under a character standing 18 rows higher (land in the way); 8 stopped with the key held where
+  the rule allows the step. Land above the walker or a third character may explain these 8; that
+  was not checked. They will become cases, and the rule above may change with them.
 
 ### Knock: a sliding, tumbling, blown or blown_b character runs into a solid one
 
@@ -438,6 +475,25 @@ rests.
 and a blast or other push never gives it an x speed (below). So it never moves sideways and never
 has a side contact.
 
+**Its behaviour step.** A grave belongs to the dead character's team. Its behaviour step comes
+right after the behaviour steps of that team's characters and before the next team's (graves of
+one team in the order they were made). In it:
+- if it is moving, or has the "in water" flag, it sets the activity count to 12 (so also in the
+  frame in which it is removed);
+- if it has the "in water" flag for the first time, it stops taking blasts and its outline stops
+  meeting land (below, "Water");
+- if its pixel row of y is at or below the kill line, it is removed.
+A blast in the frame in which it gets the flag, before this step, still moves it. If that throws
+it above the water line, it gets gravity there and meets no land on its way down. (Not recorded:
+no recorded case shows the graves' place among the teams, or this case.)
+
+**Its place in the body list.** It is put at the end of the list when it is made, and it never
+moves to the end again (it has no groups). The place is one more than the highest place at that
+moment, empty ones included, and bodies the case does not show (effects, other graves) count.
+It decides the resting skip of 02 for the grave (which frame a resting grave sees that its land
+is gone). Since it cannot always be derived, it is proposed as a given column
+`g<k>_list_index`, like `c<k>_list_index`.
+
 **What moves it again.**
 - The land under it is removed (a blast hole): the support check (02, step 7) finds no land one
   pixel below, the resting mark goes, and it falls with gravity from the next pass.
@@ -455,7 +511,9 @@ the list, the activity count while it moves).
 Worked example (recorded). A grave made at y = 39190527 (just under 598 px) with vy = -131072:
 - next frame: vy = -131072 + 15728 = -115344, y = 39075183; then free flight, vy growing by 15728
   a frame;
-- first contact: at y = 41578961 with vy 176160 at the start of the frame; after gravity vy =
+- first contact: vy 293584 at the start of the frame, after gravity 309312; the floor turns it into
+  -(mul(309312, 39321)) = -185584 (recorded -185584), 27 frames after it was made;
+- second contact, 24 frames later: at y = 41578961 with vy 176160 at the start of the frame; after gravity vy =
   191888; the floor stops it, vy = -(mul(191888, 39321)) = -115131, and the rest of the frame is
   flown upward (recorded y = 41587602, vy = -115131);
 - the next bounces: vy 105061 + 15728 = 120789 gives -72472; 69080 + 15728 = 84808 gives -50884;
@@ -512,6 +570,12 @@ once. In the recordings this was always one weapon, whose own effect belongs to 
   `jump_weapon` until its own spec names it. The pose starts when fire is pressed while jumping
   with it selected; the press row already shows `weapon` none. With no weapon selected a fire
   press does nothing here (not recorded).
+- `weapons_on` must be 1, as for any fire press: it was 1 on the row before the press in 20 of 20.
+  On the press row `weapons_on` becomes 0 (20 of 20) and stays 0.
+- `weapon_in_use` is 0 on every row, the press row included (20 of 20): jumping is not a shot
+  state, so the flag is cleared at the end of the behaviour step (06).
+- A run that should cover this must begin before the press row, since only the rows before it
+  name the weapon.
 
 **`land_after_fire`:**
 - A landing (02, 03) entered while the clock kind is `jump_after_fire` uses this clock, whatever

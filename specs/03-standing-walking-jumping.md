@@ -59,6 +59,10 @@ A case row gives, per kind of event, how many came in the frame, not their order
 this order: held keys, the no-turn event, face events, jump events, back-jump events, fire events
 (04). (Held keys before jump events is what every recorded case shows; the place of the others is
 not yet confirmed by a case that has two of them together.)
+**Open: the place of a weapon select** in this order is not known. It matters where a select comes
+with another event in the same frame, for instance with up or down held (the rope's aim floor
+below, then the aim step, or the other way round). Keep the place in one spot of the code, say in
+the report which place was taken, and note it in `QUESTIONS.md`; a case will decide it.
 
 - **Left, right, up, down held**: raise the "held this frame" flag for that key. Nothing else
   happens now.
@@ -76,6 +80,28 @@ not yet confirmed by a case that has two of them together.)
   - idle states: state crouch, then the jump kind becomes "hop" and the backflip mark is cleared.
   - any other state: nothing.
 - While the input lock (`input_lock`) is set, both jump keys are ignored (except on the rope).
+- **Weapon select** (`in_select`; the weapon chosen is the one the next row shows in `weapon`,
+  and `weapon_raised` follows it there too; both stay given):
+  - The idle count is set back to 0, like the other events listed in step 3 of the behaviour step;
+    that step then adds one where its conditions hold, so an idle character shows 1 on the row.
+    The exceptions in the recordings follow from step 3 itself: in `idle_d` it stays 0, on the
+    rope it stays 0, in rope_shot it goes on counting.
+  - Standing (or standing_b) with a weapon that is held up when idle (`weapon_raised` 1 on the next
+    row): the state becomes aiming at once, without waiting for the idle count.
+  - Aiming with a weapon that is not held up (`weapon_raised` 0): the state becomes standing.
+  - `idle_d` (after a shot): the state becomes standing at once.
+  - Other states (walking, crouch, landing, getting_up, rope, rope_shot, rope_fall, jumping,
+    falling, sliding) keep their state.
+  - The aim: selecting the rope raises an aim below the rope's aim floor (`rope_aim_floor`,
+    32768) to it. Some other weapons set the aim to a value of their own; until their specs
+    exist that value is taken from the next row's `aim`. An up / down key in the same frame still
+    moves the aim by its usual step.
+
+  Measured (979 selects in whole turns: 169 to the rope, 810 to other weapons, 107 of them on the
+  rope): idle states 566, all with idle count 1 on the row; standing to aiming 65 (23 of them from a
+  weapon that was not held up); standing kept or aiming to standing 105 + 11; `idle_d` to standing
+  81, idle count 0; moving and rope states 160, state kept; the rope's aim floor 7 of 7; other
+  fixed aims 9 (40960 seven times, 24576 and 32768 once each).
 
 So: jump = forward jump; jump, then jump again during the crouch = back jump; back jump = hop;
 back jump, then back jump again during the crouch = backflip; back jump then jump = back jump;
@@ -128,6 +154,9 @@ The walk does not use a speed: the character's x follows a stride table measured
 x, and every target point is placed on the ground by a probe.
 
 ### The ground probe
+
+"Blocked" in the probe means blocked by land or by a solid character, except one the walker
+already overlaps (08, "Walking over a character"): a walker climbs over another character's head by this probe as over land.
 
 "Probe by dx from (x, y) with depth 8" means:
 - nx = x + dx (saturating addition).

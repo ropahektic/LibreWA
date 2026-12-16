@@ -67,11 +67,13 @@ rule says so, otherwise they are read from the next row.
 | in_jump, in_backjump | jump and back-jump events | integer | input | 03, 04 |
 | in_fire | fire events | integer | input | 04 |
 | in_no_turn | no-turn events | integer | input | 03, 04 |
+| in_select | weapon selects in this frame (0 or 1 recorded); the weapon chosen is the next row's `weapon` | integer | input | 03 |
 
 Order of the events within one row (measured over every case row with more than one kind of
 event, never reversed): up, down, left, right, no turn, then jump or back jump. Fire never comes
 with jump, back jump or no turn in these runs, jump never with back jump, and face events do not
-occur, so those relative places are not measured.
+occur, so those relative places are not measured. The place of a weapon select (`in_select`) is
+open as well (03, "Input events").
 
 `state` and `mid_state` take the words of 03 or `other` (any state outside milestone 1).
 Not in the cases: whether a weapon other than the rope can be aimed with up and down; if a run
