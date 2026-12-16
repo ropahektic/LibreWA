@@ -147,8 +147,10 @@ impl World {
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &scene);
         behaviour::react_to_turn(character, &orders.situation, &self.rules);
-        let (is_active, is_lost) = (character.is_active(), character.state == State::Drowning);
-        if is_active {
+        // A drowning character at the kill line is removed: no blast, no grave.
+        let at_kill_line = character.position.y.pixel() >= self.rules.kill_row;
+        let is_lost = character.state == State::Drowning && at_kill_line;
+        if character.is_active() {
             self.unrest = FRAMES_TO_SETTLE;
         }
         self.bodies.regroup(number);

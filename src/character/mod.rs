@@ -70,6 +70,8 @@ pub struct Character {
     /// letting go takes the direction of the next shot from it.
     pub rotation: Angle,
     pub in_water: bool,
+    /// How much the water slows the character down each frame, in [0, 1].
+    pub water_damping: Fixed,
     /// Gravity pulled in the latest frame and nothing held against it.
     pub gravity_applied: bool,
     /// At rest: flight can be skipped until something moves the character.
@@ -119,6 +121,7 @@ impl Character {
             turned_by_contact_at: 0,
             rotation: Angle::ZERO,
             in_water: false,
+            water_damping: Fixed::ratio(80, 100),
             gravity_applied: false,
             resting: false,
             list_position: 0,

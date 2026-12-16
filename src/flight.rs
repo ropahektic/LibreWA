@@ -19,21 +19,43 @@ use crate::world::Scene;
 const WAKE_INTERVAL: i32 = 13;
 /// In flight a character looks like a rolling ball of 16 pixels radius.
 const BALL_CIRCUMFERENCE: Fixed = Fixed::from_pixels(16).scaled_by(FULL_TURN_LENGTH);
+/// The downward pull of the water on a sinking body.
+const WATER_PULL: Fixed = Fixed::from_units(19660);
 
 /// Moves the character with this number through one frame. It may run into others and set them
 /// going. Of the `orders` only those who have the turn matter here.
 pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) {
+    use crate::character::State;
     let bystanders = bodies.bystanders(number);
     let character = &mut bodies.characters[number];
     if character.resting && !character.is_moving() && !is_wake_up_frame(character, scene) {
         return;
     }
     character.resting = false;
-    character.in_water = false;
+
+    // A drowning character sinks without hitting anything.
+    if character.state == State::Drowning {
+        water_step(character);
+        character.position = character.position + character.velocity;
+        sink_to_kill_line(character, scene);
+        character.velocity = character.velocity.limited_to(scene.rules.speed_cap);
+        character.resting = !character.is_moving();
+        return;
+    }
+
+    // The water flag is kept from the previous frame if already in water (08, "Drowning", step 3).
+    // Otherwise, check whether the character has entered the water this frame.
+    if !character.in_water {
+        character.in_water = character.position.y.pixel() >= scene.rules.water_row;
+    }
 
     if let Some(mut chain) = character.rope.chain.take() {
         swing(character, &mut chain, &bystanders, scene);
         character.rope.chain = Some(chain);
+    } else if character.in_water {
+        water_step(character);
+        travel_in_water(bodies, number, scene);
+        roll(&mut bodies.characters[number]);
     } else {
         fall(character, &Obstacles::from(character.position, scene.land, &bystanders), scene);
         travel(bodies, number, orders, scene);
@@ -42,7 +64,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
 
     let bystanders = bodies.bystanders(number);
     let character = &mut bodies.characters[number];
-    sink(character, scene);
+    sink_to_kill_line(character, scene);
     character.velocity = character.velocity.limited_to(scene.rules.speed_cap);
 
     let obstacles = Obstacles::from(character.position, scene.land, &bystanders);
@@ -109,10 +131,24 @@ fn roll(character: &mut Character) {
     character.rotation = character.rotation.turned_by(rolling_speed.divided_by(BALL_CIRCUMFERENCE));
 }
 
-/// A body that falls far enough past the water line is held at the kill line, in the water.
-///
-/// What water does to it above that line is an open question (5 in QUESTIONS.md).
-fn sink(character: &mut Character, scene: &Scene) {
+/// The water damps velocity and pulls down. This replaces gravity for characters in the water.
+fn water_step(character: &mut Character) {
+    let d = character.water_damping;
+    character.velocity.x = character.velocity.x.scaled_by(d);
+    character.velocity.y = character.velocity.y.scaled_by(d) + WATER_PULL;
+    character.gravity_applied = false;
+}
+
+/// Moves the character through water for one frame, without hitting anything.
+fn travel_in_water(bodies: &mut Bodies, number: usize, scene: &Scene) {
+    let character = &mut bodies.characters[number];
+    character.position = character.position + character.velocity;
+    // Also check if fallen to kill line.
+    sink_to_kill_line(character, scene);
+}
+
+/// A body at or below the kill line is held there and marked as in water.
+fn sink_to_kill_line(character: &mut Character, scene: &Scene) {
     if character.position.y.pixel() >= scene.rules.kill_row {
         character.position.y = Fixed::from_pixels(scene.rules.kill_row);
         character.in_water = true;

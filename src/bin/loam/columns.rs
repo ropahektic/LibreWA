@@ -89,6 +89,7 @@ impl<'a> Row<'a> {
             turned_by_contact_at: self.number("facing_set_frame")?,
             rotation: Angle::from_units(self.number("angle")?),
             in_water: self.flag("in_water")?,
+            water_damping: self.water_damping()?,
             gravity_applied: self.flag("gravity_applied")?,
             resting: self.flag("rest_counter")?,
             list_position: self.list_position()?,
@@ -145,6 +146,12 @@ impl<'a> Row<'a> {
         } else {
             Ok(default)
         }
+    }
+
+    /// The character's water damping. The header key `c<k>_water_damping` gives it; the default is
+    /// 52428 (0.80).
+    fn water_damping(&self) -> Result<Fixed, String> {
+        Ok(Fixed::from_units(self.number_or("water_damping", 52428)?))
     }
 
     /// The words `walk` and `other` stand for no clock: a walk shows its own phase instead.

@@ -37,7 +37,7 @@ pub fn act(character: &mut Character, orders: &Orders, scene: &Scene) -> Option<
     fly_shot(character, scene);
     count_idle_frame(character, &orders.situation, scene.rules);
     character.run_clock();
-    drown_below_kill_line(character, scene.rules);
+    enter_drowning_if_in_water(character);
     lose_control_when_falling_fast(character, scene);
     follow_direction_keys(character, orders, scene);
     let deed = take_time(character);
@@ -49,8 +49,9 @@ pub fn act(character: &mut Character, orders: &Orders, scene: &Scene) -> Option<
     deed
 }
 
-fn drown_below_kill_line(character: &mut Character, rules: &Rules) {
-    if character.position.y.pixel() >= rules.kill_row {
+/// A character in the water becomes drowning; health goes to 0 at once.
+fn enter_drowning_if_in_water(character: &mut Character) {
+    if character.in_water && character.state != State::Drowning {
         character.rope.chain = None;
         character.enter(State::Drowning);
         character.health = 0;

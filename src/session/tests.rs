@@ -101,7 +101,8 @@ fn a_session_is_over_in_the_water() {
     let mut session = Session::begin(MapKind::Practice, 0);
     session.world.character_mut(0).position = Vector::ZERO.offset_pixels(830, 500);
     session.world.character_mut(0).state = State::Falling;
-    let session = play(session, NOTHING, 300);
+    // The character falls to the water line, sinks to the kill line, and is removed.
+    let session = play(session, NOTHING, 160);
     assert!(session.is_over());
     let frame = session.world.frame;
     assert_eq!(play(session, NOTHING, 5).world.frame, frame);
