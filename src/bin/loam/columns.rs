@@ -95,7 +95,6 @@ impl<'a> Row<'a> {
             rotation: Angle::from_units(self.number("angle")?),
             in_water: self.flag("in_water")?,
             water_damping,
-            skim_factor: Character::NO_SKIM,
             gravity_applied: self.flag("gravity_applied")?,
             resting: self.flag("rest_counter")?,
             list_position: self.list_position()?,

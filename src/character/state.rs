@@ -44,6 +44,8 @@ pub enum State {
     ShotDone,
     /// Thrown by a blast.
     Blown,
+    /// Thrown back by the water after skipping off it. In all else this is like [`State::Blown`].
+    BlownOffWater,
     /// Out of health, and about to go off. Nothing moves it any more.
     Dying,
     /// Lost to the water.
@@ -53,7 +55,7 @@ pub enum State {
 }
 
 impl State {
-    const NAMES: [(State, &'static str); 23] = [
+    const NAMES: [(State, &'static str); 24] = [
         (State::Standing, "standing"),
         (State::StandingAfterTurn, "standing_b"),
         (State::Aiming, "aiming"),
@@ -74,6 +76,7 @@ impl State {
         (State::AfterShot, "after_shot"),
         (State::ShotDone, "idle_d"),
         (State::Blown, "blown"),
+        (State::BlownOffWater, "blown_b"),
         (State::Dying, "dying"),
         (State::Drowning, "drowning"),
         (State::Other, "other"),
@@ -101,7 +104,8 @@ impl State {
             Standing | StandingAfterTurn | Aiming | Walking | StopPause | Crouch | Landing => {
                 Group::Solid
             }
-            Falling | Sliding | Tumbling | Blown | GettingUp | Dying | Drowning => Group::Flying,
+            Falling | Sliding | Tumbling | Blown | BlownOffWater => Group::Flying,
+            GettingUp | Dying | Drowning => Group::Flying,
             RopeShot | Charging | Firing | AfterShot | ShotDone => Group::Flying,
             Jumping => Group::Jumping,
             Rope | RopeFall => Group::Roping,

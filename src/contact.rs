@@ -35,7 +35,9 @@ pub fn respond(character: &mut Character, face: Face, obstacles: &Obstacles, sce
     lose_grip(character);
     match character.state {
         State::Jumping | State::Falling => end_jump(character, face, obstacles, scene),
-        State::Sliding | State::Tumbling | State::Blown => crash(character, face, obstacles, scene),
+        State::Sliding | State::Tumbling | State::Blown | State::BlownOffWater => {
+            crash(character, face, obstacles, scene)
+        }
         _ => {
             rebound(character, face, obstacles, scene);
             turn_with_motion(character, scene);
@@ -55,7 +57,7 @@ pub fn run_into(
 ) {
     lose_grip(mover);
     match mover.state {
-        State::Sliding | State::Tumbling | State::Blown => {
+        State::Sliding | State::Tumbling | State::Blown | State::BlownOffWater => {
             knock(mover, struck, struck_has_turn);
             remember_contact_speed(mover);
             choose_flight_after_contact(mover, face, scene);
@@ -340,6 +342,26 @@ mod tests {
     }
 
     #[test]
+    fn a_contact_is_the_same_after_a_skim_as_after_a_blast() {
+        let after = |state, face, velocity| {
+            let mut body = on_floor(state, velocity);
+            body.fall_hurt = 50;
+            touch(&mut body, face, &flat_floor());
+            body
+        };
+        // Sideways and fast, a slower one that hurts, and a steep hard landing.
+        for velocity in [vector(400000, 1000), vector(86002, 676304), vector(0, 676304)] {
+            for face in [Face::Left, Face::Right, Face::Bottom] {
+                let skimmer = after(State::BlownOffWater, face, velocity);
+                assert_ne!(skimmer.state, State::BlownOffWater);
+                assert_eq!(skimmer, after(State::Blown, face, velocity));
+            }
+        }
+        let bumped = after(State::BlownOffWater, Face::Top, vector(400000, -1000));
+        assert_eq!(bumped.state, State::BlownOffWater);
+    }
+
+    #[test]
     fn slow_bounces_stop() {
         let mut slider = on_floor(State::Sliding, vector(27000, 15728));
         touch(&mut slider, Face::Bottom, &flat_floor());
@@ -466,6 +488,7 @@ mod tests {
         for (state, expected) in [
             (State::Tumbling, State::Tumbling),
             (State::Blown, State::Blown),
+            (State::BlownOffWater, State::BlownOffWater),
             (State::RopeFall, State::Tumbling),
             (State::Sliding, State::Sliding),
         ] {

@@ -323,6 +323,16 @@ mod tests {
     }
 
     #[test]
+    fn a_case_may_leave_out_how_much_speed_water_takes() {
+        let dampings = |lines: &[&str]| {
+            let dampings = Settings::parse(lines).water_dampings(2).unwrap();
+            dampings.into_iter().map(Fixed::units).collect::<Vec<_>>()
+        };
+        assert_eq!(dampings(&[]), [52428, 52428]);
+        assert_eq!(dampings(&["# c1_water_damping 49152"]), [52428, 49152]);
+    }
+
+    #[test]
     fn the_roof_needs_the_option_and_one_of_its_conditions() {
         let roof = |border, a, b| {
             let settings = [("top_border", border), ("roof_a", a), ("roof_b", b)];

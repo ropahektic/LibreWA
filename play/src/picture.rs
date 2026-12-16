@@ -94,7 +94,7 @@ fn pair(vector: Vector) -> [i32; 2] {
 fn shown_rotation(character: &Character) -> Angle {
     use State::*;
     match character.state {
-        Sliding | Tumbling | Rope | RopeFall | Blown => character.rotation,
+        Sliding | Tumbling | Rope | RopeFall | Blown | BlownOffWater => character.rotation,
         _ => Angle::ZERO,
     }
 }

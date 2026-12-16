@@ -54,14 +54,16 @@ impl Projectile {
         let was_in_water = std::mem::take(&mut self.in_water);
         let under_water = self.position.y.pixel() > rules.water_row;
         if under_water && (was_in_water || !self.skim(obstacles, scene)) {
+            // From here on nothing is in its way.
             self.velocity = water::sunk(self.velocity, WATER_DAMPING);
             self.in_water = true;
+            self.position = self.position.saturating_add(self.velocity);
         } else {
             self.velocity.y += rules.gravity;
             self.drift(obstacles, scene);
+            self.travel(obstacles, scene);
         }
 
-        self.travel(obstacles, scene);
         if !self.in_water && self.position.y.pixel() >= rules.kill_row {
             self.position.y = Fixed::from_pixels(rules.kill_row);
             self.in_water = true;
@@ -71,7 +73,7 @@ impl Projectile {
 
     /// Bounces off the water if it comes in fast and flat. Returns whether it did.
     fn skim(&mut self, obstacles: &[Vector], scene: &Scene) -> bool {
-        let Some(velocity) = water::skimmed(self.velocity, Fixed::ONE) else {
+        let Some(velocity) = water::skimmed(self.velocity, water::PROJECTILE_SKIM) else {
             return false;
         };
         let surface = Vector::new(self.position.x, Fixed::from_pixels(scene.rules.water_row));
@@ -112,23 +114,27 @@ impl Projectile {
         is_blocked(place, &obstacles_apart_from(self.position, obstacles), scene.land)
     }
 
-    /// Burns the fuse down, and tells what comes of the projectile.
+    /// Tells what comes of the projectile. Nothing goes off under water.
     pub fn act(&mut self, land: &Land, rules: &Rules) -> Fate {
-        if self.fuse == 0 {
-            self.spent = true;
-        } else if !self.in_water {
-            self.fuse = (self.fuse - MILLISECONDS_PER_FRAME).max(0);
-        }
-        if (self.position.x.pixel() - land.width() / 2).abs() >= LOST_DISTANCE {
-            self.spent = true;
+        if !self.in_water {
+            self.burn_fuse();
+            self.spent |= (self.position.x.pixel() - land.width() / 2).abs() >= LOST_DISTANCE;
         }
 
         if self.position.y.pixel() >= rules.kill_row {
             Fate::Sinks
-        } else if self.spent {
+        } else if self.spent && !self.in_water {
             Fate::GoesOff(Blast::of_bazooka(self.position))
         } else {
             Fate::FliesOn
+        }
+    }
+
+    fn burn_fuse(&mut self) {
+        if self.fuse == 0 {
+            self.spent = true;
+        } else {
+            self.fuse = (self.fuse - MILLISECONDS_PER_FRAME).max(0);
         }
     }
 }
@@ -238,6 +244,42 @@ mod tests {
         assert_eq!(projectile.position.y, Fixed::from_pixels(120));
         assert!(projectile.in_water);
         assert_eq!(projectile.act(&Land::empty(1000, 400), &rules), Fate::Sinks);
+    }
+
+    #[test]
+    fn nothing_stops_a_projectile_in_water_or_sets_it_off() {
+        let rules = Rules { water_row: 100, kill_row: 300, ..Rules::default() };
+        // Both the ground and a character are within reach of the first frame in the water.
+        let land = land_where(|_, row| row >= 115);
+        let start = Vector::ZERO.offset_pixels(100, 101);
+        let mut projectile = Projectile::launch(start, vector(0, 2000000));
+        let in_the_way = [start.offset_pixels(0, 20)];
+        fly(&mut projectile, &in_the_way, &land, &rules);
+        // 2000000 * 52428 / 65536 rounds down to 1599975.
+        assert_eq!(projectile.velocity, vector(0, 1599975 + 19660));
+        assert_eq!(projectile.position, start + projectile.velocity);
+        assert_eq!(projectile.act(&land, &rules), Fate::FliesOn);
+        assert_eq!(projectile.fuse, FUSE);
+
+        let fates = std::iter::from_fn(|| {
+            fly(&mut projectile, &in_the_way, &land, &rules);
+            Some(projectile.act(&land, &rules))
+        });
+        let last = fates.take(1000).find(|fate| *fate != Fate::FliesOn);
+        assert_eq!(last, Some(Fate::Sinks));
+    }
+
+    #[test]
+    fn a_projectile_in_water_does_not_go_off_whatever_came_before() {
+        let act = |column, fuse, spent| {
+            let place = Vector::ZERO.offset_pixels(column, 0);
+            let launched = Projectile::launch(place, Vector::ZERO);
+            let mut projectile = Projectile { in_water: true, fuse, spent, ..launched };
+            projectile.act(&Land::empty(1000, 400), &Rules::default())
+        };
+        assert_eq!(act(100, 0, false), Fate::FliesOn);
+        assert_eq!(act(100, FUSE, true), Fate::FliesOn);
+        assert_eq!(act(13000, FUSE, false), Fate::FliesOn);
     }
 
     #[test]

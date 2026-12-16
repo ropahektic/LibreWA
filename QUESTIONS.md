@@ -12,16 +12,6 @@ Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e a
 
 Milestone 2. The code does what is written here until it is answered:
 
-50. **The skim factor of a character** (02, "Water"): its value is not given, and 05 has no header key
-    for it. The rule is in the code, but every character has the factor 0, so nobody skips.
-51. **A drowning character above the water line**: a blast can throw a character upward just before its
-    first water step, and it can then come out of the water while drowning. 02, step 3 would give it
-    gravity there. 08, "Drowning", step 3 has the water step in every frame, and the code does that.
-52. **The rolling angle while drowning**: 02, "The rolling angle" turns it in every pass and state. 08,
-    "Columns while drowning" carries everything but place and speed unchanged. The code follows 08:
-    the angle turns in the frame of entry and then stays.
-53. **Cases without `c<k>_water_damping`**: none of the cases here has the key. The code then takes
-    52428, a stand-in just outside the recorded range, so a run that gets into the water needs the key.
 54. **Walking up somebody's outline**: 08 says that a solid character stops a walker as a wall does, since
     it cannot climb 16 rows in steps of 8, and that walkers never came closer than 8 columns. But
     the outline is round. With the probe of 03 a walker on level ground finds a free place 6 rows up at 8
@@ -43,6 +33,11 @@ Milestone 2. The code does what is written here until it is answered:
 58. **The worked example of the grave's movement** (08) calls the contact at y = 41578961 the first. By the
     rules there is one before it, 24 frames earlier, with vy 293584 at the start of the frame and -185584
     after it. With that one everything in the example is exact, the 89 frames too.
+59. **Getting into the water on the rope without a skim**: 02, "Water" gives such a character the plain
+    water step, and "the move then runs". 04, "The physics pass on the rope" puts the swing in the place
+    of the move while the rope is attached. Which one runs in that single frame, before the behaviour
+    step lets the rope go? And does the angle roll on, or follow the rope? The code does the plain
+    move of 02, with its contacts, and the angle rolls on.
 
 A case with `aim_fold_rule` on, or with `turn_end_hold` 1 to 3, is refused, because 04 does not cover
 these values.
@@ -77,6 +72,14 @@ these values.
 29. **The shot's end and dying**: 08. `after_shot` and `idle_d` last one row each; only a projectile in
     the water could reach a drowning character.
 5. **Water for characters**: 02, "Water"; the damping is a header value (05). For the skim see 50.
+50. **The skim factor of a character**: 02, "Water" ("The skim", "Measured", the worked example). It is
+    the same constant for everybody, 131072. For the rope without a skim see 59.
+51. **A drowning character above the water line**: 08, "Drowning", step 3, and 02, "Water", "Which
+    step". The water step goes on there.
+52. **The rolling angle while drowning**: 08, "Columns while drowning", and 02, "The rolling angle". It
+    goes on turning in every pass.
+53. **Cases without `c<k>_water_damping`**: 05, "New header keys", and 08, "The water damping d". Later
+    cases will carry the key. Without it the code takes 52428.
 34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.
@@ -85,7 +88,9 @@ these values.
 38. **A knock or a head-butt as a contact**: 08, "What every character contact shares with a land
     contact" and "Counting". It does not count toward the two contacts of a frame.
 39. **Land and a character at the same step**: 08, "Land first".
-40. **`blown_b`**: 08, "Rules with no recorded case". It needs no word.
+40. **`blown_b`**: corrected by message 2026-12-16-03. A water skim sets it, and its rules are those of
+    blown: 03 (the state table, steps 8 and 9), 05 ("New state words"), 02 ("Sliding, tumbling and
+    blown") and 08 (the group table).
 41. **The fall-hurt value of a character thrown from standing**: 08, "The fall-hurt value after a standing
     start".
 42. **Using a weapon in a jump**: 08, "The jump and landing after a weapon used in the air". The word is

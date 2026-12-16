@@ -72,8 +72,6 @@ pub struct Character {
     pub in_water: bool,
     /// How much of its speed water leaves the character each frame. Everybody has their own.
     pub water_damping: Fixed,
-    /// How easily the character skips off water, its own value too; see [`crate::water::skimmed`].
-    pub skim_factor: Fixed,
     /// Gravity pulled in the latest frame and nothing held against it.
     pub gravity_applied: bool,
     /// At rest: flight can be skipped until something moves the character.
@@ -115,8 +113,6 @@ pub struct Character {
 impl Character {
     /// A stand-in (52428) for characters whose own value nobody gives.
     pub const USUAL_WATER_DAMPING: Fixed = Fixed::ratio(8, 10);
-    /// Nobody skips until the specs say how well each character does (question 50).
-    pub const NO_SKIM: Fixed = Fixed::ZERO;
 
     /// A character standing still at `position`.
     pub fn standing_at(position: Vector, facing: Facing) -> Character {
@@ -129,7 +125,6 @@ impl Character {
             rotation: Angle::ZERO,
             in_water: false,
             water_damping: Character::USUAL_WATER_DAMPING,
-            skim_factor: Character::NO_SKIM,
             gravity_applied: false,
             resting: false,
             list_position: 0,

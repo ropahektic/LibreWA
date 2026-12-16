@@ -410,6 +410,7 @@ mod tests {
         Character {
             state,
             velocity,
+            in_water: state == State::Drowning,
             water_damping: Fixed::from_units(50000),
             ..Character::standing_at(Vector::ZERO.offset_pixels(column, row), Facing::Right)
         }
@@ -430,16 +431,32 @@ mod tests {
         assert_eq!((drowning.state, drowning.health), (State::Drowning, 0));
         assert_eq!((drowning.position, drowning.clock), (vector(6553600, 11206655), None));
 
-        // From now on only place and speed change. 19660 * 50000 / 65536 rounds down to 14999.
+        // From now on only place, speed and the figure's turn change. 19660 * 50000 / 65536 rounds
+        // down to 14999. The figure turns by a third of the speed times 65536 / 6588384: 65, then 114.
         let world = world.advance(&orders);
-        let sinking = |down, speed| Character {
+        let sinking = |down, speed, turn| Character {
             position: vector(6553600, 11206655 + down),
             velocity: vector(0, speed),
+            rotation: drowning.rotation + Angle::from_units(turn),
             ..drowning.clone()
         };
-        assert_eq!(*world.character(0), sinking(19660, 19660));
+        assert_eq!(*world.character(0), sinking(19660, 19660, 65));
         let world = world.advance(&orders);
-        assert_eq!(*world.character(0), sinking(19660 + 34659, 34659));
+        assert_eq!(*world.character(0), sinking(19660 + 34659, 34659, 65 + 114));
+    }
+
+    #[test]
+    fn whoever_skips_off_the_water_goes_to_the_end_of_the_list_and_looks_ahead() {
+        // Recorded: -414823 after the skim turns the facing. A jumper changes its group by it.
+        let jumper = swimmer(State::Jumping, 500, 101, vector(-518536, 0));
+        let mut other = standing_at(300);
+        (other.position.y, other.resting) = (Fixed::ZERO, true);
+        let world = flooded(300, Land::empty(1000, 400), vec![jumper, other]);
+        let world = world.advance(&[Orders::default(); 2]);
+        let skimmer = world.character(0);
+        assert_eq!((skimmer.state, skimmer.facing), (State::BlownOffWater, Facing::Left));
+        assert_eq!(skimmer.velocity, vector(-414823, 15728));
+        assert_eq!((skimmer.list_position, world.character(1).list_position), (2, 1));
     }
 
     #[test]
@@ -448,25 +465,27 @@ mod tests {
         let stander =
             Character { resting: true, ..swimmer(State::Standing, 189, 110, Vector::ZERO) };
         let after_a_frame = |state| {
-            let mover = swimmer(state, 200, 110, vector(-400000, 0));
+            // A little too slow to skip off the water.
+            let mover = swimmer(state, 200, 110, vector(-390000, 0));
             let world = flooded(300, Land::empty(1000, 400), vec![stander.clone(), mover]);
             let world = world.advance(&[Orders::default(); 2]);
             (world.character(0).clone(), world.character(1).clone())
         };
-        // 400000 * 50000 / 65536 is 305175.8, and -305176 rounded down.
-        let slowed = vector(-305176, 19660);
+        // 390000 * 50000 / 65536 is 297546.4, and -297547 rounded down.
+        let slowed = vector(-297547, 19660);
         let (struck, mover) = after_a_frame(State::Sliding);
-        assert_eq!((struck.state, struck.velocity), (State::Sliding, vector(-305176, 0)));
+        assert_eq!((struck.state, struck.velocity), (State::Sliding, vector(-297547, 0)));
         assert_eq!((mover.state, mover.velocity), (State::Drowning, slowed));
-        // The knock comes after 28147 / 65536 of the way, at column 198; each part rounds down.
-        assert_eq!(mover.position, vector(12802021, 110 * 65536 + 19659));
+        // The knock comes after 28869 / 65536 of the way, at column 198; each part rounds down.
+        assert_eq!(mover.position, vector(12809652, 110 * 65536 + 19659));
         assert_ne!(mover.rotation, Angle::ZERO);
 
         let (passed, mover) = after_a_frame(State::Drowning);
         assert_eq!((passed.state, passed.velocity), (State::Standing, Vector::ZERO));
         assert_eq!((mover.state, mover.velocity), (State::Drowning, slowed));
-        assert_eq!(mover.position, vector(13107200 - 305176, 110 * 65536 + 19660));
-        assert_eq!(mover.rotation, Angle::ZERO);
+        assert_eq!(mover.position, vector(13107200 - 297547, 110 * 65536 + 19660));
+        // 297547 * 65536 / 6588384
+        assert_eq!(mover.rotation.units(), -2959);
     }
 
     #[test]

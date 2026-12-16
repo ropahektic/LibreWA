@@ -225,7 +225,7 @@ fn move_on_to_next_state(character: &mut Character, situation: &Situation) {
             Weapon::None => character.stand(),
             _ => character.enter(State::Aiming),
         },
-        State::Blown => {
+        State::Blown | State::BlownOffWater => {
             if let Some(direction) = direction_of_motion(character) {
                 character.facing = direction;
             }
@@ -239,7 +239,7 @@ fn react_to_moving_or_stopping(character: &mut Character) {
     use State::*;
     let moving = character.is_moving();
     match character.state {
-        Jumping | Falling | Tumbling | Blown | RopeFall if !moving => {
+        Jumping | Falling | Tumbling | Blown | BlownOffWater | RopeFall if !moving => {
             character.stand();
             if !character.rope.shot_flying {
                 character.rope.attached_this_turn = false;
@@ -320,6 +320,26 @@ mod tests {
         assert_eq!(after_25th_frame(true, false), (State::Aiming, 25));
         assert_eq!(after_25th_frame(false, false), (State::Standing, 25));
         assert_eq!(after_25th_frame(true, true), (State::Standing, 24));
+    }
+
+    #[test]
+    fn the_blown_look_where_they_fly_and_stand_once_they_stop() {
+        let (land, rules) = (flat_floor(), Rules::default());
+        let scene = Scene { frame: 1, land: &land, rules: &rules };
+        for state in [State::Blown, State::BlownOffWater] {
+            let after = |facing, speed| {
+                let mut character = standing_in_row_170();
+                (character.state, character.facing) = (state, facing);
+                character.velocity.x = Fixed::from_units(speed);
+                act(&mut character, &Orders::default(), &[], &scene);
+                (character.state, character.facing)
+            };
+            assert_eq!(after(Facing::Right, -26214), (state, Facing::Right));
+            assert_eq!(after(Facing::Right, -26215), (state, Facing::Left));
+            assert_eq!(after(Facing::Left, 26214), (state, Facing::Left));
+            assert_eq!(after(Facing::Left, 26215), (state, Facing::Right));
+            assert_eq!(after(Facing::Left, 0), (State::Standing, Facing::Left));
+        }
     }
 
     #[test]
