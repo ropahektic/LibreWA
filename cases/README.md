@@ -11,6 +11,8 @@ else can touch the character (another object near it, a blast, damage, water, a 
   gravity, rope power and mode, limited rope shots, map borders, water heights).
 - `2a-bazooka/` one bazooka shot each: from the fire press to the row after the blast, with every
   character in reach.
+- `1g-turns/` whole turns of one character (walking, jumping, rope, aiming, firing, weapon
+  selects), each to one of the ends of 05, "Whole turns".
 - `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a) the land after the last row.
 
 ## File format
@@ -56,7 +58,7 @@ in 1/65536 of a turn. Words are used for states and clock kinds. The land image 
 Measured over all rows with more than one kind of event: the order is always the same,
 **up, down, left, right, no turn, jump or back jump**, never reversed in any row. Fire never
 came together with jump, back jump or no turn, and jump never with back jump, so their relative
-order is not measured. Face events do not occur in these runs. The place of a weapon select is open (03).
+order is not measured. Face events do not occur in these runs. A weapon select comes before all of them (03).
 
 ## Commands
 
@@ -115,3 +117,15 @@ those of `1c-rope/` plus `wind`, `carve_left`, `carve_top`, `carve_right`, `carv
 - Every run was played again with every other body moved away and the land outside the image
   removed; nothing changed. No other kind of body, grave or other projectile is in the scene.
 - `health` is compared on every row. The other characters' input columns are all 0.
+
+## Whole turns (`1g-turns/`)
+
+Columns as `1c-rope/` plus `health`, `power`, `in_fire_up` (as `2a-bazooka/`), `in_select` and
+`in_heal` (05, "Whole turns"). Header keys: those of `1c-rope/` plus `ends`, which says how the
+run ends (`turn_end`, `to_shot`, `to_weapon`, `to_throw`, `to_contact`; 05).
+
+- Only the character of the turn is in the run; `health` is compared on every row.
+- These files use the new case words (`shot_done`, `standing_alt`, `land_gentle`, the column
+  `double_back_jump`); the other groups still use the old ones (`idle_d`, `standing_b`,
+  `land_chute`, `backflip`). Accept both until those groups are exported again (05, "Case words").
+- A weapon select comes before every other input event of its frame (03, "Input events").

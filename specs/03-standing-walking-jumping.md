@@ -59,10 +59,14 @@ A case row gives, per kind of event, how many came in the frame, not their order
 this order: held keys, the no-turn event, face events, jump events, back-jump events, fire events
 (04). (Held keys before jump events is what every recorded case shows; the place of the others is
 not yet confirmed by a case that has two of them together.)
-**Open: the place of a weapon select** in this order is not known. It matters where a select comes
-with another event in the same frame, for instance with up or down held (the rope's aim floor
-below, then the aim step, or the other way round). Keep the place in one spot of the code, say in
-the report which place was taken, and note it in `QUESTIONS.md`; a case will decide it.
+**A weapon select comes first**, before the held keys and every other input event of the frame.
+In the recorded games 367 frames have a select together with another input event for the same
+character: in 269 the select came before all of them (with left or right held, with up or down
+held, with both); in the other 98 the select came after the character's whole step of that frame,
+each right after another event (most of them after a fire event), so it is not a select that
+frame's movement could see. So with up held and a select to the rope, the rope's aim
+floor comes first and the aim step after it. How the 98 late selects show on their row is not
+checked by a case.
 
 - **Left, right, up, down held**: raise the "held this frame" flag for that key. Nothing else
   happens now.

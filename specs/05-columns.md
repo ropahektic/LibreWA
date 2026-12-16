@@ -72,8 +72,8 @@ rule says so, otherwise they are read from the next row.
 Order of the events within one row (measured over every case row with more than one kind of
 event, never reversed): up, down, left, right, no turn, then jump or back jump. Fire never comes
 with jump, back jump or no turn in these runs, jump never with back jump, and face events do not
-occur, so those relative places are not measured. The place of a weapon select (`in_select`) is
-open as well (03, "Input events").
+occur, so those relative places are not measured. A weapon select (`in_select`) comes before
+all of them (03, "Input events").
 
 `state` and `mid_state` take the words of 03 or `other` (any state outside milestone 1).
 Not in the cases: whether a weapon other than the rope can be aimed with up and down; if a run
@@ -251,3 +251,41 @@ each blast frame with the program's (07); the case gives no land rows.
 
 The cases do not carry it: no outcome of a bazooka run depends on a draw (06, 07, "Random
 draws").
+
+## Whole turns (group 1g)
+
+A run of this group is one character's whole turn, or the part of it up to one of the ends below.
+Only that character is in the run. The header and the columns are those of the groups before,
+with the rope columns (1c), `health`, `power`, `in_fire_up` (2a) and the following.
+
+### Header key `ends` (after the others)
+
+| value | the run ends at |
+|---|---|
+| `turn_end` | the row after the turn ends (`in_turn_end` is 1 on the row before) |
+| `to_shot` | the row before the frame of the first blast |
+| `to_weapon` | the row before a weapon other than the rope is used from the rope |
+| `to_throw` | the row before the character is thrown by something the run does not hold |
+| `to_contact` | the row before the character first meets another character (the others are not in the run) |
+
+### Given event columns
+
+| column | meaning | unit | carried / given | file |
+|---|---|---|---|---|
+| in_select | weapon selects in this frame (as above; 03, "Input events") | integer | input | 03 |
+| in_heal | health gained in this frame from outside the movement (0 else); `health` on row N + 1 = `health` on row N + `in_heal` | whole points | input | 08 |
+
+### Case words
+
+From this group on, four words of the cases are new; they mean exactly what the old ones mean in
+the specs:
+
+| new word | old word | kind |
+|---|---|---|
+| `shot_done` | `idle_d` | state |
+| `standing_alt` | `standing_b` | state |
+| `land_gentle` | `land_chute` | clock kind |
+| `double_back_jump` | `backflip` | column |
+
+The groups exported before (1a to 1e, 2a) still use the old words. A reader must accept both
+until those groups are exported again.

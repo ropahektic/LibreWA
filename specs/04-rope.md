@@ -210,7 +210,20 @@ T, -r cos T) after its first swing step).
 ## The physics pass on the rope
 
 Replaces 02's steps 3 to 4 while the rope is attached (the rest of 02's pass is unchanged:
-resting skip, flags, kill line, speed cap, support check, resting mark):
+resting skip, flags, kill line, speed cap, support check, resting mark), with one exception: the
+water test of 02's step 3 comes first, as off the rope. A character whose pixel row of y is below
+the water line at the start of the pass, with the "in water" flag 0, skims or takes the water step
+(02, "Water") in place of step 1 below. After a skim the rope is let go at once and the rest of the
+pass is 02's: gravity, then the plain move with 02's contacts, not the swing. Measured: one such
+pass in all recordings: skim vx 836011 -> 668798, vy -223198, gravity -> -207470,
+then the plain move hit land on a side face and 02's response gave exactly (-401272, -199170)
+(wall bounce and friction); a swing would have damped vx first. The turn ended in that same frame
+(turn logic, given by the case); the character shows tumbling (the side contact turned it, 02,
+"Sliding, tumbling and blown", step 5), alive, above the line. After a water
+step on the rope the character is drowning in the same frame's behaviour step (08), which lets the
+rope go; whether that pass swings or makes the plain move is not recorded (no recorded pass has a water
+step on the rope). rope_fall below the line: 3 passes, each the plain water step and
+drowning, as in 02. rope_shot below the line: none recorded.
 
 1. **Gravity**: vy = vy + gravity; the gravity flag becomes 1. No support test.
 2. **Damping**: vx = mul(vx, rope damping), vy = mul(vy, rope damping).

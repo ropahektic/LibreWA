@@ -310,6 +310,9 @@ removed when it reaches the kill line. Rows show `drowning` for that whole time.
    becomes 1 (02, step 3). The kill-line rule of 02, step 5 sets the flag too. In this frame the
    state is not drowning yet (that happens in step 2), so the move after the water step meets land
    and characters as usual for its state, and the kill-line rule (02, step 5) runs after the move.
+   This holds on the rope too: the water test comes before the swing (04, "The physics pass on the
+   rope"), and drowning lets the rope go. Ending a frame below the line with the flag 0 is not
+   being in the water; the next pass decides (skim or water step).
 2. **Becoming drowning** (behaviour step of the same frame). After the state's own rules and before
    the fall checks (03, between steps 5 and 6): if the "in water" flag is 1 and the state is not
    drowning, the state becomes drowning. Entering drowning:

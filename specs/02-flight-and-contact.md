@@ -232,6 +232,13 @@ greater) at the start of its pass. Once the flag has been 1, the character never
 it takes the plain water step (below) in every later frame, wherever it is, and it is drowning
 (08, "Drowning").
 
+**The test is at the start of the pass.** A move (or a rope swing, 04) can end below the water line
+with the flag still 0; nothing happens until the start of the next pass, where the test above runs.
+On the rope too: the water test comes first in the rope's pass (04), before its gravity and the
+swing, so a character on the rope below the line skims or takes the water step like any other.
+(Measured: in all 425 games one character was below the line on the rope, for one frame: the
+swing ended 2 px below the line with the flag 0; the next pass skimmed it.)
+
 **The skim.** If the flag was 0 before this frame, the character first tries to skim. All of these
 must hold, with vx and vy as they are at the start of the pass (before any gravity):
 - abs(mul(vx, 131072)) > 3 * abs(vy) (131072 is the skim factor, 2.0: in effect 2 * abs(vx) >
@@ -261,7 +268,7 @@ between 49152 and 52416 in the recorded games. There is no gravity in that frame
 runs; from the behaviour step of the same frame on the character is drowning (08), and every later
 pass is this water step followed by a move that meets nothing.
 
-A character never touches the water without either skimming or drowning: there is no third case.
+A character never touches the water without either skimming or drowning, on the rope or off it: there is no third case.
 Milestone-1 runs stop at the water.
 
 **Measured** (all 425 games, every frame in which a character with the flag 0 started below the
