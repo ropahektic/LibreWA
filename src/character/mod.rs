@@ -11,6 +11,7 @@ pub use state::{Group, State};
 use crate::aim::GroundAim;
 use crate::angle::Angle;
 use crate::fixed::Fixed;
+use crate::other_weapon::OtherWeapon;
 use crate::rope::RopeGear;
 use crate::vector::Vector;
 use crate::walking::Walk;
@@ -103,8 +104,13 @@ pub struct Character {
     pub aim: GroundAim,
     /// How far the next shot is charged, up to 1.0.
     pub power: Fixed,
+    /// What the latest shot from the ground was begun with, unless it was the bazooka. The weapon in
+    /// hand may be gone before the shot is over.
+    pub shot_weapon: Option<OtherWeapon>,
     /// The first of the two frames of firing has passed.
     pub about_to_shoot: bool,
+    /// So many more frames than one it stays as it is after the shot.
+    pub wait_after_shot: i32,
     /// How long it has been dying.
     pub frames_dying: i32,
     /// Busy with a weapon: not idle, and free neither to aim nor to shoot the rope from the ground.
@@ -143,7 +149,9 @@ impl Character {
             health: FULL_HEALTH,
             aim: GroundAim::default(),
             power: Fixed::ZERO,
+            shot_weapon: None,
             about_to_shoot: false,
+            wait_after_shot: 0,
             frames_dying: 0,
             weapon_in_use: false,
             rope: RopeGear::default(),
@@ -260,6 +268,14 @@ impl Character {
     pub fn raise_bazooka(&mut self) {
         if self.state != State::Aiming {
             self.aim = self.aim.on_notch();
+            self.enter(State::Aiming);
+        }
+    }
+
+    /// The same for a weapon that may have a narrower range.
+    pub fn raise_described(&mut self, weapon: &OtherWeapon) {
+        if self.state != State::Aiming {
+            self.aim = weapon.bring_into_range(self.aim);
             self.enter(State::Aiming);
         }
     }

@@ -1,13 +1,11 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e and 2a are exact.
-Of the whole turns (1g), 89 of 106 are. The others need columns of the next export: see 64, 65, 67 and
-68 under "Answered".
+Of the whole turns (1g), 89 of 106 are. The others need keys and columns of the next export: see 64, 65,
+67, 68 and 73 under "Answered". t099 will be dropped; t030 also waits on 76.
 
 ## Open
 
-7. **Aiming with up and down** is specified for the rope (04) and the bazooka (06). With any other
-   weapon the keys only reset the idle count.
 8. **A landing that ends in the same frame the character starts to move** (03, "Clocks" and step 9):
    it stands and then falls at once. Does that `falling` row still show the finished clock? The code
    shows `other` 0. No recorded run shows it.
@@ -19,39 +17,19 @@ Milestone 2. The code does what is written here until it is answered:
     recorded is whether the pass with a water step swings or makes the plain move. The code does the
     plain move of 02, with its contacts, and the angle rolls on.
 
-71. **Selecting the rope in standing_alt** with an aim below the floor. 03, "Weapon select", keeps the aim in
-    every state but aiming and standing. But the select also makes standing_alt aim, and 04, "Aiming on
-    the ground", brings the aim into range on entering aiming from standing_b. Which one holds? No case
-    shows it. The code follows 04 here, so the aim is raised.
-72. **Two selects in one frame**: if a row has both `in_select` and `in_select_late`, the next row's `weapon`
-    names the late one. Which weapon did the first select choose? The same holds for an `in_select` of 2.
-    The code takes the weapon of the next row.
-73. **The proposed keys for `other` weapons** (05) leave these rows open:
-    - t081 and t082: `firing` is followed by `standing`, which 05 takes for an `o<j>_after_shot` of 0. But in
-      both the turn ends in that same frame (`in_turn_end` 1 on rows 5855 and 9501). Does the end of the
-      turn make the character stand instead?
-    - In t081 and t082 the power stays 0 through the shot. Which `o<j>_power_step` says that: 0?
-    - In t099 `shot_done` goes back to `firing` without a new press. Is that the rule for all further
-      shots of `o<j>_shots`?
-    - In t099 the aim also moves in firing, after_shot and shot_done (rows 36104 to 36110, down held).
-      `o<j>_aim_moves` speaks of aiming only.
+76. **A weapon with `o<j>_in_air` 1, used in a jump**: 05 refers to 08, where the clock kind becomes
+    `jump_after_fire` and the landing `land_after_fire`. t030 shows something else for kind D: fire is
+    pressed while jumping on row 7274, and from row 7275 on the power is 3276, but `clock_kind` stays
+    `other` with clock 0. The landing on row 7291 is `land_short`. Does such a weapon only set the power,
+    so that the two clocks belong to `jump_weapon` alone? The code does what 05 and 08 say.
+77. **Keys without a known value**: 05 says some values are unknown (the range of kinds C and D, the
+    after_shot of kinds B and E, all of the kinds that are only held up). What will the export write
+    there? The code refuses a case in which a key is missing, or in which `other_kind` names a weapon
+    without keys. A weapon that is `other` with `other_kind` -1 is accepted: it has no rules, and its aim at
+    a select is taken from the next row.
+78. **An `other` weapon fired from the rope**: 05 describes shots from the ground and in a jump. Fire on the
+    rope with such a weapon does nothing in the code.
 
-74. **A slider that meets land and somebody at the same step**: a plain knock works, but not this. Floor from
-    row 177, and from row 176 at columns 194 and up. A slider from (188.0, 170.99998) with vx 200000
-    comes to the edge of one row. Somebody stands on the higher ground at (200.0, 169.99998). In the next
-    test position both the edge and that character block. By 08, "Land first", the contact is with the
-    land. The step over the edge (02) is then blocked by the character, as 08 has every outline test see
-    it. So the slider is thrown back with vx -110587, and the other one is not touched. Message
-    2026-12-16-08 says a slider is never stopped by somebody who stands. Is it a knock here too? If so,
-    does the character come before the land, or is it met by the step over the edge?
-75. **Which outline tests see the character that was just hit?** By message 2026-12-16-08 a jumper bounces off
-    somebody beside it, so the test for ground one row lower (02, left or right face) leaves that
-    character out in the code, though 08 says that every outline test sees solid characters. Not
-    said, and left as 02 has it with the character seen as land:
-    - a falling character with the same side contact lands on the other one's shoulder;
-    - a jumper that touches the shoulder with its bottom face (6 rows higher at 8 columns, 10 at 7, 13 at
-      6) lands there;
-    - a jumper that rises and touches with its top face, 5 to 8 rows lower, stops with both speeds 0.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -116,12 +94,13 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     every attach.
 63. **A select while weapons are not enabled**: 03, "Weapon select". Not known, as every recorded select has
     `weapons_on` 1. It raises the weapon until a case shows otherwise.
-64. **Aiming `other` weapons** and 65. **firing them**: 05, "Proposed: how an `other` weapon is aimed and
-    used". The code reads the keys `o<j>_...` and the column `other_kind`, but no rule uses them yet. Until
-    the next export these runs differ: t004, t005, t013, t014, t016, t030, t039, t051, t060, t076, t081,
-    t082, t096, t099. For what the proposal leaves open see 73.
+7. **Aiming with up and down** with a weapon that is neither the rope nor the bazooka: 05, "How an `other`
+   weapon is aimed and used". Without the keys the code leaves the aim alone.
+64. **Aiming `other` weapons** and 65. **firing them**: the same place in 05. The code follows the keys
+    `o<j>_...` and the column `other_kind`. Until the next export has them these runs differ: t004, t005,
+    t013, t014, t016, t030, t039, t051, t060, t076, t081, t082, t096, t099. See also 73.
 66. **The rope's aim floor at a select**: 03, "Weapon select", the aim. Only in aiming and standing; all
-    other states keep the aim. For standing_alt see 71.
+    other states keep the aim. Standing_alt counts as standing, see 71.
 67. **A select in the frame in which a shot from the air attaches**: 03, "Late selects" and "What a late
     select does". The two (t024 frame 36386, t094 frame 21933) are late ones, and do nothing in their
     frame. They differ until the next export puts them in `in_select_late`.
@@ -131,6 +110,18 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     44136 or more. Recorded once.
 70. **A turn that ends on the rope**: 04, "Contacts end the turn's rope". It depends on `turn_end_hold` and
     on moving.
+71. **Selecting the rope in standing_alt**: 03, "Weapon select", the aim. It is raised as in standing.
+72. **Two selects in one frame**: 05, after the table of coming columns. Not recorded; the code refuses a
+    case that shows them.
+73. **The keys for `other` weapons**: 05, "How an `other` weapon is aimed and used"; the list is final. In
+    t081 and t082 it is the end of the turn that makes the character stand (04, "When the turn ends").
+    t099 is dropped. For what is left see 76 to 78.
+74. **A slider that meets land and somebody at the same step**: 08, the step over an edge. The land comes
+    first; whoever blocks the step up gets a knock, and the slider then takes the step.
+75. **Which outline tests see the character that was just hit?** All of them (08, "Every outline test sees
+    solid characters"), also for a jumper beside somebody: point (a) of message 2026-12-16-08 was wrong.
+    A jumper that rises against somebody's underside keeps its vx times friction, and only its vy
+    becomes 0; land takes both (08, "Any other moving character runs into a solid one").
 34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.

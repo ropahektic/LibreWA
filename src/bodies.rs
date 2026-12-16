@@ -238,17 +238,6 @@ impl Bodies {
         self.list.iter().filter_map(solid).collect()
     }
 
-    /// Two different characters at once.
-    pub(crate) fn pair_mut(
-        &mut self,
-        one: usize,
-        other: usize,
-    ) -> (&mut Character, &mut Character) {
-        let [one, other] =
-            self.characters.get_disjoint_mut([one, other]).expect("these are two characters");
-        (one, other)
-    }
-
     /// Where the characters in the world are, for a projectile to run into.
     pub(crate) fn character_positions(&self) -> Vec<Vector> {
         let place_of = |body: &Body| match body {

@@ -190,16 +190,12 @@ impl<'a> Settings<'a> {
     fn other_weapon(&self, number: usize) -> Result<OtherWeapon, String> {
         let value = |name: &str| self.number(&format!("o{number}_{name}"));
         let aim = |name: &str| value(name).map(GroundAim::from_units);
-        let own_aim = value("aim_given")?;
         Ok(OtherWeapon {
-            aim_moves: value("aim_moves")? != 0,
             lowest_aim: aim("aim_low")?,
             highest_aim: aim("aim_high")?,
-            own_aim: (own_aim != -1).then_some(GroundAim::from_units(own_aim)),
             is_charged: value("charged")? != 0,
-            power_step: value("power_step").map(Fixed::from_units)?,
-            shots: value("shots")?,
-            frames_after_shot: value("after_shot")?,
+            power: value("power").map(Fixed::from_units)?,
+            rows_after_shot: value("after_shot")?,
             works_in_jump: value("in_air")? != 0,
         })
     }
@@ -436,48 +432,36 @@ mod tests {
     #[test]
     fn a_case_may_describe_its_other_weapons() {
         let charged = [
-            "# o0_aim_moves 1",
             "# o0_aim_low 32768",
             "# o0_aim_high 55296",
-            "# o0_aim_given -1",
             "# o0_charged 1",
-            "# o0_power_step 873",
-            "# o0_shots 1",
+            "# o0_power 873",
             "# o0_after_shot 6",
             "# o0_in_air 0",
         ];
         let pressed = [
-            "# o1_aim_moves 0",
-            "# o1_aim_low 0",
-            "# o1_aim_high 65536",
-            "# o1_aim_given 40960",
+            "# o1_aim_low 40960",
+            "# o1_aim_high 40960",
             "# o1_charged 0",
-            "# o1_power_step 3276",
-            "# o1_shots 2",
+            "# o1_power 3276",
             "# o1_after_shot 26",
             "# o1_in_air 1",
         ];
         let expected = [
             OtherWeapon {
-                aim_moves: true,
                 lowest_aim: GroundAim::from_units(32768),
                 highest_aim: GroundAim::from_units(55296),
-                own_aim: None,
                 is_charged: true,
-                power_step: Fixed::from_units(873),
-                shots: 1,
-                frames_after_shot: 6,
+                power: Fixed::from_units(873),
+                rows_after_shot: 6,
                 works_in_jump: false,
             },
             OtherWeapon {
-                aim_moves: false,
-                lowest_aim: GroundAim::from_units(0),
-                highest_aim: GroundAim::from_units(65536),
-                own_aim: Some(GroundAim::from_units(40960)),
+                lowest_aim: GroundAim::from_units(40960),
+                highest_aim: GroundAim::from_units(40960),
                 is_charged: false,
-                power_step: Fixed::from_units(3276),
-                shots: 2,
-                frames_after_shot: 26,
+                power: Fixed::from_units(3276),
+                rows_after_shot: 26,
                 works_in_jump: true,
             },
         ];
@@ -485,7 +469,7 @@ mod tests {
         assert_eq!(weapons(&[charged, pressed].concat()), Ok(expected.to_vec()));
         assert_eq!(weapons(&["# gravity 15728"]), Ok(vec![]));
         // A missing key, and a missing weapon.
-        assert!(weapons(&charged[..8]).is_err());
+        assert!(weapons(&charged[..5]).is_err());
         assert!(weapons(&pressed).is_err());
     }
 

@@ -35,13 +35,14 @@ impl<'a> Obstacles<'a> {
         Obstacles { land, bystanders: bystanders.iter().filter(is_apart).copied().collect() }
     }
 
-    /// The same, as if the character with this number were not there.
-    pub fn without(&self, number: usize) -> Obstacles<'a> {
-        let is_other = |other: &&Bystander| other.number != number;
-        Obstacles {
-            bystanders: self.bystanders.iter().filter(is_other).copied().collect(),
-            ..*self
-        }
+    /// Where this character stands in the way, if it does.
+    pub fn place_of(&self, number: usize) -> Option<Vector> {
+        self.bystanders.iter().find(|other| other.number == number).map(|other| other.position)
+    }
+
+    /// Takes somebody out of the way who is no longer on its feet.
+    pub fn remove(&mut self, number: usize) {
+        self.bystanders.retain(|other| other.number != number);
     }
 
     /// What a character at `place` would touch. Land comes before anybody who stands there too.

@@ -6,6 +6,7 @@ use crate::aim::GroundAim;
 use crate::bazooka::{press_trigger, release_trigger};
 use crate::behaviour::raise_weapon;
 use crate::character::{Character, Facing, JumpKind, State};
+use crate::other_weapon::OtherWeapon;
 use crate::projectile::Projectile;
 use crate::rope::keys::let_go;
 use crate::rope::shot::fire;
@@ -79,6 +80,9 @@ pub enum Weapon {
     Bazooka,
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
+    /// Any other weapon, as far as somebody describes it.
+    Described(OtherWeapon),
+    /// Any other weapon of which nothing is known.
     Other,
 }
 
@@ -187,7 +191,9 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
     situation.weapon_raised_when_idle = raised_when_idle;
     character.idle_frames = 0;
     // Whoever is doing something else keeps its aim, even if the rope cannot be aimed that low.
-    if weapon == Weapon::Rope && matches!(character.state, State::Standing | State::Aiming) {
+    let looks_ahead =
+        matches!(character.state, State::Standing | State::StandingAfterTurn | State::Aiming);
+    if weapon == Weapon::Rope && looks_ahead {
         character.aim = character.aim.max(rules.rope.aim_floor);
     }
     match character.state {
@@ -197,6 +203,10 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
         State::Aiming if !raised_when_idle => character.stand(),
         State::ShotDone => character.stand_before_shot_is_over(),
         _ => {}
+    }
+    // Also for somebody who was aiming before.
+    if let (Weapon::Described(weapon), State::Aiming) = (weapon, character.state) {
+        character.aim = weapon.bring_into_range(character.aim);
     }
     if let Some(aim) = aim {
         character.aim = aim;
@@ -428,7 +438,7 @@ mod tests {
             obey(&mut character, &mut Orders { controls: NOTHING, situation }, &Rules::default());
             character.aim.units()
         };
-        assert_eq!([Standing, Aiming].map(aim_after), [32768; 2]);
+        assert_eq!([Standing, StandingAfterTurn, Aiming].map(aim_after), [32768; 3]);
         for state in [
             Walking, Crouch, Landing, GettingUp, Jumping, Falling, Sliding, Tumbling, Blown,
             StopPause, ShotDone, Rope, RopeShot, RopeFall, Charging, Firing, AfterShot,

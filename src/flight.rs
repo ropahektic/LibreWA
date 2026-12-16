@@ -5,8 +5,8 @@
 
 use crate::angle::FULL_TURN_LENGTH;
 use crate::bodies::Bodies;
-use crate::character::{Character, Group, State};
-use crate::contact;
+use crate::character::{Character, State};
+use crate::contact::{self, Around};
 use crate::controls::Orders;
 use crate::fixed::Fixed;
 use crate::obstacles::{Bystander, Obstacle, Obstacles};
@@ -125,21 +125,20 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
         else {
             return;
         };
-        match obstacle {
+        let mut around = Around { obstacles, scene, blows: Vec::new() };
+        let counts = match obstacle {
             Obstacle::Land => {
-                contact::respond(character, face, &obstacles, scene);
-                bodies.regroup(number);
-                contacts += 1;
+                contact::respond(character, face, &mut around);
+                true
             }
-            Obstacle::Character(struck) => {
-                let has_turn = orders[struck].situation.has_turn;
-                let (mover, other) = bodies.pair_mut(number, struck);
-                contact::run_into(mover, other, struck, has_turn, face, &obstacles, scene);
-                let was_set_going = other.state.group() == Group::Flying;
-                bodies.regroup(number);
-                bodies.regroup(struck);
-                contacts += usize::from(!was_set_going);
-            }
+            Obstacle::Character(struck) => !contact::run_into(character, struck, face, &mut around),
+        };
+        contacts += usize::from(counts);
+        let blows = around.blows;
+        bodies.regroup(number);
+        for (struck, blow) in blows {
+            blow.hit(&mut bodies.characters[struck], orders[struck].situation.has_turn);
+            bodies.regroup(struck);
         }
     }
 }

@@ -40,14 +40,13 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         }
         let mut orders = Vec::new();
         for (number, row) in character_rows(case, start).enumerate() {
-            // No rule uses it yet, but a case that names a weapon it does not describe is damaged.
-            row.other_weapon(&case.other_weapons)?;
             let character = world.character_mut(number);
             character.list_position = row.list_position()?;
             character.weapon_in_use = row.weapon_in_use()?;
             let row_before =
                 index.checked_sub(2).map(|before| Row { values: &case.rows[before], ..row });
-            orders.push(row.orders(row_before.as_ref(), &Row { values: next_row, ..row })?);
+            let next_row = Row { values: next_row, ..row };
+            orders.push(row.orders(row_before.as_ref(), &next_row, &case.other_weapons)?);
         }
         for (number, place) in whole_row.grave_places()? {
             world.bodies.set_grave_place(number, place);
@@ -100,15 +99,19 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         if case.rules.walks_need_a_pause && !row.knows_last_walk() {
             return Err("walk_delay is on, but the case does not tell about the last walk".into());
         }
-        // No column tells how far a shot has got between the trigger and the muzzle, or how long a
-        // character has been dying. A run does not start there, so the frame before knows.
-        let known = world.characters().nth(number);
-        let about_to_shoot = known.is_some_and(|known| known.about_to_shoot);
-        let frames_dying = known.map_or(0, |known| known.frames_dying);
-        let character = row.character(case.water_dampings[number])?;
         // Also for somebody who is gone, whose grave acts with the team.
         let team = case.teams[number];
-        characters.push(Character { about_to_shoot, frames_dying, team, ..character });
+        let mut character = Character { team, ..row.character(case.water_dampings[number])? };
+        let known = world.characters().nth(number);
+        // No column tells how far a shot has got, or how long a character has been dying. A run does
+        // not start there, so the frame before knows.
+        if let Some(known) = known {
+            character.shot_weapon = known.shot_weapon;
+            character.about_to_shoot = known.about_to_shoot;
+            character.wait_after_shot = known.wait_after_shot;
+            character.frames_dying = known.frames_dying;
+        }
+        characters.push(character);
         if known.is_some() && world.bodies.is_present(number) && !row.is_present()? {
             unexpected_dead.get_or_insert(number);
         }
@@ -163,14 +166,11 @@ mod tests {
 
     /// Fires on the press, at a fixed aim.
     const OTHER_WEAPON: OtherWeapon = OtherWeapon {
-        aim_moves: false,
-        lowest_aim: GroundAim::STRAIGHT_DOWN,
-        highest_aim: GroundAim::STRAIGHT_UP,
-        own_aim: Some(GroundAim::from_units(40960)),
+        lowest_aim: GroundAim::from_units(40960),
+        highest_aim: GroundAim::from_units(40960),
         is_charged: false,
-        power_step: Fixed::from_units(3276),
-        shots: 1,
-        frames_after_shot: 26,
+        power: Fixed::from_units(3276),
+        rows_after_shot: 3,
         works_in_jump: false,
     };
 
@@ -293,6 +293,46 @@ mod tests {
         };
         assert_eq!(after("in_select_late 1"), ["standing 10 24576 rope"; 2]);
         assert_eq!(after("in_select 1"), ["aiming 1 32768 rope"; 2]);
+    }
+
+    #[test]
+    fn two_selects_in_one_frame_are_refused() {
+        let idle = "in_right 0 in_select 0 in_select_late 0";
+        let state_after = |selects: &str| {
+            let row = [STANDING, idle, selects];
+            [Mode::Step, Mode::Free].map(|mode| after_one_frame(&row, "state", mode).is_ok())
+        };
+        assert_eq!(state_after("in_select 1"), [true; 2]);
+        assert_eq!(state_after("in_select_late 1"), [true; 2]);
+        assert_eq!(state_after("in_select 2"), [false; 2]);
+        assert_eq!(state_after("in_select_late 2"), [false; 2]);
+        assert_eq!(state_after("in_select 1 in_select_late 1"), [false; 2]);
+    }
+
+    #[test]
+    fn a_described_weapon_is_aimed_and_fired_by_its_keys() {
+        let holding = "in_right 0 in_fire 0 in_select 0 weapon other other_kind 0 weapon_raised 1 \
+            aim 32768 power 0";
+        for mode in [Mode::Step, Mode::Free] {
+            let after = |changes: &[&str], wanted: &str| {
+                after_rows(&[STANDING, holding], changes, wanted, mode).unwrap()
+            };
+            // The weapon is taken from the next row, and its aim from the keys.
+            let selected = after(&["in_select 1 weapon none other_kind -1", ""], "state aim");
+            assert_eq!(selected[0], "aiming 40960");
+
+            // The rows tell the states of a shot, but not how far it has got in them.
+            let shooting = "weapon_in_use 1 aim 40960 power 3276";
+            let in_state = |state: &str| format!("{shooting} state {state}");
+            let (firing, after_shot) = (in_state("firing"), in_state("after_shot"));
+            let done = in_state("shot_done");
+            let rows = ["in_fire 1", &firing, &after_shot, &after_shot, &after_shot, &done];
+            let states = after(&rows, "state power aim");
+            let expected = ["firing", "after_shot", "after_shot", "after_shot", "shot_done"]
+                .map(|state| format!("{state} 3276 40960"));
+            assert_eq!(states[..5], expected);
+            assert_eq!(states[5], "standing 3276 40960");
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Sessions as text: the start, what the player did, and how it ended.
 //!
 //! ```text
-//! loam recording 9
+//! loam recording 10
 //! map ledges 7
 //! land 52d8d1a4ac1d3f0e
 //! start 13107200 36700160 right
@@ -31,7 +31,7 @@ use crate::fixed::Fixed;
 use crate::maps::{Map, MapKind};
 use crate::vector::Vector;
 
-const FIRST_LINE: &str = "loam recording 9";
+const FIRST_LINE: &str = "loam recording 10";
 const NO_KEYS: &str = "-";
 
 /// What a session starts from. The map is drawn anew from its kind and seed.

@@ -119,7 +119,7 @@ impl State {
     }
 
     /// Standing still for a shot, from the key that begins it until it is over.
-    pub(super) fn is_shooting(self) -> bool {
+    pub(crate) fn is_shooting(self) -> bool {
         use State::*;
         matches!(self, RopeShot | Charging | Firing | AfterShot | ShotDone)
     }

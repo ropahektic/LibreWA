@@ -1,11 +1,13 @@
-//! Firing the bazooka: the longer the fire key is held, the faster the shot.
+//! Firing the bazooka: the longer the fire key is held, the faster the shot. Other weapons go through
+//! the same states, some of them without being charged.
 //!
-//! Rules: specs/06-projectile.md.
+//! Rules: specs/06-projectile.md; other weapons in 05.
 
 use crate::angle::Angle;
 use crate::character::{Character, State};
 use crate::controls::{Controls, Situation, Weapon};
 use crate::fixed::Fixed;
+use crate::other_weapon::OtherWeapon;
 use crate::projectile::Projectile;
 use crate::vector::Vector;
 
@@ -25,21 +27,43 @@ pub fn press_trigger(
     controls: &Controls,
     situation: &Situation,
 ) -> Option<Projectile> {
-    if situation.weapon != Weapon::Bazooka || !situation.weapons_enabled {
-        return None;
-    }
+    let shot_weapon = match situation.weapon {
+        _ if !situation.weapons_enabled => return None,
+        Weapon::Bazooka => None,
+        Weapon::Described(weapon) => Some(weapon),
+        _ => return None,
+    };
     use State::*;
-    match character.state {
-        Standing | StandingAfterTurn | Aiming | Walking if !character.weapon_in_use => {
+    match (character.state, shot_weapon) {
+        (Standing | StandingAfterTurn | Aiming | Walking, _) if !character.weapon_in_use => {
             if let (Some(direction), false) = (controls.direction(), controls.no_turn) {
                 character.facing = direction;
             }
-            character.raise_bazooka();
-            character.enter(Charging);
+            begin_shot(character, shot_weapon);
             None
         }
-        Rope => Some(shot_from_rope(character)),
+        (Rope, None) => Some(shot_from_rope(character)),
+        (Jumping, Some(weapon)) if weapon.works_in_jump => {
+            character.use_weapon_in_jump();
+            character.power = weapon.power;
+            None
+        }
         _ => None,
+    }
+}
+
+fn begin_shot(character: &mut Character, shot_weapon: Option<OtherWeapon>) {
+    character.shot_weapon = shot_weapon;
+    match shot_weapon {
+        None => character.raise_bazooka(),
+        Some(weapon) => character.raise_described(&weapon),
+    }
+    match shot_weapon {
+        Some(weapon) if !weapon.is_charged => {
+            character.enter(State::Firing);
+            character.power = weapon.power;
+        }
+        _ => character.enter(State::Charging),
     }
 }
 
@@ -51,18 +75,27 @@ pub fn release_trigger(character: &mut Character) {
 }
 
 pub fn charge(character: &mut Character) {
-    character.power = (character.power + CHARGE).min(Fixed::ONE);
+    let step = character.shot_weapon.map_or(CHARGE, |weapon| weapon.power);
+    character.power = (character.power + step).min(Fixed::ONE);
     if character.power == Fixed::ONE {
         character.enter(State::Firing);
     }
 }
 
-/// One frame of firing. The shot leaves in the second one.
+/// One frame of firing. The shot leaves in the second one. What any weapon but the bazooka sends off
+/// is not known.
 pub fn fire(character: &mut Character) -> Option<Projectile> {
     if !character.about_to_shoot {
         character.about_to_shoot = true;
         return None;
     }
+    if let Some(weapon) = character.shot_weapon {
+        let lingers = weapon.rows_after_shot > 0;
+        character.enter(if lingers { State::AfterShot } else { State::ShotDone });
+        character.wait_after_shot = weapon.rows_after_shot - 1;
+        return None;
+    }
+    character.wait_after_shot = 0;
     let direction = character.aim.direction(character.facing);
     character.enter(State::AfterShot);
     Some(shot(character.position, unit_vector(direction), character.power))

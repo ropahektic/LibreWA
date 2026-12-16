@@ -119,7 +119,9 @@ impl<'a> Row<'a> {
             health: self.number_or("health", FULL_HEALTH)?,
             aim: GroundAim::from_units(self.number_or("aim", GroundAim::LEVEL.units())?),
             power: Fixed::from_units(self.number_or("power", 0)?),
+            shot_weapon: None,
             about_to_shoot: false,
+            wait_after_shot: 0,
             frames_dying: 0,
             weapon_in_use: self.weapon_in_use()?,
             rope: self.rope_gear()?,
@@ -161,18 +163,24 @@ impl<'a> Row<'a> {
         Ok(find_by_word(&CLOCK_WORDS, self.text("clock_kind")?).map(|kind| Clock { kind, elapsed }))
     }
 
-    fn weapon(&self) -> Result<Weapon, String> {
-        Ok(find_by_word(&WEAPON_WORDS, self.text("weapon")?).unwrap_or(Weapon::Other))
+    /// The weapon in hand. `others` are those that the case describes.
+    fn weapon(&self, others: &[OtherWeapon]) -> Result<Weapon, String> {
+        let other = self.other_weapon(others)?.map_or(Weapon::Other, |&it| Weapon::Described(it));
+        Ok(find_by_word(&WEAPON_WORDS, self.text("weapon")?).unwrap_or(other))
     }
 
     /// The row that tells what the fire key of this row uses, and whether it may. A weapon that is used
     /// in a jump is gone by the row of the key itself, so only the row before still knows.
-    fn armed_row<'b>(&'b self, row_before: Option<&'b Row<'b>>) -> Result<&'b Row<'b>, String> {
+    fn armed_row<'b>(
+        &'b self,
+        row_before: Option<&'b Row<'b>>,
+        others: &[OtherWeapon],
+    ) -> Result<&'b Row<'b>, String> {
         let Some(before) = row_before else {
             return Ok(self);
         };
-        let just_used = self.weapon()? == Weapon::None
-            && before.weapon()? == Weapon::JumpWeapon
+        let just_used = self.weapon(others)? == Weapon::None
+            && before.weapon(others)? == Weapon::JumpWeapon
             && self.flag("in_fire")?;
         Ok(if just_used { before } else { self })
     }
@@ -194,13 +202,24 @@ impl<'a> Row<'a> {
     /// cases have no such column, and no selects.
     ///
     /// What the turn logic selects after the step, in `in_select_late`, has no effect in its frame.
-    /// The next row's `weapon` shows it, and that is given.
-    fn selection(&self, next_row: &Row) -> Result<Option<Selection>, String> {
-        if self.number_or("in_select", 0)? <= 0 || !next_row.is_present()? {
+    /// The next row's `weapon` shows it, and that is given. So of two selects in one frame the first
+    /// would stay unknown, and such a case is refused.
+    fn selection(
+        &self,
+        next_row: &Row,
+        others: &[OtherWeapon],
+    ) -> Result<Option<Selection>, String> {
+        let selects = self.number_or("in_select", 0)?.max(0);
+        if selects + self.number_or("in_select_late", 0)?.max(0) > 1 {
+            return Err("a character selects two weapons in one frame, of which only the last is \
+                known"
+                .into());
+        }
+        if selects == 0 || !next_row.is_present()? {
             return Ok(None);
         }
-        let weapon = next_row.weapon()?;
-        // Some of these set the aim, and the specs do not say yet which and to what.
+        let weapon = next_row.weapon(others)?;
+        // A weapon that the case does not describe may set the aim, and nobody says to what.
         let may_set_aim = matches!(weapon, Weapon::Other | Weapon::JumpWeapon);
         let aim = if may_set_aim && next_row.has("aim") {
             Some(GroundAim::from_units(next_row.number("aim")?))
@@ -213,9 +232,14 @@ impl<'a> Row<'a> {
     /// The row's inputs and the facts the case gives for its frame.
     ///
     /// Runs without rope columns stop before the turn changes, and only tell whether a shot flies.
-    pub fn orders(&self, row_before: Option<&Row>, next_row: &Row) -> Result<Orders, String> {
+    pub fn orders(
+        &self,
+        row_before: Option<&Row>,
+        next_row: &Row,
+        others: &[OtherWeapon],
+    ) -> Result<Orders, String> {
         let rope_run = self.describes_rope();
-        let armed_row = self.armed_row(row_before)?;
+        let armed_row = self.armed_row(row_before, others)?;
         let count = |column| self.number(column).map(|count| count.max(0) as u32);
         Ok(Orders {
             controls: Controls {
@@ -239,8 +263,8 @@ impl<'a> Row<'a> {
                 health_gained: self.number_or("in_heal", 0)?,
                 idling_restarts: self.number_or("in_idle_restart", 0)? > 0,
                 turn_pauses: rope_run && self.flag("in_pause")?,
-                weapon: armed_row.weapon()?,
-                selection: self.selection(next_row)?,
+                weapon: armed_row.weapon(others)?,
+                selection: self.selection(next_row, others)?,
                 weapon_raised_when_idle: self.flag("weapon_raised")?,
                 recorded_shot: if rope_run { None } else { Some(self.flag("shot_flying")?) },
                 weapons_enabled: armed_row.flag("weapons_on")?,

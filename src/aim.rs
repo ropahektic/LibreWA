@@ -38,7 +38,12 @@ impl GroundAim {
 
     /// Kept in range, and then down to the next notch.
     pub fn settled(self, floor: GroundAim) -> GroundAim {
-        self.kept_above(floor).on_notch()
+        self.settled_within(floor, GroundAim::STRAIGHT_UP)
+    }
+
+    /// The same for a weapon that cannot be aimed all the way up.
+    pub fn settled_within(self, lowest: GroundAim, highest: GroundAim) -> GroundAim {
+        self.max(lowest).min(highest).on_notch()
     }
 
     pub fn notch_up(self) -> GroundAim {

@@ -91,11 +91,15 @@ fn take_time(character: &mut Character) -> Option<Deed> {
         }
         State::Firing => bazooka::fire(character).map(Deed::Shoots),
         State::AfterShot => {
-            character.enter(State::ShotDone);
+            if character.wait_after_shot > 0 {
+                character.wait_after_shot -= 1;
+            } else {
+                character.enter(State::ShotDone);
+            }
             None
         }
         State::ShotDone => {
-            // A bazooka has one shot per turn. A weapon with more to come would stay raised.
+            // One shot per turn. A weapon with more to come would stay raised.
             character.stand();
             None
         }
@@ -117,8 +121,11 @@ pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &R
         if rules.rope.turn_end_hold == TurnEndHold::Nobody {
             character.rope.attached_this_turn = false;
         }
-        if character.state == State::Rope {
-            end_turn_on_rope(character, rules);
+        match character.state {
+            State::Rope => end_turn_on_rope(character, rules),
+            // Whatever it had in hand is put away.
+            state if state == State::Aiming || state.is_shooting() => character.stand(),
+            _ => {}
         }
     }
 }
@@ -161,6 +168,7 @@ pub(crate) fn raise_weapon(character: &mut Character, situation: &Situation, rul
             character.aim = character.aim.settled(rules.rope.aim_floor);
             character.enter(State::Aiming);
         }
+        Weapon::Described(weapon) => character.raise_described(&weapon),
         _ => character.enter(State::Aiming),
     }
 }
@@ -169,11 +177,12 @@ fn is_shot_flying(character: &Character, situation: &Situation) -> bool {
     situation.recorded_shot.unwrap_or(character.rope.shot_flying)
 }
 
-/// Up and down aim the rope or the bazooka, the latter even while it charges.
+/// Up and down aim the weapon, also while it charges.
 fn move_aim(character: &mut Character, step: Vertical, situation: &Situation, rules: &Rules) {
-    let floor = match situation.weapon {
-        Weapon::Rope => rules.rope.aim_floor,
-        Weapon::Bazooka => GroundAim::STRAIGHT_DOWN,
+    let (lowest, highest) = match situation.weapon {
+        Weapon::Rope => (rules.rope.aim_floor, GroundAim::STRAIGHT_UP),
+        Weapon::Bazooka => (GroundAim::STRAIGHT_DOWN, GroundAim::STRAIGHT_UP),
+        Weapon::Described(weapon) => (weapon.lowest_aim, weapon.highest_aim),
         Weapon::None | Weapon::JumpWeapon | Weapon::Other => return,
     };
     if character.state.is_preparing_shot() {
@@ -193,7 +202,7 @@ fn move_aim(character: &mut Character, step: Vertical, situation: &Situation, ru
         Vertical::Up => character.aim.notch_up(),
         Vertical::Down => character.aim.notch_down(),
     };
-    character.aim = moved.settled(floor);
+    character.aim = moved.settled_within(lowest, highest);
 }
 
 fn lose_control_when_falling_fast(character: &mut Character, scene: &Scene) {
@@ -368,6 +377,26 @@ mod tests {
             assert_eq!(after(Facing::Left, 26214), (state, Facing::Left));
             assert_eq!(after(Facing::Left, 26215), (state, Facing::Right));
             assert_eq!(after(Facing::Left, 0), (State::Standing, Facing::Left));
+        }
+    }
+
+    #[test]
+    fn the_end_of_the_turn_ends_aiming_and_every_shot() {
+        use State::*;
+        let after_turn_end = |state: State| {
+            let mut character = standing_in_row_170();
+            (character.state, character.weapon_in_use) = (state, state.is_shooting());
+            character.rope.shot_flying = state == RopeShot;
+            let situation = Situation { turn_ends: true, ..with_rope(Controls::NONE).situation };
+            react_to_turn(&mut character, &situation, &Rules::default());
+            assert!(!character.rope.shot_flying);
+            (character.state, character.weapon_in_use)
+        };
+        for state in [Charging, Firing, AfterShot, ShotDone, RopeShot, Aiming] {
+            assert_eq!(after_turn_end(state), (Standing, false), "{state:?}");
+        }
+        for state in [StandingAfterTurn, Walking, Crouch, Jumping, Landing, Falling, Dying] {
+            assert_eq!(after_turn_end(state), (state, false), "{state:?}");
         }
     }
 
