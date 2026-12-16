@@ -117,22 +117,29 @@ impl World {
 
     /// The second half of a frame: characters obey their orders, projectiles go off, and then the
     /// characters act and change state. Characters take turns by number, not by place in the list.
+    /// The graves of a team act after its last character.
     pub fn after_orders(mut self, orders: &[Orders]) -> World {
+        // Obeying may change them, as whoever takes another weapon in hand acts with that one.
+        let mut orders = orders.to_vec();
         for number in self.bodies.acting() {
-            self.obey(number, &orders[number]);
+            self.obey(number, &mut orders[number]);
         }
         self.run_projectiles();
-        for number in self.bodies.acting() {
-            self.act(number, &orders[number]);
+        for team in self.bodies.teams() {
+            for number in self.bodies.acting() {
+                if self.bodies.characters[number].team == team {
+                    self.act(number, &orders[number]);
+                }
+            }
+            self.look_after_graves(team);
         }
-        self.look_after_graves();
         self.bodies.close_gaps();
         self.frame = self.frame.wrapping_add(1);
         self
     }
 
     /// One character does what its pressed keys ask for.
-    fn obey(&mut self, number: usize, orders: &Orders) {
+    fn obey(&mut self, number: usize, orders: &mut Orders) {
         let shot = controls::obey(&mut self.bodies.characters[number], orders, &self.rules);
         self.bodies.regroup(number);
         if let Some(projectile) = shot {
@@ -162,23 +169,26 @@ impl World {
     /// The character goes off and leaves a grave. The blast may set others going, who then come
     /// before the grave in the list.
     fn end_life(&mut self, number: usize) {
-        let place = self.bodies.characters[number].position;
+        let Character { position: place, team, .. } = self.bodies.characters[number];
         self.set_off(Blast::of_death(place));
         self.bodies.remove_character(number);
-        self.bodies.add_grave(place);
+        self.bodies.add_grave(place, team);
     }
 
-    /// Graves that have sunk to the kill line are gone. The world waits for the others to come to
-    /// rest.
-    fn look_after_graves(&mut self) {
+    /// The world waits for graves to come to rest. Those that have sunk to the kill line are gone.
+    fn look_after_graves(&mut self, team: usize) {
         for body in &mut self.bodies.list {
             let Body::Grave(grave) = body else {
                 continue;
             };
+            if grave.team != team {
+                continue;
+            }
+            if grave.is_moving() {
+                self.unrest = FRAMES_TO_SETTLE;
+            }
             if !grave.act(&self.rules) {
                 *body = Body::Empty;
-            } else if grave.is_moving() {
-                self.unrest = FRAMES_TO_SETTLE;
             }
         }
     }
@@ -278,6 +288,7 @@ mod tests {
         assert_eq!(plain.character(0).state, State::Jumping);
         let mut fire = press(Controls { fire: true, ..Controls::default() });
         fire[0].situation.weapon = Weapon::JumpWeapon;
+        fire[0].situation.weapons_enabled = true;
         let mut fired = plain.clone().advance(&fire);
         plain = plain.advance(&nothing);
 
@@ -556,10 +567,12 @@ mod tests {
         assert_eq!(world.character(1).state, State::Dying);
 
         let walkers = [0, 2].map(|number| world.character(number).clone());
-        assert_eq!(walkers.clone().map(|walker| walker.state), [State::Standing, State::Walking]);
-        assert_eq!(walkers[0].position, characters[0].position);
-        let half_pixel = Fixed::from_units(32768);
-        assert_eq!(walkers[1].position.x, characters[2].position.x - half_pixel);
+        assert_eq!(walkers.clone().map(|walker| walker.state), [State::Walking; 2]);
+        // The first one had to climb, and the other did not.
+        let half_pixel = Vector::new(Fixed::from_units(32768), Fixed::ZERO);
+        let climbed = characters[0].position.offset_pixels(0, -6) + half_pixel;
+        assert_eq!(walkers[0].position, climbed);
+        assert_eq!(walkers[1].position, characters[2].position - half_pixel);
     }
 
     #[test]
@@ -632,9 +645,9 @@ mod tests {
             seen.push((grave.position.y.units(), grave.speed_down.units()));
         }
         assert_eq!(seen[1], (39075183, -115344));
-        // The example starts at what is the second contact here.
-        let recorded = seen.iter().position(|&row| row == (41578961, 176160)).unwrap();
-        assert_eq!(seen[recorded + 1], (41587602, -115131));
+        // The first contact comes 27 frames after the grave was made, and the second 24 frames later.
+        assert_eq!((seen[27].1, seen[28].1), (293584, -185584));
+        assert_eq!(seen[27 + 24..=28 + 24], [(41578961, 176160), (41587602, -115131)]);
 
         let bounces: Vec<(i32, i32)> = seen
             .windows(2)
@@ -683,7 +696,7 @@ mod tests {
         // It falls onto somebody's head, and a projectile flies through it.
         let place = Vector::ZERO.offset_pixels(100, 150);
         let mut world = World::new(Rules::default(), flat_floor(), vec![standing_at(100)]);
-        world.bodies.add_grave(place);
+        world.bodies.add_grave(place, 0);
         world
             .bodies
             .add_projectile(Projectile::launch(place.offset_pixels(-10, 0), vector(20 * 65536, 0)));
@@ -716,7 +729,34 @@ mod tests {
             world = world.advance(&orders);
         }
         assert_eq!((world.bodies.list.len(), world.bodies.graves_made()), (0, 1));
-        assert_eq!(world.unrest, 11);
+        // It was still moving in the frame in which it went.
+        assert_eq!(world.unrest, 12);
+    }
+
+    #[test]
+    fn a_grave_acts_right_after_its_own_team() {
+        // The grave gets into the water in the frame in which somebody beside it goes off.
+        let speed_after_blast_of_team = |team| {
+            let place = Vector::ZERO.offset_pixels(100, 150);
+            let mut dying = Character::standing_at(place, Facing::Right);
+            (dying.state, dying.health, dying.frames_dying) = (State::Dying, 0, 85);
+            dying.team = team;
+            let rules = Rules { water_row: 140, kill_row: 300, ..Rules::default() };
+            let mut world =
+                World::new(rules, Land::empty(1000, 400), vec![standing_at(900), dying]);
+            world.character_mut(0).position.y = Fixed::ZERO;
+            world.bodies.add_grave(place, 0);
+            world.bodies.graves_mut().for_each(|grave| grave.speed_down = Fixed::ZERO);
+            let world = world.advance(&[Orders::default(); 2]);
+            let graves: Vec<&Grave> = world.bodies.graves().collect();
+            assert_eq!([graves[0].team, graves[1].team], [0, team]);
+            assert!(graves[0].lost && graves[0].in_water);
+            graves[0].speed_down.units()
+        };
+        // Somebody of its own team comes before its step, and the blast throws it up.
+        assert!(speed_after_blast_of_team(0) < 0);
+        // By the time the next team acts, it takes no blasts any more.
+        assert_eq!(speed_after_blast_of_team(1), 19660);
     }
 
     #[test]

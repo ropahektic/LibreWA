@@ -188,16 +188,32 @@ impl Bodies {
         self.graves_made
     }
 
-    /// Puts a new grave where somebody has died.
-    pub(crate) fn add_grave(&mut self, place: Vector) {
+    /// Puts a new grave where somebody of this team has died.
+    pub(crate) fn add_grave(&mut self, place: Vector, team: usize) {
         let grave = Grave::rising_from(place, self.graves_made);
         let list_position = self.next_place();
-        self.list.push(Body::Grave(Grave { list_position, ..grave }));
+        self.list.push(Body::Grave(Grave { team, list_position, ..grave }));
         self.graves_made += 1;
     }
 
     pub(crate) fn add_projectile(&mut self, projectile: Projectile) {
         self.list.push(Body::Projectile(projectile));
+    }
+
+    /// Tells a grave its place, if it is known from elsewhere.
+    pub fn set_grave_place(&mut self, number: usize, list_position: i32) {
+        if let Some(grave) = self.graves_mut().find(|grave| grave.number == number) {
+            grave.list_position = list_position;
+        }
+    }
+
+    /// The teams in the order in which they act, also those that have nobody left.
+    pub(crate) fn teams(&self) -> Vec<usize> {
+        let mut teams: Vec<usize> =
+            self.characters.iter().map(|character| character.team).collect();
+        teams.sort_unstable();
+        teams.dedup();
+        teams
     }
 
     /// The numbers of the characters in the world, in the order in which they act.

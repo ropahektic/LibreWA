@@ -19,8 +19,8 @@ const CHARACTER_COLUMNS: &str = "x y vx vy state facing facing_set_frame angle i
     fall_hurt_gate idle_count input_lock walk_phase walk_anchor_x walk_cycle walk_dir_last \
     jump_kind backflip clock_kind clock shot_flying has_turn paused weapon weapon_raised \
     weapon_in_use weapons_on mid_x mid_y mid_vx mid_vy mid_state in_left in_right in_up in_down \
-    in_face_left in_face_right in_jump in_backjump in_fire in_no_turn aim shot_tip shot_dir \
-    shot_reach shots_left rope_attached push rope_on anchor_x anchor_y rope_len links links_mark \
+    in_face_left in_face_right in_jump in_backjump in_fire in_no_turn in_select aim shot_tip \
+    shot_dir shot_reach shots_left rope_attached push rope_on anchor_x anchor_y rope_len links links_mark \
     links_bend in_pause in_turn_end health power in_fire_up in_die present";
 
 /// One row per frame of a session, and one more for the state at its end.

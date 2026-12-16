@@ -24,6 +24,8 @@ const WATER_DAMPING: Fixed = Fixed::ratio(8, 10);
 pub struct Grave {
     /// How many graves were made before it.
     pub number: usize,
+    /// That of the character that died. The grave acts right after its team.
+    pub team: usize,
     pub position: Vector,
     /// Pixels per frame. Nothing ever moves a grave sideways, so it only touches floors and ceilings,
     /// and friction has nothing to slow down.
@@ -43,6 +45,7 @@ impl Grave {
     pub fn rising_from(position: Vector, number: usize) -> Grave {
         Grave {
             number,
+            team: 0,
             position,
             speed_down: RISE,
             in_water: false,
@@ -115,7 +118,7 @@ impl Grave {
         }
     }
 
-    /// What it does after everybody has acted. Returns whether it is still there: it is gone at the
+    /// What it does after its team has acted. Returns whether it is still there: it is gone at the
     /// kill line.
     pub fn act(&mut self, rules: &Rules) -> bool {
         self.lost |= self.in_water;

@@ -55,7 +55,7 @@ pub use angle::Angle;
 pub use blast::Blast;
 pub use bodies::{Bodies, Body};
 pub use character::{Character, Clock, ClockKind, Facing, JumpKind, State};
-pub use controls::{Controls, Orders, Situation, Weapon};
+pub use controls::{Controls, Orders, Selection, Situation, Weapon};
 pub use fixed::Fixed;
 pub use grave::Grave;
 pub use land::{Land, Roof};

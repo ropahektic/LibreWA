@@ -8,7 +8,7 @@ mod recording;
 pub use recording::Recording;
 
 use crate::character::{Character, Facing};
-use crate::controls::{Controls, Orders, Situation, Weapon};
+use crate::controls::{Controls, Orders, Selection, Situation, Weapon};
 use crate::fixed::Fixed;
 use crate::maps::{Map, MapKind, MAP_HEIGHT, MAP_WIDTH};
 use crate::rules::{RopeRules, Rules};
@@ -43,6 +43,8 @@ pub struct Session {
     start: Start,
     events: Vec<Event>,
     weapon: Weapon,
+    /// The weapon that the player takes in hand in the next frame.
+    selected: Option<Weapon>,
     /// The player has shot, and what came of it is not over yet.
     has_shot: bool,
     world: World,
@@ -75,13 +77,20 @@ impl Session {
         characters
             .extend(map.targets.iter().map(|&place| Character::standing_at(place, Facing::Left)));
         let world = World::new(rules, map.land, characters);
-        Session { start, events: Vec::new(), weapon: Weapon::Rope, has_shot: false, world }
+        Session {
+            start,
+            events: Vec::new(),
+            weapon: Weapon::Rope,
+            selected: None,
+            has_shot: false,
+            world,
+        }
     }
 
     /// The same map from the start, with the weapon and the wind as they are now.
     pub fn restarted(self) -> Session {
         let mut fresh = Session::on_map(self.start, Map::draw(self.start.map, self.start.seed));
-        fresh.select_weapon(self.weapon);
+        fresh.select_weapon(self.weapon());
         fresh.set_wind(self.wind());
         fresh
     }
@@ -92,14 +101,15 @@ impl Session {
         self.restarted()
     }
 
+    /// The weapon of the next frame.
     pub fn weapon(&self) -> Weapon {
-        self.weapon
+        self.selected.unwrap_or(self.weapon)
     }
 
     /// Takes another weapon in hand, unless the player is busy with the one it has.
     pub fn select_weapon(&mut self, weapon: Weapon) {
-        if weapon != self.weapon && !self.character().weapon_in_use {
-            self.weapon = weapon;
+        if weapon != self.weapon() && !self.character().weapon_in_use {
+            self.selected = Some(weapon).filter(|&weapon| weapon != self.weapon);
             self.events.push(Event::Weapon(weapon));
         }
     }
@@ -132,6 +142,7 @@ impl Session {
         }
         let orders = self.next_orders(controls);
         self.has_shot &= !self.is_quiet();
+        self.weapon = self.selected.take().unwrap_or(self.weapon);
         watcher.frame_begins(&self.world, &orders);
         let after_flight = self.world.after_flight(&orders);
         watcher.bodies_moved(&after_flight);
@@ -142,12 +153,16 @@ impl Session {
 
     /// What every character is told in the next frame if the player does this.
     pub fn next_orders(&self, controls: Controls) -> Vec<Orders> {
+        let selection = |weapon| Selection { weapon, raised_when_idle: true, aim: None };
         let situation = Situation {
             has_turn: true,
             weapon: self.weapon,
+            selection: self.selected.map(selection),
             weapon_raised_when_idle: true,
             // This goes for shots from the rope too. Roping goes on all the while.
-            weapons_enabled: self.weapon != Weapon::Bazooka || self.may_shoot() || self.is_quiet(),
+            weapons_enabled: self.weapon() != Weapon::Bazooka
+                || self.may_shoot()
+                || self.is_quiet(),
             ..Situation::default()
         };
         let mut orders = vec![Orders { controls, situation }];

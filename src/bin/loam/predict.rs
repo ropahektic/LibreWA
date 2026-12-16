@@ -45,7 +45,10 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
             character.weapon_in_use = row.weapon_in_use()?;
             let row_before =
                 index.checked_sub(2).map(|before| Row { values: &case.rows[before], ..row });
-            orders.push(row.orders(row_before.as_ref())?);
+            orders.push(row.orders(row_before.as_ref(), &Row { values: next_row, ..row })?);
+        }
+        for (number, place) in whole_row.grave_places()? {
+            world.bodies.set_grave_place(number, place);
         }
         world.bodies.sort_by_place();
         let after_flight = world.after_flight(&orders);
@@ -119,7 +122,7 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
-    use loam::Rules;
+    use loam::{Rules, Vector};
 
     /// Every column the reader asks for, with the values of a character that stands at rest at
     /// (100.0, 170.0) with the right key held.
@@ -204,8 +207,10 @@ mod tests {
         let after = |changes: &[&str], mode| {
             after_rows(&[STANDING, jumping], changes, "state clock_kind clock vy", mode).unwrap()
         };
-        let pressed = "in_fire 1 weapon none";
-        let predicted = after(&["", pressed, "weapon none"], Mode::Free);
+        let pressed = "in_fire 1 weapon none weapons_on 0";
+        let predicted = after(&["", pressed, "weapon none weapons_on 0"], Mode::Free);
+        let forbidden = after(&["weapons_on 0", pressed], Mode::Free);
+        assert_eq!(forbidden[1], "jumping other 0 31456");
         assert_eq!(
             predicted,
             [
@@ -219,6 +224,47 @@ mod tests {
         assert_eq!(after(&[pressed, pressed], Mode::Free)[1], "jumping other 0 31456");
         // Nor does it without the key.
         assert_eq!(after(&["", "weapon none"], Mode::Free)[1], "jumping other 0 31456");
+    }
+
+    #[test]
+    fn a_selected_weapon_is_named_by_the_next_row() {
+        let idle = "in_right 0 in_select 0 idle_count 9 aim 24576 weapon other weapon_raised 0";
+        let after = |select: &str, next: &str| {
+            [Mode::Step, Mode::Free].map(|mode| {
+                let wanted = "state idle_count aim";
+                after_rows(&[STANDING, idle], &[select, next], wanted, mode).unwrap().remove(0)
+            })
+        };
+        let select = "in_select 1";
+        let rope = "in_select 0 weapon rope weapon_raised 1";
+        assert_eq!(after(select, rope), ["aiming 1 32768"; 2]);
+        // Other weapons may come with an aim of their own.
+        let other = "in_select 0 weapon_raised 1 aim 40960";
+        assert_eq!(after(select, other), ["aiming 1 40960"; 2]);
+        // Nothing is selected without the event, and the bazooka leaves the aim alone.
+        assert_eq!(after("in_select 0", rope), ["standing 10 24576"; 2]);
+        let bazooka = "in_select 0 weapon bazooka weapon_raised 1 aim 40960";
+        assert_eq!(after(select, bazooka), ["aiming 1 24576"; 2]);
+    }
+
+    #[test]
+    fn a_case_may_give_the_places_of_the_graves() {
+        let grave = "g0_x 6553600 g0_y 3276800 g0_vx 0 g0_vy 0";
+        let places = |text: &str| {
+            let (mut columns, mut values) = (Vec::new(), Vec::new());
+            fill_in(&[grave, text], &mut columns, &mut values);
+            let row = Row { columns: &columns, values: &values, prefix: "" };
+            (row.grave_places().unwrap(), row.graves(&[]).unwrap()[0].list_position)
+        };
+        assert_eq!(places("g0_list_index 5"), (vec![(0, 5)], 5));
+        assert_eq!(places(""), (vec![], 0));
+
+        // Without starting over from a row, only the place changes.
+        let lying = Grave::rising_from(Vector::ZERO, 0);
+        let mut bodies = Bodies::default().with_graves(vec![lying.clone()], 1);
+        bodies.set_grave_place(0, 5);
+        let moved = Grave { list_position: 5, ..lying };
+        assert_eq!(bodies.graves().collect::<Vec<_>>(), [&moved]);
     }
 
     #[test]

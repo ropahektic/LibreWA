@@ -4,7 +4,7 @@
 
 use crate::character::{Character, Facing, State};
 use crate::fixed::Fixed;
-use crate::obstacles::{Bystander, Obstacle, Obstacles};
+use crate::obstacles::{Bystander, Obstacles};
 use crate::vector::Vector;
 use crate::world::Scene;
 
@@ -56,15 +56,15 @@ impl Walk {
 enum Footing {
     /// Ground to stand on at this position.
     Ground(Vector),
-    /// Land too high to step onto, or somebody in the way.
+    /// Too high to step onto.
     Wall,
     /// A drop too deep to step down.
     Drop,
 }
 
 /// One frame of walking toward `direction`. `may_turn` is off while the player holds the facing;
-/// `locked` lets the character turn but not move. Bystanders are like land: too high to climb, but
-/// good to stand on.
+/// `locked` lets the character turn but not move. Bystanders are like bumps of land: their outlines
+/// are round enough to be climbed in steps.
 pub fn walk(
     character: &mut Character,
     direction: Facing,
@@ -160,16 +160,12 @@ fn stride_so_far(phase: Fixed) -> Fixed {
 }
 
 /// Looks for ground at `distance` to the side, as far up or down as a step can go.
-///
-/// Only land is climbed. Outlines are round enough to be climbed in steps too, but nobody gets onto
-/// somebody's head by walking (question 54).
 fn footing(obstacles: &Obstacles, from: Vector, distance: Fixed) -> Footing {
     let beside = Vector::new(from.x.saturating_add(distance), from.y);
     if obstacles.block(beside) {
-        (0..=STEP_HEIGHT)
+        (1..=STEP_HEIGHT)
             .map(|up| beside.offset_pixels(0, -up))
-            .find(|&higher| obstacles.at(higher) != Some(Obstacle::Land))
-            .filter(|&above_land| !obstacles.block(above_land))
+            .find(|&higher| !obstacles.block(higher))
             .map_or(Footing::Wall, Footing::Ground)
     } else {
         (0..STEP_HEIGHT)
@@ -229,13 +225,94 @@ mod tests {
         walker
     }
 
+    /// How many rows a walker's anchor is above that of somebody it walks over, by the columns
+    /// between them: the table of specs/08, "Walking over a character".
+    fn rows_above(columns: i32) -> i32 {
+        match columns.abs() {
+            0..=5 => 16,
+            6 => 13,
+            7 => 10,
+            8 => 6,
+            _ => 0,
+        }
+    }
+
     #[test]
-    fn somebody_in_the_way_stops_a_walk_like_a_wall() {
-        // The outlines are 9 pixels wide each: 9 columns apart they just do not touch.
+    fn the_outline_of_another_character_is_free_from_these_heights_on() {
+        let land = Land::empty(1000, 400);
+        let other = Vector::ZERO.offset_pixels(500, 200);
+        let bystanders = [Bystander { number: 1, position: other }];
+        let obstacles = Obstacles::from(Vector::ZERO, &land, &bystanders);
+        for columns in -12..=12 {
+            let free = |up: &i32| !obstacles.block(other.offset_pixels(columns, -up));
+            assert_eq!((0..).find(free), Some(rows_above(columns)), "{columns} columns");
+        }
+    }
+
+    #[test]
+    fn a_walk_goes_up_over_somebody_and_down_to_the_floor_again() {
+        let (land, rules) = (flat_floor(), Rules::default());
         let start = Vector::ZERO.offset_pixels(100, STANDING_ROW);
-        let walker = walked_past(start, start.offset_pixels(20, 0));
-        assert_eq!((walker.state, walker.position.x.pixel()), (State::Standing, 111));
-        assert_eq!(walker.position.y, start.y);
+        let other = start.offset_pixels(20, 0);
+        let mut walker = Character::standing_at(start, Facing::Right);
+        let bystanders = [Bystander { number: 1, position: other }];
+        while walker.position.x.pixel() < 135 {
+            let scene = Scene { frame: 1, land: &land, rules: &rules };
+            walk(&mut walker, Facing::Right, true, false, &bystanders, &scene);
+            // In the quick part of a stride it may have to stop for a frame, as two columns at once can
+            // be too high a step.
+            let up = rows_above(walker.position.x.pixel() - 120);
+            assert_eq!(walker.position.y, start.offset_pixels(0, -up).y);
+        }
+    }
+
+    /// Walks to the left from 9.75 pixels beside somebody in row 170 at column 500, over land that begins
+    /// in `right_floor` and, behind that character, in row 176. Returns the walker and its places on
+    /// the way: columns to the right of the other one and rows below it, without repeats.
+    fn walk_left_over_somebody(right_floor: i32) -> (Character, Vec<(i32, i32)>) {
+        let land = land_where(move |column, row| {
+            row >= if column < 494 { STANDING_ROW + 6 } else { right_floor }
+        });
+        let rules = Rules::default();
+        let other = Vector::ZERO.offset_pixels(500, STANDING_ROW);
+        let part_of_pixel = Vector::new(Fixed::from_units(49152), Fixed::ZERO);
+        let start = other.offset_pixels(9, right_floor - 7 - STANDING_ROW) + part_of_pixel;
+        let mut walker = Character::standing_at(start, Facing::Left);
+        let bystanders = [Bystander { number: 1, position: other }];
+        let mut places = Vec::new();
+        for frame in 1..=60 {
+            let offset = walker.position - other;
+            places.push((offset.x.pixel(), offset.y.pixel()));
+            if offset.x.pixel() <= -9 {
+                break;
+            }
+            let scene = Scene { frame, land: &land, rules: &rules };
+            walk(&mut walker, Facing::Left, true, false, &bystanders, &scene);
+        }
+        places.dedup();
+        (walker, places)
+    }
+
+    #[test]
+    fn a_walker_crosses_over_somebody_as_recorded() {
+        // The worked example of specs/08, "Walking over a character".
+        let (walker, places) = walk_left_over_somebody(179);
+        let on_the_head = [5, 4, 2, 1, 0, -1, -2, -4, -5].map(|columns| (columns, -16));
+        let expected = [
+            [(9, 2), (8, -6), (7, -10)].as_slice(),
+            &on_the_head,
+            &[(-7, -10), (-8, -6), (-9, -1)],
+        ];
+        assert_eq!(places, expected.concat());
+        assert_eq!(walker.state, State::Walking);
+    }
+
+    #[test]
+    fn a_walker_that_is_three_rows_lower_cannot_get_onto_somebody() {
+        // The step to 8 columns would have to climb 9 rows.
+        let (walker, places) = walk_left_over_somebody(180);
+        assert_eq!(places, [(9, 3)]);
+        assert_eq!(walker.state, State::Standing);
     }
 
     #[test]

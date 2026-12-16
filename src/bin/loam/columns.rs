@@ -6,8 +6,8 @@ use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
 use loam::walking::Walk;
 use loam::{
-    Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, Situation,
-    State, Vector, Weapon,
+    Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, Selection,
+    Situation, State, Vector, Weapon,
 };
 
 const CLOCK_WORDS: [(ClockKind, &str); 9] = [
@@ -86,6 +86,8 @@ impl<'a> Row<'a> {
             return Ok(Character::standing_at(Vector::ZERO, Facing::Right));
         }
         Ok(Character {
+            // No case tells who is in which team (question 60).
+            team: 0,
             position: Vector::new(self.fixed("x")?, self.fixed("y")?),
             velocity: Vector::new(self.fixed("vx")?, self.fixed("vy")?),
             state: State::named(self.text("state")?)
@@ -163,22 +165,41 @@ impl<'a> Row<'a> {
         Ok(find_by_word(&WEAPON_WORDS, self.text("weapon")?).unwrap_or(Weapon::Other))
     }
 
-    /// The weapon that the fire key of this row uses. One that is used in a jump is gone by the row of
-    /// the key itself, so only the row before still names it.
-    fn weapon_at_hand(&self, row_before: Option<&Row>) -> Result<Weapon, String> {
-        let weapon = self.weapon()?;
-        let weapon_before = row_before.map_or(Ok(weapon), Row::weapon)?;
-        let just_used = weapon == Weapon::None
-            && weapon_before == Weapon::JumpWeapon
+    /// The row that tells what the fire key of this row uses, and whether it may. A weapon that is used
+    /// in a jump is gone by the row of the key itself, so only the row before still knows.
+    fn armed_row<'b>(&'b self, row_before: Option<&'b Row<'b>>) -> Result<&'b Row<'b>, String> {
+        let Some(before) = row_before else {
+            return Ok(self);
+        };
+        let just_used = self.weapon()? == Weapon::None
+            && before.weapon()? == Weapon::JumpWeapon
             && self.flag("in_fire")?;
-        Ok(if just_used { weapon_before } else { weapon })
+        Ok(if just_used { before } else { self })
+    }
+
+    /// The weapon that this row's frame puts in the character's hand, which the next row names. Older
+    /// cases have no such column, and no selects.
+    fn selection(&self, next_row: &Row) -> Result<Option<Selection>, String> {
+        if self.number_or("in_select", 0)? <= 0 || !next_row.is_present()? {
+            return Ok(None);
+        }
+        let weapon = next_row.weapon()?;
+        // Some of these set the aim, and the specs do not say yet which and to what.
+        let may_set_aim = matches!(weapon, Weapon::Other | Weapon::JumpWeapon);
+        let aim = if may_set_aim && next_row.has("aim") {
+            Some(GroundAim::from_units(next_row.number("aim")?))
+        } else {
+            None
+        };
+        Ok(Some(Selection { weapon, raised_when_idle: next_row.flag("weapon_raised")?, aim }))
     }
 
     /// The row's inputs and the facts the case gives for its frame.
     ///
     /// Runs without rope columns stop before the turn changes, and only tell whether a shot flies.
-    pub fn orders(&self, row_before: Option<&Row>) -> Result<Orders, String> {
+    pub fn orders(&self, row_before: Option<&Row>, next_row: &Row) -> Result<Orders, String> {
         let rope_run = self.describes_rope();
+        let armed_row = self.armed_row(row_before)?;
         let count = |column| self.number(column).map(|count| count.max(0) as u32);
         Ok(Orders {
             controls: Controls {
@@ -200,10 +221,11 @@ impl<'a> Row<'a> {
                 turn_ends: rope_run && self.flag("in_turn_end")?,
                 starts_dying: self.number_or("in_die", 0)? > 0,
                 turn_pauses: rope_run && self.flag("in_pause")?,
-                weapon: self.weapon_at_hand(row_before)?,
+                weapon: armed_row.weapon()?,
+                selection: self.selection(next_row)?,
                 weapon_raised_when_idle: self.flag("weapon_raised")?,
                 recorded_shot: if rope_run { None } else { Some(self.flag("shot_flying")?) },
-                weapons_enabled: self.flag("weapons_on")?,
+                weapons_enabled: armed_row.flag("weapons_on")?,
                 input_locked: self.flag("input_lock")?,
             },
         })
@@ -234,6 +256,7 @@ pub fn given_value(character: &Character, orders: &Orders, column: &str) -> Opti
         "in_fire" => controls.fire.into(),
         "in_fire_up" => controls.fire_release.into(),
         "in_no_turn" => controls.no_turn.into(),
+        "in_select" => situation.selection.is_some().into(),
         "in_pause" => situation.turn_pauses.into(),
         "in_turn_end" => situation.turn_ends.into(),
         "in_die" => situation.starts_dying.into(),

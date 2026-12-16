@@ -12,32 +12,24 @@ Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e a
 
 Milestone 2. The code does what is written here until it is answered:
 
-54. **Walking up somebody's outline**: 08 says that a solid character stops a walker as a wall does, since
-    it cannot climb 16 rows in steps of 8, and that walkers never came closer than 8 columns. But
-    the outline is round. With the probe of 03 a walker on level ground finds a free place 6 rows up at 8
-    columns, then 4 more rows up at 7, and so on over the head. The code follows 08: if the place
-    beside, or the first one above land there, is taken by a character, the step is blocked. Walking
-    along and down from a head works by the probe of 03. What happened at exactly 8 columns (243 frames):
-    had the walker gone up?
-55. **When a grave has its behaviour step** (08, "Water"): 06, "The body list" names only projectiles and
-    characters. The code lets graves act after all characters. It matters in the frame in which a
-    grave gets into the water: a blast of that frame still moves it. The frame in which it is removed
-    does not set the activity count. And a grave that a blast has thrown out of the water gets
-    gravity there, but meets no land any more.
-56. **A grave's place in the list**: no column gives it, and it decides in which frame a resting grave
-    notices that its land is gone. The code counts the bodies it knows of, so in a run with unknown
-    bodies the `g<k>_` columns can be up to 12 frames off after that.
-57. **More about the weapon used in a jump**: does it need `weapons_on`? The code does not ask for it, as 08
-    does not. Does it change `weapon_in_use`? The code leaves that alone. A run that begins on the row of the
-    fire key cannot be exact, as only the row before names the weapon.
-58. **The worked example of the grave's movement** (08) calls the contact at y = 41578961 the first. By the
-    rules there is one before it, 24 frames earlier, with vy 293584 at the start of the frame and -185584
-    after it. With that one everything in the example is exact, the 89 frames too.
 59. **Getting into the water on the rope without a skim**: 02, "Water" gives such a character the plain
     water step, and "the move then runs". 04, "The physics pass on the rope" puts the swing in the place
     of the move while the rope is attached. Which one runs in that single frame, before the behaviour
     step lets the rope go? And does the angle roll on, or follow the rope? The code does the plain
     move of 02, with its contacts, and the angle rolls on.
+60. **Who is in which team**: a grave acts right after its own team (08, "Its behaviour step"), but no
+    column or header key tells the teams. The rule is in the code, and `step` and `free` take all
+    characters of a run for one team, so there the graves act last. It matters only if somebody of a
+    later team goes off in the frame in which a grave gets into the water.
+61. **The place of a weapon select among the events** (03, "Open: the place of a weapon select"): the code
+    takes it first, before all other events, so the whole frame goes by the new weapon. With up or down
+    held, the aim first goes to the rope's floor and then takes its step. The place is the first line of
+    `obey` in `src/controls.rs`.
+62. **The idle count after a select in `rope_shot`**: 03 says that "it goes on counting" there, as step 3
+    has it. But `weapon_in_use` is 1 in that state (04, "A shot is a weapon use in progress"), and then
+    step 3 does not count. The code sets it to 0 and leaves it there. What did the rows show?
+63. **A select while weapons are not enabled**: the idle count raises a weapon only with `weapons_on` 1.
+    For a select 03 does not ask for that, so the code does not either.
 
 A case with `aim_fold_rule` on, or with `turn_end_hold` 1 to 3, is refused, because 04 does not cover
 these values.
@@ -80,6 +72,17 @@ these values.
     goes on turning in every pass.
 53. **Cases without `c<k>_water_damping`**: 05, "New header keys", and 08, "The water damping d". Later
     cases will carry the key. Without it the code takes 52428.
+54. **Walking up somebody's outline**: 08, "Every outline test sees solid characters" and "Walking over a
+    character", and 03, "The ground probe". A walker climbs over a character as over land. Eight recorded
+    stops are not explained yet and will become cases.
+55. **When a grave has its behaviour step**: 08, "The grave's movement", "Its behaviour step": right after
+    its own team. The frame of its removal counts as active. For the teams see 60.
+56. **A grave's place in the list**: 08, "The grave's movement", "Its place in the body list". The code reads
+    `g<k>_list_index` if a case has it, and counts the bodies it knows of if not.
+57. **More about the weapon used in a jump**: 08, "The jump and landing after a weapon used in the air". It
+    needs `weapons_on`, and `weapon_in_use` stays 0.
+58. **The worked example of the grave's movement**: 08, corrected there. The contact at y = 41578961 is
+    the second.
 34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.

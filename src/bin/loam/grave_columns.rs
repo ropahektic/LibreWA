@@ -26,9 +26,24 @@ impl Row<'_> {
             }
             let known = known.iter().find(|grave| grave.number == number).cloned();
             let grave = known.unwrap_or_else(|| Grave::rising_from(position, number));
-            graves.push(Grave { position, speed_down, ..grave });
+            let list_position = self.grave_place(number)?.unwrap_or(grave.list_position);
+            graves.push(Grave { position, speed_down, list_position, ..grave });
         }
         Ok(graves)
+    }
+
+    /// The numbers of the graves whose places the case gives, with these places.
+    pub fn grave_places(&self) -> Result<Vec<(usize, i32)>, String> {
+        let mut places = Vec::new();
+        for number in (0..).take_while(|&number| self.has(&column_name(number, "x"))) {
+            places.extend(self.grave_place(number)?.map(|place| (number, place)));
+        }
+        Ok(places)
+    }
+
+    fn grave_place(&self, number: usize) -> Result<Option<i32>, String> {
+        let column = column_name(number, "list_index");
+        self.has(&column).then(|| self.number(&column)).transpose()
     }
 }
 

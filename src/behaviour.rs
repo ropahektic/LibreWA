@@ -64,6 +64,7 @@ pub fn act(
     if orders.situation.starts_dying {
         character.start_dying();
     }
+    character.finish_weapon_use();
     deed
 }
 
@@ -129,7 +130,7 @@ fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Ru
 
 /// Starts aiming. A rope that is taken up from rest is first brought into the range that can be
 /// aimed at.
-fn raise_weapon(character: &mut Character, situation: &Situation, rules: &Rules) {
+pub(crate) fn raise_weapon(character: &mut Character, situation: &Situation, rules: &Rules) {
     let from_rest =
         matches!(character.state, State::Standing | State::StandingAfterTurn | State::StopPause);
     match situation.weapon {
@@ -347,9 +348,9 @@ mod tests {
         let mut character = standing_in_row_170();
         let (land, rules) = (flat_floor(), Rules::default());
         let scene = Scene { frame: 1, land: &land, rules: &rules };
-        let orders = with_rope(Controls { up: true, fire: true, ..Controls::default() });
+        let mut orders = with_rope(Controls { up: true, fire: true, ..Controls::default() });
         character.weapon_in_use = true;
-        crate::controls::obey(&mut character, &orders, &rules);
+        crate::controls::obey(&mut character, &mut orders, &rules);
         follow_direction_keys(&mut character, &orders, &[], &scene);
         assert_eq!((character.state, character.rope.shot_flying), (State::Standing, false));
     }

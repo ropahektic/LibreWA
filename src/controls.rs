@@ -2,7 +2,9 @@
 //!
 //! Rules: specs/03-standing-walking-jumping.md.
 
+use crate::aim::GroundAim;
 use crate::bazooka::{press_trigger, release_trigger};
+use crate::behaviour::raise_weapon;
 use crate::character::{Character, Facing, JumpKind, State};
 use crate::projectile::Projectile;
 use crate::rope::keys::let_go;
@@ -80,12 +82,25 @@ pub enum Weapon {
     Other,
 }
 
+/// A weapon that the player takes in hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selection {
+    pub weapon: Weapon,
+    /// It is one that a character with nothing to do holds up.
+    pub raised_when_idle: bool,
+    /// Some weapons come with an aim of their own.
+    pub aim: Option<GroundAim>,
+}
+
 /// What the game around the character allows it to do right now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Situation {
     pub has_turn: bool,
     pub turn_paused: bool,
+    /// The weapon in hand when the frame begins.
     pub weapon: Weapon,
+    /// The weapon that takes its place during the frame.
+    pub selection: Option<Selection>,
     /// The selected weapon is one that a character with nothing to do holds up.
     pub weapon_raised_when_idle: bool,
     pub weapons_enabled: bool,
@@ -109,12 +124,17 @@ pub struct Orders {
     pub situation: Situation,
 }
 
-/// Applies the events that act at once: facing, the jump keys and the fire key. Held direction keys
-/// have their effect later in the frame, in [`crate::behaviour`].
+/// Applies the events that act at once: a weapon select, facing, the jump keys and the fire key. Held
+/// direction keys have their effect later in the frame, in [`crate::behaviour`]. From a select on, the
+/// `orders` tell of the new weapon.
 ///
 /// Returns the projectile that the fire key sent off, if it did.
-pub fn obey(character: &mut Character, orders: &Orders, rules: &Rules) -> Option<Projectile> {
-    let Orders { controls, situation } = orders;
+pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Option<Projectile> {
+    // Nobody knows yet where among the events a select has its place. This line alone decides it
+    // (question 61).
+    select_weapon(character, &mut orders.situation, rules);
+
+    let Orders { controls, situation } = &*orders;
     if gives_something_to_do(controls, situation) {
         character.idle_frames = 0;
     }
@@ -140,8 +160,8 @@ pub fn obey(character: &mut Character, orders: &Orders, rules: &Rules) -> Option
     if controls.fire && situation.recorded_shot.is_none() {
         fire(character, orders, rules);
     }
-    if controls.fire && situation.weapon == Weapon::JumpWeapon && character.state == State::Jumping
-    {
+    let has_jump_weapon = situation.weapon == Weapon::JumpWeapon && situation.weapons_enabled;
+    if controls.fire && has_jump_weapon && character.state == State::Jumping {
         character.use_weapon_in_jump();
     }
     let projectile = controls.fire.then(|| press_trigger(character, controls, situation));
@@ -149,6 +169,31 @@ pub fn obey(character: &mut Character, orders: &Orders, rules: &Rules) -> Option
         release_trigger(character);
     }
     projectile.flatten()
+}
+
+/// Takes another weapon in hand, if the player asks for one. Whoever stands around raises it or
+/// lowers the old one at once; in all other states only the aim can change.
+fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &Rules) {
+    let Some(Selection { weapon, raised_when_idle, aim }) = situation.selection else {
+        return;
+    };
+    situation.weapon = weapon;
+    situation.weapon_raised_when_idle = raised_when_idle;
+    character.idle_frames = 0;
+    match character.state {
+        State::Standing | State::StandingAfterTurn if raised_when_idle => {
+            raise_weapon(character, situation, rules);
+        }
+        State::Aiming if !raised_when_idle => character.stand(),
+        State::ShotDone => character.stand_before_shot_is_over(),
+        _ => {}
+    }
+    if weapon == Weapon::Rope {
+        character.aim = character.aim.max(rules.rope.aim_floor);
+    }
+    if let Some(aim) = aim {
+        character.aim = aim;
+    }
 }
 
 fn gives_something_to_do(controls: &Controls, situation: &Situation) -> bool {
@@ -188,14 +233,21 @@ fn prepare_jump(character: &mut Character, kind: JumpKind, controls: &Controls) 
 mod tests {
     use super::*;
     use crate::character::{Clock, ClockKind};
+    use crate::fixed::Fixed;
+    use crate::land::tests::flat_floor;
     use crate::vector::Vector;
+    use crate::world::World;
 
     const JUMP: Controls = Controls { jumps: 1, ..NOTHING };
     const BACK_JUMP: Controls = Controls { back_jumps: 1, ..NOTHING };
     const NOTHING: Controls = Controls::NONE;
 
     fn press(character: &mut Character, controls: Controls) {
-        obey(character, &Orders { controls, situation: Situation::default() }, &Rules::default());
+        obey(
+            character,
+            &mut Orders { controls, situation: Situation::default() },
+            &Rules::default(),
+        );
     }
 
     fn jump_after(presses: &[Controls]) -> (JumpKind, bool) {
@@ -232,13 +284,17 @@ mod tests {
     #[test]
     fn only_a_jumper_with_the_right_weapon_uses_it_in_the_air() {
         let fire = Controls { fire: true, ..NOTHING };
-        let after_fire = |state, weapon| {
+        let after_fire_if = |weapons_enabled, state, weapon| {
             let mut character = Character::standing_at(Vector::ZERO, Facing::Right);
             character.state = state;
-            let situation = Situation { weapon, weapons_enabled: true, ..Situation::default() };
-            obey(&mut character, &Orders { controls: fire, situation }, &Rules::default());
+            let situation = Situation { weapon, weapons_enabled, ..Situation::default() };
+            obey(&mut character, &mut Orders { controls: fire, situation }, &Rules::default());
+            assert!(!character.weapon_in_use);
             (character.state, character.clock)
         };
+        let after_fire = |state, weapon| after_fire_if(true, state, weapon);
+        let disabled = after_fire_if(false, State::Jumping, Weapon::JumpWeapon);
+        assert_eq!(disabled, (State::Jumping, None));
         let started = Some(Clock::start(ClockKind::JumpAfterFire));
         assert_eq!(after_fire(State::Jumping, Weapon::JumpWeapon), (State::Jumping, started));
         for weapon in [Weapon::None, Weapon::Rope, Weapon::Bazooka, Weapon::Other] {
@@ -249,11 +305,124 @@ mod tests {
         }
     }
 
+    /// Another weapon that idle characters hold up, and one that they do not.
+    const RAISED: Selection =
+        Selection { weapon: Weapon::Other, raised_when_idle: true, aim: None };
+    const NOT_RAISED: Selection = Selection { raised_when_idle: false, ..RAISED };
+    const ROPE: Selection = Selection { weapon: Weapon::Rope, ..RAISED };
+
+    /// The character with the turn, on level ground in this state, for as long as it has been idle.
+    fn idle_for(idle_frames: i32, state: State) -> Character {
+        let place = Vector::ZERO.offset_pixels(500, 170);
+        let mut character = Character::standing_at(place, Facing::Right);
+        (character.state, character.idle_frames) = (state, idle_frames);
+        character
+    }
+
+    /// The character after a frame in which it takes another weapon in hand. Before, it has one that
+    /// it does not hold up.
+    fn after_select(character: Character, selection: Selection, controls: Controls) -> Character {
+        let situation = Situation {
+            has_turn: true,
+            weapon: Weapon::Other,
+            weapons_enabled: true,
+            selection: Some(selection),
+            ..Situation::default()
+        };
+        let world = World::new(Rules::default(), flat_floor(), vec![character]);
+        world.advance(&[Orders { controls, situation }]).character(0).clone()
+    }
+
+    #[test]
+    fn a_select_starts_the_idle_count_again() {
+        for state in [State::Standing, State::StandingAfterTurn, State::Aiming] {
+            for selection in [RAISED, NOT_RAISED, ROPE] {
+                let idler = after_select(idle_for(10, state), selection, NOTHING);
+                assert_eq!(idler.idle_frames, 1);
+            }
+        }
+        // Whoever moves is not idle.
+        let faller = Character {
+            velocity: Vector::new(Fixed::PIXEL, Fixed::ZERO),
+            ..idle_for(10, State::Jumping)
+        };
+        assert_eq!(after_select(faller, RAISED, NOTHING).idle_frames, 0);
+    }
+
+    #[test]
+    fn a_standing_character_raises_a_selected_weapon_at_once() {
+        for state in [State::Standing, State::StandingAfterTurn] {
+            assert_eq!(after_select(idle_for(0, state), RAISED, NOTHING).state, State::Aiming);
+            assert_eq!(after_select(idle_for(0, state), NOT_RAISED, NOTHING).state, state);
+        }
+    }
+
+    #[test]
+    fn an_aiming_character_lowers_its_weapon_for_one_that_is_not_held_up() {
+        let after = |selection| after_select(idle_for(0, State::Aiming), selection, NOTHING).state;
+        assert_eq!(after(NOT_RAISED), State::Standing);
+        assert_eq!(after(RAISED), State::Aiming);
+    }
+
+    #[test]
+    fn a_select_ends_the_last_frame_of_a_shot() {
+        for selection in [RAISED, NOT_RAISED, ROPE] {
+            let shooter = Character { weapon_in_use: true, ..idle_for(0, State::ShotDone) };
+            // It stands at once, so that a walk key already has its effect in this frame.
+            let walk = Controls { right: true, ..NOTHING };
+            let walker = after_select(shooter.clone(), selection, walk);
+            assert_eq!(walker.state, State::Walking);
+            // But the weapon is still in use while idle frames are counted.
+            let stander = after_select(shooter, selection, NOTHING);
+            assert_eq!((stander.state, stander.idle_frames), (State::Standing, 0));
+            assert!(!stander.weapon_in_use);
+        }
+    }
+
+    #[test]
+    fn all_other_states_go_on_through_a_select() {
+        use State::*;
+        for state in [
+            Walking, Crouch, Landing, GettingUp, Rope, RopeShot, RopeFall, Jumping, Falling,
+            Sliding,
+        ] {
+            for selection in [RAISED, NOT_RAISED, ROPE] {
+                let mut character = idle_for(10, state);
+                let situation = Situation { selection: Some(selection), ..Situation::default() };
+                let mut orders = Orders { controls: NOTHING, situation };
+                obey(&mut character, &mut orders, &Rules::default());
+                assert_eq!((character.state, character.idle_frames), (state, 0));
+                // The rest of the frame goes by the new weapon.
+                assert_eq!(orders.situation.weapon, selection.weapon);
+                assert_eq!(orders.situation.weapon_raised_when_idle, selection.raised_when_idle);
+            }
+        }
+    }
+
+    #[test]
+    fn selecting_the_rope_lifts_the_aim_to_its_floor() {
+        let aim_after = |state, aim, selection, controls| {
+            let character = Character { aim: GroundAim::from_units(aim), ..idle_for(0, state) };
+            after_select(character, selection, controls).aim.units()
+        };
+        for state in [State::Standing, State::Aiming, State::Crouch] {
+            assert_eq!(aim_after(state, 24576, ROPE, NOTHING), 32768);
+            assert_eq!(aim_after(state, 40960, ROPE, NOTHING), 40960);
+            assert_eq!(aim_after(state, 24576, RAISED, NOTHING), 24576);
+        }
+        // The key then moves the aim from the floor.
+        let up = Controls { up: true, ..NOTHING };
+        assert_eq!(aim_after(State::Aiming, 24576, ROPE, up), 32768 + 512);
+        // A weapon with an aim of its own, which may be below that floor.
+        let fixed = Selection { aim: Some(GroundAim::from_units(24576)), ..RAISED };
+        assert_eq!(aim_after(State::Standing, 40960, fixed, NOTHING), 24576);
+    }
+
     #[test]
     fn locked_input_ignores_the_jump_keys() {
         let mut character = Character::standing_at(Vector::ZERO, Facing::Right);
         let situation = Situation { input_locked: true, ..Situation::default() };
-        obey(&mut character, &Orders { controls: JUMP, situation }, &Rules::default());
+        obey(&mut character, &mut Orders { controls: JUMP, situation }, &Rules::default());
         assert_eq!(character.state, State::Standing);
     }
 }

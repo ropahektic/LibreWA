@@ -58,6 +58,8 @@ const LONG_GET_UP_SPEED: Fixed = Fixed::from_pixels(8);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Character {
+    /// Characters are numbered team by team, so this never goes down from one to the next.
+    pub team: usize,
     /// The point the outline is anchored to.
     pub position: Vector,
     /// Pixels per frame.
@@ -117,6 +119,7 @@ impl Character {
     /// A character standing still at `position`.
     pub fn standing_at(position: Vector, facing: Facing) -> Character {
         Character {
+            team: 0,
             position,
             velocity: Vector::ZERO,
             state: State::Standing,
@@ -177,6 +180,18 @@ impl Character {
             self.forget_fall();
         }
         self.enter(State::Standing);
+    }
+
+    /// Stands up early at the end of a shot. The weapon counts as in use until the frame is over.
+    pub fn stand_before_shot_is_over(&mut self) {
+        let weapon_in_use = self.weapon_in_use;
+        self.stand();
+        self.weapon_in_use = weapon_in_use;
+    }
+
+    /// The end of a frame: nobody is using a weapon any more who is not shooting.
+    pub fn finish_weapon_use(&mut self) {
+        self.weapon_in_use &= self.state.is_shooting() || self.rope.shot_flying;
     }
 
     /// Stops past the edge of the ground, about to fall.

@@ -137,6 +137,35 @@ fn roping_comes_back_row_by_row() {
 }
 
 #[test]
+fn weapon_selects_come_back_row_by_row() {
+    let nothing = Controls::default();
+    let mut session = play(Session::begin(MapKind::Practice, 0), nothing, 5);
+    session.select_weapon(Weapon::Bazooka);
+    let mut session = play(session, Controls { down: true, ..nothing }, 10);
+    // Two changes between two frames that come to nothing.
+    session.select_weapon(Weapon::Rope);
+    session.select_weapon(Weapon::Bazooka);
+    let mut session = play(session, nothing, 5);
+    session.select_weapon(Weapon::Rope);
+    let mut session = play(session, nothing, 5);
+    session = play(session, Controls { jumps: 1, ..nothing }, 1);
+    session.select_weapon(Weapon::Bazooka);
+    let session = play(session, nothing, 60);
+
+    let table = Table::parse(&rows_of(&session, "select_rows"));
+    let selects = table.column("c0_in_select");
+    let rows: Vec<usize> = (0..selects.len()).filter(|&row| selects[row] == "1").collect();
+    assert_eq!(rows, [5, 20, 26]);
+    let around = |name: &str, row: usize| table.column(name)[row..=row + 1].to_vec();
+    assert_eq!(around("c0_weapon", 5), ["rope", "bazooka"]);
+    assert_eq!(around("c0_state", 5), ["standing", "aiming"]);
+    // Ten notches below level, and back up to the floor of the rope's aim.
+    assert_eq!(around("c0_aim", 20), ["27648", "32768"]);
+    assert_eq!(around("c0_idle_count", 20)[1], "1");
+    assert_eq!(around("c0_state", 26), ["crouch", "crouch"]);
+}
+
+#[test]
 fn a_wind_that_changes_during_a_shot_has_its_own_column() {
     let nothing = Controls::default();
     let fire = Controls { fire: true, ..nothing };
