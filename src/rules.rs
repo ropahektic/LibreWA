@@ -1,12 +1,12 @@
 //! The numbers and options a game can be set up with.
 //!
-//! Rules: the tables at the top of specs/02, 03 and 04. The defaults are those of a ranked game.
+//! Rules: the tables at the top of specs/02, 03 and 04. The defaults are the standard settings.
 
 use crate::aim::GroundAim;
 use crate::fixed::Fixed;
 
-/// The settings that shape movement. [`Rules::default`] is the ranked game on a map without end:
-/// its sides and its water are far away.
+/// The settings that shape movement. [`Rules::default`] is an endless map with the standard
+/// settings: its sides and its water are far away.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rules {
     /// Added to the downward speed each frame of flight.
@@ -121,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ranked_numbers_are_those_of_the_specs() {
+    fn the_standard_numbers_are_those_of_the_specs() {
         let rules = Rules::default();
         let flight = [rules.gravity, rules.friction, rules.wall_bounce, rules.stop_threshold];
         assert_eq!(flight.map(Fixed::units), [15728, 62914, 39321, 26214]);

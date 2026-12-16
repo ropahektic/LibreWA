@@ -48,8 +48,8 @@ impl ClockKind {
     /// finished one step later.
     fn step(self) -> Fixed {
         // The steps listed in the spec are the quotients of this, rounded down.
-        const ALMOST_ONE: i32 = 65500;
-        Fixed::from_units(ALMOST_ONE / self.steps_before_last())
+        const BELOW_ONE: i32 = 65500;
+        Fixed::from_units(BELOW_ONE / self.steps_before_last())
     }
 
     fn steps_before_last(self) -> i32 {

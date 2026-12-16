@@ -95,7 +95,7 @@ impl<'a> Settings<'a> {
         })
     }
 
-    /// Cases without a rope leave some of its settings out; those are as in a ranked game.
+    /// Cases without a rope leave some of its settings out; those have the standard values.
     fn rope_rules(&self) -> Result<RopeRules, String> {
         if self.number_or("aim_fold_rule", 0)? != 0 {
             return Err("aim_fold_rule is on, which is not part of the rules yet".into());
@@ -104,19 +104,19 @@ impl<'a> Settings<'a> {
         if (1..=3).contains(&turn_end_hold) {
             return Err("turn_end_hold is 1 to 3, which is not part of the rules yet".into());
         }
-        let ranked = RopeRules::default();
+        let standard = RopeRules::default();
         let swing_cap = self.number("rope_speed_cap")?;
         Ok(RopeRules {
-            reach: Fixed::from_pixels(self.number_or("rope_reach", ranked.reach.pixel())?),
+            reach: Fixed::from_pixels(self.number_or("rope_reach", standard.reach.pixel())?),
             ground_shot_keeps_floor: self.number_or("shot_clamp_rule", 0)? == 0,
-            extra_shots: self.number_or("rope_shots", ranked.extra_shots)?,
+            extra_shots: self.number_or("rope_shots", standard.extra_shots)?,
             mark_outlives_turn: turn_end_hold != 0,
             aim_floor: GroundAim::from_units(
-                self.number_or("rope_aim_floor", ranked.aim_floor.units())?,
+                self.number_or("rope_aim_floor", standard.aim_floor.units())?,
             ),
-            damping: Fixed::from_units(self.number_or("rope_damping", ranked.damping.units())?),
+            damping: Fixed::from_units(self.number_or("rope_damping", standard.damping.units())?),
             swing_cap: (swing_cap != 0).then_some(Fixed::from_units(swing_cap)),
-            ..ranked
+            ..standard
         })
     }
 
@@ -278,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn rope_settings_are_ranked_unless_the_case_says_otherwise() {
+    fn rope_settings_are_standard_unless_the_case_says_otherwise() {
         let walk_case = ["# rope_speed_cap 1048576"];
         assert_eq!(Settings::parse(&walk_case).rope_rules(), Ok(RopeRules::default()));
 

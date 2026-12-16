@@ -150,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn table_has_the_specified_entries() {
+    fn sine_curve_has_the_specified_entries() {
         let sine = |step| table_sine(step).units();
         assert_eq!([sine(1), sine(85), sine(128), sine(255)], [402, 32651, 46340, 65534]);
         assert_eq!([sine(256), sine(512), sine(1024)], [65536, 0, 0]);
