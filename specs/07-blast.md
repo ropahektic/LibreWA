@@ -115,7 +115,9 @@ For each character, with (x, y) its position after its physics pass and (vx, vy)
    is left, in whole health points). If H = 0, nothing happens to it (no push, no state
    change) except the rope rule below.
 5. **Push.** Per axis: p = H * u / 5, then p = p * S / 100 (both plain integer divisions,
-   toward zero). Then vx = vx + px, vy = vy + py.
+   toward zero). Then vx = vx + px, vy = vy + py. Between the two divisions the body's push share
+   is applied: p = (p * share) >> 16, rounding down. For a character the share is 65536 (no
+   change); for a grave it is 32768, half (08, "The grave's movement").
 6. **Rope.** If the character is on the rope (state rope, 04) and the rope is within the blast's
    rope reach (below), the rope is let go: the state becomes rope_fall (with the effects of
    entering rope_fall and of letting go, 03 and 04). This happens after the push and also when H

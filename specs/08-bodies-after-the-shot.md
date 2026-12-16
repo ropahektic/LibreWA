@@ -500,8 +500,12 @@ is gone). Since it cannot always be derived, it is proposed as a given column
 **What moves it again.**
 - The land under it is removed (a blast hole): the support check (02, step 7) finds no land one
   pixel below, the resting mark goes, and it falls with gravity from the next pass.
-- A blast reaches it: its vy gets the vertical part of the push of 07, computed as for a
-  character at its position; its vx stays 0. It takes no damage.
+- A blast reaches it: its vy gets the vertical part of the push of 07 with the grave's push share
+  of one half (07, "Damage and push on one character", step 5): p = H * u / 5, then p is halved rounding down
+  (toward minus infinity), then p = p * S / 100; its vx stays 0. It takes no damage. Recorded
+  pairs (p before and after the half share, S 100): 49181 -> 24590, 253075 -> 126537,
+  371265 -> 185632, -87162 -> -43581. Every grave seen in a sample of 13 games carries the half share
+  (characters the whole one), and 8 of 8 grave pushes there came with it.
 - Nothing else. Characters never touch it.
 
 **Water.** A grave whose pixel row of y is below the water line takes the water step of 02 instead
@@ -559,7 +563,9 @@ The moment a death starts comes from turn logic. It is not movement, so cases gi
 ## The jump and landing after a weapon used in the air
 
 A few weapons can be used while jumping. Fire with such a weapon in the jumping state uses it at
-once. In the recordings this was always one weapon, whose own effect belongs to a later weapon spec. Only the character's clocks are described here.
+once. In the recordings this was always one weapon, whose own effect belongs to a later weapon spec. Only the character's clocks are described here. That effect can also move another character near it in the same frame (recorded once). It is not
+a contact and no rule here gives it; a run in which this weapon's use moves another character
+cannot be predicted from these specs.
 
 **`jump_after_fire`:**
 - The state stays jumping and the speeds are not changed.
