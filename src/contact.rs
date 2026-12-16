@@ -397,6 +397,49 @@ mod tests {
     }
 
     #[test]
+    fn a_slide_goes_on_after_the_floor_and_a_knock_in_one_frame() {
+        let (slider, stander) = slide_into_stander();
+        let world = after_a_frame(flat_floor(), &[stander, slider], None);
+        // The floor is touched at column 199 with 77 / 65536 of the frame left, and the stander right
+        // after that. The rest of the way is -62988 * 77 / 65536, rounded down to -75.
+        assert_eq!(world.character(1).position, vector(199 * 65536 - 75, FLOOR));
+    }
+
+    #[test]
+    fn one_character_can_set_several_going_in_a_frame() {
+        let in_air = |column| vector(column * 65536, 100 * 65536);
+        let standers = [189, 180].map(|column| body(State::Standing, in_air(column), Vector::ZERO));
+        let mover = body(State::Blown, in_air(200), vector(-20 * 65536, 0));
+        let land = land_where(|column, row| row >= 107 && column < 194);
+        let [near, far] = standers;
+        let world = after_a_frame(land, &[near, far, mover], None);
+        // The first knock turns the mover into a tumbler, and that is what the second one passes on.
+        let struck = [0, 1].map(|number| world.character(number));
+        assert_eq!(struck.map(|struck| struck.state), [State::Blown, State::Tumbling]);
+        assert!(struck.iter().all(|struck| struck.velocity == vector(-20 * 65536, 0)));
+        // Contacts at columns 198 and 189, after 6553 and then 32767 / 65536 of the time left. That
+        // leaves 29493 / 65536 of the frame, and every part of the way rounds down.
+        let mover = world.character(2);
+        assert_eq!(mover.position, vector(189 * 65536 - 20 * 29493, 100 * 65536 + 15727));
+        assert_eq!(mover.velocity, vector(-20 * 65536, 15728));
+    }
+
+    #[test]
+    fn somebody_who_stays_put_counts_as_a_contact_like_land() {
+        let in_air = |column| vector(column * 65536, 100 * 65536);
+        let standers = [190, 210].map(|column| body(State::Standing, in_air(column), Vector::ZERO));
+        let jumper = body(State::Jumping, in_air(200), vector(20 * 65536, 0));
+        let land = land_where(|column, row| row >= 107 && !(195..=205).contains(&column));
+        let [left, right] = standers;
+        let world = after_a_frame(land, &[left, right, jumper], None);
+        // Thrown back at column 201 and again at 199, it loses the rest of the frame there. Its speed
+        // is 1310720, then 786420, then 471844.8, which rounds away from 0 here.
+        let jumper = world.character(2);
+        assert_eq!((jumper.state, jumper.position.x.units()), (State::Jumping, 199 * 65536));
+        assert_eq!(jumper.velocity.x.units(), 471845);
+    }
+
+    #[test]
     fn whoever_moves_after_the_mover_goes_along_at_once() {
         let (slider, stander) = slide_into_stander();
         let world = after_a_frame(flat_floor(), &[slider, stander.clone()], None);

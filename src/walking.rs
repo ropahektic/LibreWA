@@ -4,7 +4,7 @@
 
 use crate::character::{Character, Facing, State};
 use crate::fixed::Fixed;
-use crate::land::Land;
+use crate::obstacles::{Bystander, Obstacle, Obstacles};
 use crate::vector::Vector;
 use crate::world::Scene;
 
@@ -56,22 +56,23 @@ impl Walk {
 enum Footing {
     /// Ground to stand on at this position.
     Ground(Vector),
-    /// Land too high to step onto.
+    /// Land too high to step onto, or somebody in the way.
     Wall,
     /// A drop too deep to step down.
     Drop,
 }
 
 /// One frame of walking toward `direction`. `may_turn` is off while the player holds the facing;
-/// `locked` lets the character turn but not move.
+/// `locked` lets the character turn but not move. Bystanders are like land: too high to climb, but
+/// good to stand on.
 pub fn walk(
     character: &mut Character,
     direction: Facing,
     may_turn: bool,
     locked: bool,
+    bystanders: &[Bystander],
     scene: &Scene,
 ) {
-    let land = scene.land;
     let was_walking = character.state == State::Walking;
     let turns_round = character.walk.direction != Some(direction);
     character.walk.direction = Some(direction);
@@ -88,9 +89,10 @@ pub fn walk(
         return;
     }
     let start = character.position.x;
-    step(character, direction, land);
+    let obstacles = Obstacles::from(character.position, scene.land, bystanders);
+    step(character, direction, &obstacles);
     character.walk.distance += character.position.x - start;
-    if !land.blocks(character.position) {
+    if !obstacles.block(character.position) {
         character.resting = false;
     }
     if was_walking && character.state == State::Walking {
@@ -118,7 +120,7 @@ fn start_walk(character: &mut Character, frame: i32) {
 }
 
 /// Puts the character where the stride says, if the ground lets it.
-fn step(character: &mut Character, direction: Facing, land: &Land) {
+fn step(character: &mut Character, direction: Facing, obstacles: &Obstacles) {
     let start = character.position;
     let one_pixel = direction.toward(Fixed::PIXEL);
     let distance =
@@ -126,8 +128,8 @@ fn step(character: &mut Character, direction: Facing, land: &Land) {
 
     // A stride may carry past a drop that a shorter step would still find ground before.
     // If that shorter step meets a wall, the character walks on the spot.
-    let footing = match footing(land, start, distance) {
-        Footing::Drop => match footing(land, start, one_pixel) {
+    let footing = match footing(obstacles, start, distance) {
+        Footing::Drop => match footing(obstacles, start, one_pixel) {
             Footing::Wall => Footing::Ground(start),
             found => found,
         },
@@ -158,17 +160,21 @@ fn stride_so_far(phase: Fixed) -> Fixed {
 }
 
 /// Looks for ground at `distance` to the side, as far up or down as a step can go.
-fn footing(land: &Land, from: Vector, distance: Fixed) -> Footing {
+///
+/// Only land is climbed. Outlines are round enough to be climbed in steps too, but nobody gets onto
+/// somebody's head by walking (question 54).
+fn footing(obstacles: &Obstacles, from: Vector, distance: Fixed) -> Footing {
     let beside = Vector::new(from.x.saturating_add(distance), from.y);
-    if land.blocks(beside) {
-        (1..=STEP_HEIGHT)
+    if obstacles.block(beside) {
+        (0..=STEP_HEIGHT)
             .map(|up| beside.offset_pixels(0, -up))
-            .find(|&higher| !land.blocks(higher))
+            .find(|&higher| obstacles.at(higher) != Some(Obstacle::Land))
+            .filter(|&above_land| !obstacles.block(above_land))
             .map_or(Footing::Wall, Footing::Ground)
     } else {
         (0..STEP_HEIGHT)
             .map(|down| beside.offset_pixels(0, down))
-            .find(|&lower| land.supports(lower))
+            .find(|&lower| obstacles.support(lower))
             .map_or(Footing::Drop, Footing::Ground)
     }
 }
@@ -188,6 +194,7 @@ fn advance_stride(character: &mut Character) {
 mod tests {
     use super::*;
     use crate::land::tests::{flat_floor, land_where};
+    use crate::land::Land;
     use crate::rules::Rules;
 
     const STANDING_ROW: i32 = 170;
@@ -207,7 +214,61 @@ mod tests {
         direction: Facing,
         land: &Land,
     ) {
-        walk(character, direction, true, false, &Scene { frame, land, rules });
+        walk(character, direction, true, false, &[], &Scene { frame, land, rules });
+    }
+
+    /// Where a walker at `start` is after 60 frames to the right, with somebody else at `other`.
+    fn walked_past(start: Vector, other: Vector) -> Character {
+        let (land, rules) = (flat_floor(), Rules::default());
+        let mut walker = Character::standing_at(start, Facing::Right);
+        let bystanders = [Bystander { number: 1, position: other }];
+        for frame in 1..=60 {
+            let scene = Scene { frame, land: &land, rules: &rules };
+            walk(&mut walker, Facing::Right, true, false, &bystanders, &scene);
+        }
+        walker
+    }
+
+    #[test]
+    fn somebody_in_the_way_stops_a_walk_like_a_wall() {
+        // The outlines are 9 pixels wide each: 9 columns apart they just do not touch.
+        let start = Vector::ZERO.offset_pixels(100, STANDING_ROW);
+        let walker = walked_past(start, start.offset_pixels(20, 0));
+        assert_eq!((walker.state, walker.position.x.pixel()), (State::Standing, 111));
+        assert_eq!(walker.position.y, start.y);
+    }
+
+    #[test]
+    fn whoever_overlaps_the_walker_already_does_not_stop_it() {
+        let start = Vector::ZERO.offset_pixels(100, STANDING_ROW);
+        let alone = walked_past(start, start.offset_pixels(500, 0));
+        assert_eq!(walked_past(start, start.offset_pixels(8, 0)), alone);
+        assert!(alone.position.x.pixel() > 120);
+    }
+
+    #[test]
+    fn a_walk_goes_on_over_somebodys_head_and_down_the_other_side() {
+        // Sixteen rows above the other one: the feet are right on the head.
+        let other = Vector::ZERO.offset_pixels(100, STANDING_ROW);
+        let head = other.offset_pixels(0, -16);
+        let (land, rules) = (flat_floor(), Rules::default());
+        let mut walker = Character::standing_at(head, Facing::Right);
+        let bystanders = [Bystander { number: 1, position: other }];
+        let scene = Scene { frame: 1, land: &land, rules: &rules };
+        walk(&mut walker, Facing::Right, true, false, &bystanders, &scene);
+        assert_eq!((walker.state, walker.position.y), (State::Walking, head.y));
+        // Feet that reach 2 columns and a head that reaches 3 hold up to 5 columns apart.
+        while walker.position.x.pixel() <= 105 {
+            assert_eq!(walker.position.y, head.y);
+            walk(&mut walker, Facing::Right, true, false, &bystanders, &scene);
+        }
+        // The stride goes on to column 107. There the widest rows of the walker, 4 to each side, meet
+        // the head when it is 7 rows lower.
+        assert_eq!(walker.state, State::Walking);
+        assert_eq!(
+            (walker.position.x.pixel(), walker.position.y),
+            (107, head.offset_pixels(0, 6).y)
+        );
     }
 
     #[test]
@@ -317,6 +378,7 @@ mod tests {
             Facing::Left,
             true,
             true,
+            &[],
             &Scene { frame: 1, land: &land, rules: &rules },
         );
         assert_eq!((walker.facing, walker.state), (Facing::Left, State::Standing));

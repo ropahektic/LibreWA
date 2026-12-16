@@ -9,6 +9,7 @@ use crate::contact::direction_of_motion;
 use crate::controls::{Orders, Situation, Vertical, Weapon};
 use crate::fixed::Fixed;
 use crate::jumping::take_off;
+use crate::obstacles::Bystander;
 use crate::projectile::Projectile;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
@@ -34,8 +35,14 @@ pub enum Deed {
 }
 
 /// Goes through what one character does in a frame, and returns what the world has to see to. The
-/// order of these parts matters: swapping any two changes what the character does.
-pub fn act(character: &mut Character, orders: &Orders, scene: &Scene) -> Option<Deed> {
+/// order of these parts matters: swapping any two changes what the character does. `bystanders` are
+/// the others on their feet, as whoever acted earlier in this frame has left them.
+pub fn act(
+    character: &mut Character,
+    orders: &Orders,
+    bystanders: &[Bystander],
+    scene: &Scene,
+) -> Option<Deed> {
     fly_shot(character, scene);
     count_idle_frame(character, &orders.situation, scene.rules);
     character.run_clock();
@@ -46,7 +53,7 @@ pub fn act(character: &mut Character, orders: &Orders, scene: &Scene) -> Option<
     }
     drown_in_water(character, scene.rules);
     lose_control_when_falling_fast(character, scene);
-    follow_direction_keys(character, orders, scene);
+    follow_direction_keys(character, orders, bystanders, scene);
     let deed = take_time(character);
     move_on_to_next_state(character, &orders.situation);
     react_to_moving_or_stopping(character);
@@ -174,10 +181,15 @@ fn lose_control_when_falling_fast(character: &mut Character, scene: &Scene) {
     }
 }
 
-fn follow_direction_keys(character: &mut Character, orders: &Orders, scene: &Scene) {
+fn follow_direction_keys(
+    character: &mut Character,
+    orders: &Orders,
+    bystanders: &[Bystander],
+    scene: &Scene,
+) {
     let Orders { controls, situation } = orders;
     if character.state == State::Rope {
-        return pull(character, controls, scene);
+        return pull(character, controls, bystanders, scene);
     }
     if let (None, Some(step), true) =
         (controls.direction(), controls.vertical(), character.state.is_preparing_shot())
@@ -189,7 +201,8 @@ fn follow_direction_keys(character: &mut Character, orders: &Orders, scene: &Sce
         return;
     }
     if let Some(direction) = controls.direction() {
-        walk(character, direction, !controls.no_turn, situation.input_locked, scene);
+        let may_turn = !controls.no_turn;
+        walk(character, direction, may_turn, situation.input_locked, bystanders, scene);
         return;
     }
     if character.state == State::Walking {
@@ -274,7 +287,7 @@ mod tests {
             character.aim = GroundAim::from_units(aim);
             let (land, rules) = (flat_floor(), Rules::default());
             let scene = Scene { frame: 1, land: &land, rules: &rules };
-            follow_direction_keys(&mut character, &with_rope(controls), &scene);
+            follow_direction_keys(&mut character, &with_rope(controls), &[], &scene);
             assert_eq!(character.state, State::Aiming);
             character.aim.units()
         };
@@ -316,7 +329,7 @@ mod tests {
         let orders = with_rope(Controls { up: true, fire: true, ..Controls::default() });
         character.weapon_in_use = true;
         crate::controls::obey(&mut character, &orders, &rules);
-        follow_direction_keys(&mut character, &orders, &scene);
+        follow_direction_keys(&mut character, &orders, &[], &scene);
         assert_eq!((character.state, character.rope.shot_flying), (State::Standing, false));
     }
 
@@ -329,7 +342,7 @@ mod tests {
         let scene = Scene { frame: 1, land: &land, rules: &rules };
         let held = Controls { up: true, right: true, ..Controls::default() };
         for controls in [held, Controls { right: false, ..held }] {
-            follow_direction_keys(&mut character, &with_rope(controls), &scene);
+            follow_direction_keys(&mut character, &with_rope(controls), &[], &scene);
             assert_eq!(character, before);
         }
     }
@@ -414,7 +427,7 @@ mod tests {
         character.in_water = true;
         let land = land_where(|_, row| row <= 120);
         let scene = Scene { frame: 1, land: &land, rules: &Rules::default() };
-        assert_eq!(act(&mut character, &with_rope(Controls::default()), &scene), None);
+        assert_eq!(act(&mut character, &with_rope(Controls::default()), &[], &scene), None);
         assert_eq!((character.state, character.health), (State::Drowning, 0));
         assert_eq!((character.rope.chain, character.fall_hurt), (None, 50));
         assert!(character.rope.attached_this_turn);

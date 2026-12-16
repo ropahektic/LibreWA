@@ -144,8 +144,9 @@ impl World {
     /// One character does what its state calls for, and the world sees to what comes of it.
     fn act(&mut self, number: usize, orders: &Orders) {
         let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules };
+        let bystanders = self.bodies.bystanders(number);
         let character = &mut self.bodies.characters[number];
-        let deed = behaviour::act(character, orders, &scene);
+        let deed = behaviour::act(character, orders, &bystanders, &scene);
         behaviour::react_to_turn(character, &orders.situation, &self.rules);
         if character.is_active() {
             self.unrest = FRAMES_TO_SETTLE;

@@ -5,7 +5,7 @@
 
 use crate::angle::FULL_TURN_LENGTH;
 use crate::bodies::Bodies;
-use crate::character::{Character, State};
+use crate::character::{Character, Group, State};
 use crate::contact;
 use crate::controls::Orders;
 use crate::fixed::Fixed;
@@ -107,9 +107,12 @@ fn fall(character: &mut Character, obstacles: &Obstacles, scene: &Scene) {
 }
 
 /// Covers the frame's distance. After a contact, the rest of the frame goes on at the new speed.
+/// Setting somebody going does not count as one, however many it happens to: they are out of the
+/// way from then on, so this comes to an end.
 fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) {
     let mut time_left = Fixed::ONE;
-    for _ in 0..MAX_CONTACTS_PER_FRAME {
+    let mut contacts = 0;
+    while contacts < MAX_CONTACTS_PER_FRAME {
         let bystanders = bodies.bystanders(number);
         let character = &mut bodies.characters[number];
         let obstacles = Obstacles::from(character.position, scene.land, &bystanders);
@@ -121,16 +124,20 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
             return;
         };
         match obstacle {
-            Obstacle::Land => contact::respond(character, face, &obstacles, scene),
+            Obstacle::Land => {
+                contact::respond(character, face, &obstacles, scene);
+                bodies.regroup(number);
+                contacts += 1;
+            }
             Obstacle::Character(struck) => {
                 let has_turn = orders[struck].situation.has_turn;
                 let (mover, other) = bodies.pair_mut(number, struck);
                 contact::run_into(mover, other, has_turn, face, &obstacles, scene);
+                let was_set_going = other.state.group() == Group::Flying;
+                bodies.regroup(number);
+                bodies.regroup(struck);
+                contacts += usize::from(!was_set_going);
             }
-        }
-        bodies.regroup(number);
-        if let Obstacle::Character(struck) = obstacle {
-            bodies.regroup(struck);
         }
     }
 }

@@ -4,6 +4,7 @@ use crate::angle::Angle;
 use crate::character::{Character, State};
 use crate::controls::{Controls, Vertical};
 use crate::fixed::Fixed;
+use crate::obstacles::{Bystander, Obstacles};
 use crate::rules::Rules;
 use crate::vector::Vector;
 use crate::world::Scene;
@@ -23,7 +24,12 @@ const NEXT_SHOT_LEFTMOST: Angle = Angle::of_turn(6, 10);
 
 /// One frame of the direction keys for a character on the rope. They change its speed only after
 /// this frame's swing, so a key is first felt one frame later.
-pub fn pull(character: &mut Character, controls: &Controls, scene: &Scene) {
+pub fn pull(
+    character: &mut Character,
+    controls: &Controls,
+    bystanders: &[Bystander],
+    scene: &Scene,
+) {
     let direction = controls.direction();
     if let Some(direction) = direction {
         character.velocity = character.velocity + Vector::new(direction.toward(PUSH), PUSH);
@@ -33,10 +39,11 @@ pub fn pull(character: &mut Character, controls: &Controls, scene: &Scene) {
     let Some(length) = character.rope.chain.as_ref().map(|chain| chain.length) else {
         return;
     };
+    let obstacles = Obstacles::from(character.position, scene.land, bystanders);
     match controls.vertical() {
-        Some(Vertical::Up) => reel(character, length - REEL, scene),
+        Some(Vertical::Up) => reel(character, length - REEL, &obstacles),
         Some(Vertical::Down) if length < scene.rules.rope.reach => {
-            reel(character, length + REEL, scene)
+            reel(character, length + REEL, &obstacles)
         }
         _ => {}
     }
@@ -44,7 +51,7 @@ pub fn pull(character: &mut Character, controls: &Controls, scene: &Scene) {
 
 /// Changes the rope's length if there is room for the character at its new end. The swing keeps
 /// its momentum: a shorter rope is a faster one.
-fn reel(character: &mut Character, length: Fixed, scene: &Scene) {
+fn reel(character: &mut Character, length: Fixed, obstacles: &Obstacles) {
     let Some(chain) = &character.rope.chain else {
         return;
     };
@@ -54,7 +61,7 @@ fn reel(character: &mut Character, length: Fixed, scene: &Scene) {
     let Some((resized, end)) = chain.resized(length) else {
         return;
     };
-    if scene.land.blocks(end) {
+    if obstacles.block(end) {
         return;
     }
     character.velocity = character.velocity.scaled_by(chain.length.divided_by(length));
@@ -119,7 +126,17 @@ mod tests {
 
     /// Pulls for one frame and returns the rope's length after it.
     fn pull_over(land: &Land, character: &mut Character, controls: Controls) -> i32 {
-        pull(character, &controls, &Scene { frame: 1, land, rules: &Rules::default() });
+        pull_beside(&[], land, character, controls)
+    }
+
+    fn pull_beside(
+        bystanders: &[Bystander],
+        land: &Land,
+        character: &mut Character,
+        controls: Controls,
+    ) -> i32 {
+        let scene = Scene { frame: 1, land, rules: &Rules::default() };
+        pull(character, &controls, bystanders, &scene);
         character.rope.chain.as_ref().unwrap().length.pixel()
     }
 
@@ -174,6 +191,27 @@ mod tests {
         let ceiling = land_where(|_, row| row <= 70);
         assert_eq!(pull_over(&ceiling, &mut hanging(20), up()), 20);
         assert_eq!(pull_over(&ceiling, &mut hanging(24), up()), 20);
+    }
+
+    #[test]
+    fn the_rope_does_not_reel_into_somebody() {
+        // Outlines of 16 rows: anchors 16 rows apart just do not touch.
+        let open = Land::empty(1000, 400);
+        let somebody_in_row =
+            |row| [Bystander { number: 1, position: Vector::ZERO.offset_pixels(500, row) }];
+        let refused = hanging(50);
+        for (row, controls) in [(110 + 19, down()), (110 - 19, up())] {
+            let mut character = refused.clone();
+            assert_eq!(pull_beside(&somebody_in_row(row), &open, &mut character, controls), 50);
+            assert_eq!(character, refused);
+        }
+        for (row, controls, length) in [(110 + 20, down(), 54), (110 - 20, up(), 46)] {
+            let bystanders = somebody_in_row(row);
+            assert_eq!(pull_beside(&bystanders, &open, &mut hanging(50), controls), length);
+        }
+        // Whoever overlaps the character already does not hold it.
+        let bystanders = somebody_in_row(110 + 15);
+        assert_eq!(pull_beside(&bystanders, &open, &mut hanging(50), down()), 54);
     }
 
     #[test]
