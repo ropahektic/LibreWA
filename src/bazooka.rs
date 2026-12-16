@@ -43,11 +43,12 @@ pub fn press_trigger(
             None
         }
         (Rope, None) => Some(shot_from_rope(character)),
+        // The jump itself goes on as if nothing had happened, and so does its clock.
         (Jumping, Some(weapon)) if weapon.works_in_jump => {
-            character.use_weapon_in_jump();
             character.power = weapon.power;
             None
         }
+        // Some other weapons do something on the rope too, but the specs do not say yet what.
         _ => None,
     }
 }
@@ -92,7 +93,7 @@ pub fn fire(character: &mut Character) -> Option<Projectile> {
     if let Some(weapon) = character.shot_weapon {
         let lingers = weapon.rows_after_shot > 0;
         character.enter(if lingers { State::AfterShot } else { State::ShotDone });
-        character.wait_after_shot = weapon.rows_after_shot - 1;
+        character.wait_after_shot = (weapon.rows_after_shot - 1).max(0);
         return None;
     }
     character.wait_after_shot = 0;

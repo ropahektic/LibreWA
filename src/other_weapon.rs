@@ -15,7 +15,8 @@ pub struct OtherWeapon {
     pub is_charged: bool,
     /// Power gained per frame of charging, or all the power of a press.
     pub power: Fixed,
-    /// How many rows the character shows the state after the shot.
+    /// How many rows the character shows the state after the shot. Below 0 nobody knows, which counts
+    /// as 0.
     pub rows_after_shot: i32,
     /// It can be used in a jump.
     pub works_in_jump: bool,
@@ -182,20 +183,70 @@ mod tests {
         }
     }
 
+    /// Somebody 20 pixels above the floor.
+    fn in_the_air(state: State) -> World {
+        let mut world = somebody(state, 40960);
+        world.character_mut(0).position = Vector::ZERO.offset_pixels(500, 150);
+        world
+    }
+
     #[test]
     fn only_some_other_weapons_work_in_a_jump() {
-        let after_press = |weapon, state| {
-            let place = Vector::ZERO.offset_pixels(500, 50);
-            let mut world = somebody(state, 40960);
-            world.character_mut(0).position = place;
-            let world = play(world, holding(weapon), PRESS, 1);
-            let jumper = world.character(0);
-            assert_eq!((jumper.state, jumper.weapon_in_use), (state, false));
-            (jumper.clock.map(|clock| clock.kind), jumper.power.units())
+        let power_after_press = |weapon, state| {
+            let world = play(in_the_air(state), holding(weapon), PRESS, 1);
+            let character = world.character(0);
+            assert_eq!((character.state, character.clock), (state, None));
+            character.power.units()
         };
-        let used = (Some(ClockKind::JumpAfterFire), 3276);
-        assert_eq!(after_press(FOR_JUMPS, State::Jumping), used);
-        assert_eq!(after_press(FOR_JUMPS, State::Falling), (None, 0));
-        assert_eq!(after_press(AIMED, State::Jumping), (None, 0));
+        assert_eq!(power_after_press(FOR_JUMPS, State::Jumping), 3276);
+        assert_eq!(power_after_press(FOR_JUMPS, State::Falling), 0);
+        assert_eq!(power_after_press(AIMED, State::Jumping), 0);
+    }
+
+    #[test]
+    fn another_weapon_used_in_a_jump_only_sets_the_power() {
+        let jump = |controls| play(in_the_air(State::Jumping), holding(FOR_JUMPS), controls, 1);
+        let (mut fired, mut plain) = (jump(PRESS), jump(NOTHING));
+        let mut landings = 0;
+        for _ in 0..60 {
+            let expected = Character { power: FOR_JUMPS.power, ..plain.character(0).clone() };
+            assert_eq!(*fired.character(0), expected);
+            if let (State::Landing, Some(clock)) = (expected.state, expected.clock) {
+                assert_eq!(clock.kind, ClockKind::LandShort);
+                landings += 1;
+            }
+            // Later on it would stand idle and raise the weapon.
+            if expected.state == State::Standing {
+                break;
+            }
+            fired = play(fired, holding(FOR_JUMPS), NOTHING, 1);
+            plain = play(plain, holding(FOR_JUMPS), NOTHING, 1);
+        }
+        assert!(landings > 0);
+        assert_eq!(fired.character(0).state, State::Standing);
+    }
+
+    #[test]
+    fn an_unknown_time_after_the_shot_counts_as_none() {
+        for rows_after_shot in [-1, 0] {
+            let weapon = OtherWeapon { rows_after_shot, ..AIMED };
+            let world = play(somebody(State::Aiming, 40960), holding(weapon), PRESS, 1);
+            let expected = [(State::Firing, 1), (State::ShotDone, 1)];
+            assert_eq!(rows_until_standing(world, holding(weapon)), expected);
+        }
+    }
+
+    #[test]
+    fn after_letting_go_of_the_rope_fire_shoots_it_again_whatever_the_weapon() {
+        for weapon in [AIMED, CHARGED, FOR_JUMPS].map(Weapon::Described) {
+            let mut world = in_the_air(State::RopeFall);
+            let faller = world.character_mut(0);
+            (faller.rope.attached_this_turn, faller.rope.shots_left) = (true, -1);
+            let situation = Situation { weapon, ..holding(AIMED) };
+            let world = play(world, situation, PRESS, 1);
+            let faller = world.character(0);
+            assert_eq!((faller.state, faller.rope.shot_flying), (State::RopeFall, true));
+            assert_eq!(faller.power, Fixed::ZERO);
+        }
     }
 }

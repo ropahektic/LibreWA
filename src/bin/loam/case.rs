@@ -468,6 +468,24 @@ mod tests {
         let weapons = |lines: &[&str]| Settings::parse(lines).other_weapons();
         assert_eq!(weapons(&[charged, pressed].concat()), Ok(expected.to_vec()));
         assert_eq!(weapons(&["# gravity 15728"]), Ok(vec![]));
+        // These values stand for unknown ones.
+        let unknown = [
+            "# o0_aim_low 0",
+            "# o0_aim_high 65536",
+            "# o0_charged 0",
+            "# o0_power 0",
+            "# o0_after_shot -1",
+            "# o0_in_air 0",
+        ];
+        let anything = OtherWeapon {
+            lowest_aim: GroundAim::STRAIGHT_DOWN,
+            highest_aim: GroundAim::STRAIGHT_UP,
+            is_charged: false,
+            power: Fixed::ZERO,
+            rows_after_shot: -1,
+            works_in_jump: false,
+        };
+        assert_eq!(weapons(&unknown), Ok(vec![anything]));
         // A missing key, and a missing weapon.
         assert!(weapons(&charged[..5]).is_err());
         assert!(weapons(&pressed).is_err());

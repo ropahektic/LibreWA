@@ -2,7 +2,7 @@
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e and 2a are exact.
 Of the whole turns (1g), 89 of 106 are. The others need keys and columns of the next export: see 64, 65,
-67, 68 and 73 under "Answered". t099 will be dropped; t030 also waits on 76.
+67, 68 and 73 under "Answered". t099 will be dropped.
 
 ## Open
 
@@ -16,20 +16,6 @@ Milestone 2. The code does what is written here until it is answered:
     rope"; 08, "Drowning", step 1): the water test comes first, and a skim lets the rope go. Not
     recorded is whether the pass with a water step swings or makes the plain move. The code does the
     plain move of 02, with its contacts, and the angle rolls on.
-
-76. **A weapon with `o<j>_in_air` 1, used in a jump**: 05 refers to 08, where the clock kind becomes
-    `jump_after_fire` and the landing `land_after_fire`. t030 shows something else for kind D: fire is
-    pressed while jumping on row 7274, and from row 7275 on the power is 3276, but `clock_kind` stays
-    `other` with clock 0. The landing on row 7291 is `land_short`. Does such a weapon only set the power,
-    so that the two clocks belong to `jump_weapon` alone? The code does what 05 and 08 say.
-77. **Keys without a known value**: 05 says some values are unknown (the range of kinds C and D, the
-    after_shot of kinds B and E, all of the kinds that are only held up). What will the export write
-    there? The code refuses a case in which a key is missing, or in which `other_kind` names a weapon
-    without keys. A weapon that is `other` with `other_kind` -1 is accepted: it has no rules, and its aim at
-    a select is taken from the next row.
-78. **An `other` weapon fired from the rope**: 05 describes shots from the ground and in a jump. Fire on the
-    rope with such a weapon does nothing in the code.
-
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -115,13 +101,23 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     case that shows them.
 73. **The keys for `other` weapons**: 05, "How an `other` weapon is aimed and used"; the list is final. In
     t081 and t082 it is the end of the turn that makes the character stand (04, "When the turn ends").
-    t099 is dropped. For what is left see 76 to 78.
+    t099 is dropped. See also 76 to 78.
 74. **A slider that meets land and somebody at the same step**: 08, the step over an edge. The land comes
     first; whoever blocks the step up gets a knock, and the slider then takes the step.
 75. **Which outline tests see the character that was just hit?** All of them (08, "Every outline test sees
     solid characters"), also for a jumper beside somebody: point (a) of message 2026-12-16-08 was wrong.
     A jumper that rises against somebody's underside keeps its vx times friction, and only its vy
     becomes 0; land takes both (08, "Any other moving character runs into a solid one").
+76. **A weapon with `o<j>_in_air` 1, used in a jump**: 08, "The jump and landing after a weapon used in the
+    air". It sets the power and changes nothing else. `jump_after_fire` and `land_after_fire` belong to
+    `jump_weapon` alone. This rests on t030.
+77. **Keys without a known value**: 05, "How an `other` weapon is aimed and used", values seen. Unknown is an
+    aim range of 0 to 65536, charged 0, power 0, after_shot -1 and in_air 0. An after_shot of -1 is
+    predicted as 0.
+78. **An `other` weapon fired from the rope**: the same place in 05. What it does is not recorded yet; a later
+    weapon spec will give it. Until then the code does nothing there, which is known to be wrong for the
+    weapons that can be used on the rope. No 1g run contains one. In rope_fall, fire shoots the rope again
+    whatever the weapon.
 34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.
