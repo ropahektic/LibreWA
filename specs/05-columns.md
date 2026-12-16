@@ -284,32 +284,40 @@ with the rope columns (1c), `health`, `power`, `in_fire_up` (2a) and the followi
 | in_idle_restart | 1 in a frame whose idle count is set back to 0 at its start (03, step 3, "Idle restart") | 0/1 | 03 |
 | other_kind | the j of the selected `other` weapon (below), -1 for none | integer | 05 |
 
-### Proposed: how an `other` weapon is aimed and used (header keys, not in the export yet)
+Two selects of one character in one frame (both columns 1, or either one 2) are not recorded: 0 in the 8,390 selects of the 38 games of the 1g turns. No further column is needed; a case that shows it may be refused.
 
-So that the weapons that are not the rope or the bazooka can stay `other` in the cases, a run would
-carry one set of keys for each `other` weapon used in it, `o<j>_...` (j = 0, 1, ... in the order
-they are first selected), and a given column `other_kind` (the j of the selected `other` weapon,
--1 for none). Proposed keys (all given, from the weapon's settings, no rule behind them in the
-specs yet):
+### How an `other` weapon is aimed and used (header keys, coming with the next export)
+
+So that the weapons that are not the rope or the bazooka can stay `other` in the cases, a run
+carries one set of keys for each `other` weapon used in it, `o<j>_...` (j = 0, 1, ... in the order
+they are first selected), and the given column `other_kind` (the j of the selected `other` weapon,
+-1 for none). Settled against the 14 runs that wait on them (question 73); final list:
 
 | key | meaning |
 |---|---|
-| o<j>_aim_moves | 1: up and down move the aim by the usual step while aiming; 0: they do not |
-| o<j>_aim_low, o<j>_aim_high | the limits of the aim (the aim stays at a limit with the key held) |
-| o<j>_aim_given | the aim the weapon sets when selected or raised (-1: it keeps the aim) |
-| o<j>_charged | 1: the fire key charges as for the bazooka (06); 0: it fires on the press |
-| o<j>_power_step | the power added per frame while charging (873 seen), or the fixed power of a press (3276 seen) |
-| o<j>_shots | uses per selection before the shot is over (1, or more: t099 fires again) |
-| o<j>_after_shot | the rows of after_shot after a use (26, 6, 1 seen; 0: straight to standing, t081, t082) |
-| o<j>_in_air | 1: usable in a jump (t030: the press sets the power, the jump goes on) |
+| o<j>_aim_low, o<j>_aim_high | the aim's range while aiming. As for the rope (04, "Aiming on the ground"): entering aiming (a key, the idle time, or a select that puts the character in aiming) keeps the aim within the range and rounds it down to a multiple of 512, before the key's step; up and down then step by 512 and the aim is kept within the range. A weapon whose aim does not move has low = high |
+| o<j>_charged | 1: the fire key charges as for the bazooka (06), the power growing by `o<j>_power` a frame; 0: it fires on the press, and the power becomes `o<j>_power` |
+| o<j>_power | see `o<j>_charged` |
+| o<j>_after_shot | the rows of after_shot after the shot; then shot_done for one row, then standing |
+| o<j>_in_air | 1: usable in a jump (08, "The jump and landing after a weapon used in the air") |
 
-Recorded in the 106 whole turns: 8 uses of an `other` weapon outside the rope (t004, t051, t096:
-on the press, after_shot 26; t013 charged, step 873, after_shot 6; t016 from standing, power 3276,
-after_shot 6; t081, t082: firing then standing; t099: several shots; t030 in a jump), 4 presses
-in sliding or getting_up that did nothing, and 125 aiming frames with up or down (79 moved by 512,
-46 stayed at 40960, 55296 or 32768). Eight uses are few: the keys are what these eight need, and
-more cases may need more keys or change these. The keys above describe all of these; which of the stays are
-limits and which a fixed aim is what `o<j>_aim_moves` and the limits tell apart per weapon.
+Values seen in the recordings (unknown where no run reaches them, and no waiting run depends on
+those):
+- kind A (t004, t051, t096): range 32768 .. 55296, not charged, power 0, after_shot 26. Measured:
+  50 steps, 8 frames held at each limit, a select in aiming at 57344 brought to 55296, three shots
+  firing 1, after_shot 26, shot_done 1.
+- kind B (t005, t076): range 40960 .. 40960 (30 frames with up held stay at 40960; entering
+  aiming from 32768 and 38400 gives 40960). Never fired.
+- kind C (t013, t014): charged, power 873 a frame (873 .. 5238 in t013), after_shot 6; range not
+  reached (10 up steps).
+- kind D (t016, t030): not charged, power 3276, after_shot 6, in_air 1.
+- kind E (t081, t082): not charged, power 0. Its after_shot is not seen: the turn ends in the frame
+  of the press, and the end of a turn makes a character in a shot state stand (04, "When the turn
+  ends"). So `o<j>_after_shot` of 0 is not what those rows show.
+- other kinds in t039, t060, t076 are only selected or held up without keys; their aim did not
+  move (no limit reached).
+- Left out: the kind of t099. One press gives it many shots, with the aim moving between them;
+  it would need more keys. Drop t099.
 
 ### Case words
 

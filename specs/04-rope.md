@@ -175,6 +175,11 @@ and slides; the mark is now clear, so once it is airborne again in the same turn
 fire the rope from the air as if no rope had been used. Example: a character fires from a jump,
 and the jump lands before the shot finds land; the shot is gone, nothing attaches.
 
+When the turn ends in frame N, a character in a shot state (charging, firing, after_shot,
+`idle_d`, rope_shot) or in aiming becomes standing at the very end of frame N, and its weapon is
+put away. Recorded twice, both from firing (t081 and t082: firing on the press row, standing on
+the next); from the other shot states and from aiming not recorded.
+
 When the turn ends in frame N (`in_turn_end` is 1 on row N; `has_turn` is 1 on row N and 0 on row N + 1),
 "shot flying" is cleared at the very end of frame N, like the pause let-go below. The "rope
 attached" mark is cleared at the same moment only when `turn_end_hold` is 0; with any other value

@@ -122,13 +122,13 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
   - Other states (walking, crouch, landing, getting_up, rope, rope_shot, rope_fall, jumping,
     falling, sliding) keep their state.
   - The aim: selecting the rope raises an aim below the rope's aim floor (`rope_aim_floor`,
-    32768) to it only when the character is aiming or standing when the select is applied. In
+    32768) to it only when the character is aiming, standing or standing_b when the select is applied. In
     every other state the aim is kept. Recorded, selects of the rope that came first, with an aim
     below the floor (the games of the 1g turns, every character): raised in aiming 15 of 15 (one
     then moved by its up key, one walking by the end of the frame) and in standing 1 of 1; kept in
     walking 8 of 8, jumping 2 of 2, crouch 1 of 1, landing 1 of 1, and in 2 states outside milestone
     1. Not recorded, so open (the rule above keeps the aim): getting_up, sliding, falling, tumbling,
-    blown, stop_pause, standing_b, `idle_d`, rope_shot, rope_fall and the shot states. Some other weapons set the aim to a value of their own; until their specs
+    blown, stop_pause, `idle_d`, rope_shot, rope_fall and the shot states. standing_b is not recorded either; it is raised like standing because the same thing happens to it: the select puts it in aiming and 04's entry clamp on entering aiming from standing_b raises the aim (04, "Aiming on the ground"). Some other weapons set the aim to a value of their own; until their specs
     exist that value is taken from the next row's `aim`. An up / down key in the same frame still
     moves the aim by its usual step.
 

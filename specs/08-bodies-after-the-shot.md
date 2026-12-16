@@ -97,7 +97,16 @@ asks "is the outline blocked at (x, y)" counts solid characters as blocking, wit
 exception for a character already overlapped at the character's own position. That includes:
 - the gravity step's "blocked one pixel lower" (02, step 3) and the support check (02, step 7):
   a character can stand on another's head and stays there;
-- the step over an edge in the plain rebound (02);
+- the step over an edge in the plain rebound (02), with one addition: if the step's test position
+  is blocked by a solid character (land is free there), that character first gets a contact from
+  the mover, handled as in the sections below for the mover's state (a knock, a head-butt, or
+  nothing). If that put the character in the flying group, the same step is tested again (and
+  taken if free). If it was treated like land, the step goes on as for land (try one pixel down,
+  then the bounce). This rests on one recorded contact. Example (that contact): a slider at (1146.43, 583.0) with
+  vx -36031 meets a one-row land edge (land first: a land contact, left face); the step up is
+  blocked by a standing character, which is knocked (sliding, vx -36031); the step is then taken
+  (vx mul(-36031, 58981) = -32428), and a floor contact later in the frame gives mul(-32428,
+  62914) = -31131 at (1144.5052, 582.0), as recorded;
 - the walk probes (03), exactly as written there, with solid characters counted as blocking: a
   walker climbs the round outline of a solid character, crosses over its head and comes down on
   the other side, as it would over a bump of land of that shape (see "Walking over a character"
@@ -233,6 +242,21 @@ This covers falling, getting_up, a character on the rope, crouch or landing movi
 contact, and a jumping one outside the head-butt condition. For these, the struck character is
 like land: the mover gets the normal contact response of its state (02, 04). The struck character
 gets nothing. A falling character lands on another character's head this way.
+
+One exception: a **jumping** mover whose contact with the character is on its top face (moving up
+into it) does not lose both speeds, as on land (02, "Jump and falling", top face); it gets the
+plain rebound's top-face rule instead: vx = mul(vx, friction), vy = -(mul(vy, floor bounce)) = 0.
+A falling mover's top face against a character still loses both speeds, as 02 says (not
+recorded against a character). The exception rests on 3 recorded
+contacts. Example (one of them: a character
+jumping at (295.5, 373.44) with (147465, -255384) beside and below a standing character at
+(303.75, 365.0); dy at the contact is below 8 px, so no head-butt: first a side contact, vx =
+-mul(147465 + 0, 39321) = -88477, vy = mul(-239656, 62914) = -230068; then the top face: vx =
+mul(-88477, 62914) = -84938, vy 0, still jumping, as recorded). Over all 425 games, jumping frames whose vy went
+to 0 at a contact: 3 with the top contact on a character, all 3 exact by this rule (the example,
+and two more: -147465 -> 84938, -27796 -> -26684); 134 against land, all losing both speeds (5 of them
+next to a character that the mover already overlapped, so the contact was with land; 3 checked
+by hand).
 
 The only difference from land: the contact never hurts (fall damage needs a contact with land).
 
