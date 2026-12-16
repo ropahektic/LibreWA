@@ -12,47 +12,6 @@ Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e a
 
 Milestone 2. The code does what is written here until it is answered:
 
-34. **Several characters thrown by one blast** (08, "Moving to the end"): in which order do they go
-    to the end of the list? The code goes by character number, as for behaviour steps.
-35. **Places in cases**: no column tells the projectile's place, or those of bodies outside the run. The
-    program remembers from its own frame before which characters went behind the projectile. A
-    character that moves to the end gets one more than the highest place it knows of. Only the resting
-    skip of a character that was given a speed of 0 could tell the difference.
-
-36. **Standing on somebody's head** (08, "Any other moving character"): the spec says that a falling
-    character lands there. For it to stay there, the other tests of the physics pass (02, steps 3 and 7,
-    "land needs support", the step over an edge) have to see solid characters too. The code does it like that.
-    Swinging on the rope sees them as well; the rope itself only bends round land.
-37. **Walking, and reeling in or out,** only look at land: a walker passes through others.
-38. **A knock or a head-butt as a contact**: the code lets it count as one of the two contacts of a
-    frame, puts the mover at the place of contact (from which dx and dy are taken), and lets it cancel a
-    flying rope shot and the "rope attached" mark, as contacts with land do.
-39. **Land and a character, or two characters, at the same step of a sweep**: land comes first, then
-    characters by their place in the list.
-40. **`blown_b`** is not described in 03 and has no word in 05. The code does not know it.
-41. **The fall-hurt value of a character thrown from standing** (08, "Fall damage"): standing sets it to
-    0, and neither a blast nor a knock is said to change it. So the first contact of a character that was blown or
-    knocked over from standing does not hurt, however hard it is. Only once it slides does the
-    value come back (03, step 6). Is that right?
-42. **Using a weapon in a jump** (08, "The jump and landing after a weapon"): which `weapon` word will it have? The
-    code runs both clocks but starts `jump_after_fire` for no weapon, so only a run that begins inside
-    such a jump can be exact.
-44. **When activity is looked at** (08, "Settling"): the code takes the state a character has at the
-    end of its behaviour step. A projectile also counts in the frame in which it goes off or sinks.
-
-45. **The start of dying**: the code lets `in_die` act at the very end of its frame, like `in_turn_end`.
-    The next 86 rows show `dying`, and the row after them the blast and `present` 0. A run cannot begin
-    while a character is dying, as no column says for how long it has been.
-46. **What else goes on in a dying character**: the idle count goes on if it has the turn (03, step 3),
-    and so do its facing keys. The spec only speaks of physics and blasts.
-47. **The grave's shape and fall** are stand-ins: it has the character's outline, falls with gravity,
-    stops dead at its first contact, and stays until the land under it is gone. It is not pushed by blasts, and
-    it is removed at the kill line. From the first hole it makes that takes about 30 frames, not the 89 that
-    08 tells of, so deaths on the page follow each other sooner than they should. Cases do not depend
-    on it, as `in_die` says when the next death begins. The columns `g<k>_*` are not read.
-48. **Both at once**: if one blast sets off several things in a frame (two projectiles, two deaths), each
-    sees what the one before has left, in list order for projectiles and by number for characters.
-
 50. **The skim factor of a character** (02, "Water"): its value is not given, and 05 has no header key
     for it. The rule is in the code, but every character has the factor 0, so nobody skips.
 51. **A drowning character above the water line**: a blast can throw a character upward just before its
@@ -63,6 +22,27 @@ Milestone 2. The code does what is written here until it is answered:
     the angle turns in the frame of entry and then stays.
 53. **Cases without `c<k>_water_damping`**: none of the cases here has the key. The code then takes
     52428, a stand-in just outside the recorded range, so a run that gets into the water needs the key.
+54. **Walking up somebody's outline**: 08 says that a solid character stops a walker as a wall does, since
+    it cannot climb 16 rows in steps of 8, and that walkers never came closer than 8 columns. But
+    the outline is round. With the probe of 03 a walker on level ground finds a free place 6 rows up at 8
+    columns, then 4 more rows up at 7, and so on over the head. The code follows 08: if the place
+    beside, or the first one above land there, is taken by a character, the step is blocked. Walking
+    along and down from a head works by the probe of 03. What happened at exactly 8 columns (243 frames):
+    had the walker gone up?
+55. **When a grave has its behaviour step** (08, "Water"): 06, "The body list" names only projectiles and
+    characters. The code lets graves act after all characters. It matters in the frame in which a
+    grave gets into the water: a blast of that frame still moves it. The frame in which it is removed
+    does not set the activity count. And a grave that a blast has thrown out of the water gets
+    gravity there, but meets no land any more.
+56. **A grave's place in the list**: no column gives it, and it decides in which frame a resting grave
+    notices that its land is gone. The code counts the bodies it knows of, so in a run with unknown
+    bodies the `g<k>_` columns can be up to 12 frames off after that.
+57. **More about the weapon used in a jump**: does it need `weapons_on`? The code does not ask for it, as 08
+    does not. Does it change `weapon_in_use`? The code leaves that alone. A run that begins on the row of the
+    fire key cannot be exact, as only the row before names the weapon.
+58. **The worked example of the grave's movement** (08) calls the contact at y = 41578961 the first. By the
+    rules there is one before it, 24 frames earlier, with vy 293584 at the start of the frame and -185584
+    after it. With that one everything in the example is exact, the 89 frames too.
 
 A case with `aim_fold_rule` on, or with `turn_end_hold` 1 to 3, is refused, because 04 does not cover
 these values.
@@ -97,6 +77,26 @@ these values.
 29. **The shot's end and dying**: 08. `after_shot` and `idle_d` last one row each; only a projectile in
     the water could reach a drowning character.
 5. **Water for characters**: 02, "Water"; the damping is a header value (05). For the skim see 50.
+34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
+35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
+    taken". The place is taken from the row. For graves see 56.
+36. **Standing on somebody's head**: 08, "Every outline test sees solid characters".
+37. **Walking and reeling**: the same place in 08. Both see solid characters; for walking see 54.
+38. **A knock or a head-butt as a contact**: 08, "What every character contact shares with a land
+    contact" and "Counting". It does not count toward the two contacts of a frame.
+39. **Land and a character at the same step**: 08, "Land first".
+40. **`blown_b`**: 08, "Rules with no recorded case". It needs no word.
+41. **The fall-hurt value of a character thrown from standing**: 08, "The fall-hurt value after a standing
+    start".
+42. **Using a weapon in a jump**: 08, "The jump and landing after a weapon used in the air". The word is
+    `jump_weapon`. For what is left see 57.
 43. **Drowning**: 08, "Drowning". The character sinks for many frames and is removed at the kill line.
+44. **When activity is looked at**: 08, "Settling".
+45. **The start of dying**: 08, "Dying and the death blast", "Rows of a death". It is in the character's own
+    behaviour step.
+46. **What else goes on in a dying character**: 08, "Anything else in a dying character".
+47. **The grave's shape and fall**: 08, "The grave" and "The grave's movement". For what is left see 55,
+    56 and 58.
+48. **Several things set off by one blast**: 08, "Rules with no recorded case", last item.
 49. **Wind that changes during a run**: the extra column `wind` after `blast`, which `loam replay --rows`
     adds, is right. `step` and `free` go by it. The wind stays fixed in sessions that are compared.

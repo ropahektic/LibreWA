@@ -501,6 +501,23 @@ mod tests {
     }
 
     #[test]
+    fn a_jump_goes_on_after_throwing_two_characters_up() {
+        // Two standers on the ends of two ledges, and the jumper comes up through the gap.
+        let land = land_where(|column, row| row >= 107 && !(95..=105).contains(&column));
+        let stander =
+            |column: i32| body(State::Standing, vector(column * 65536, 100 * 65536), Vector::ZERO);
+        let jumper = body(State::Jumping, vector(100 * 65536, 118 * 65536), vector(0, -280000));
+        let world = after_a_frame(land, &[stander(96), stander(104), jumper], None);
+        for struck in [0, 1].map(|number| world.character(number)) {
+            assert_eq!((struck.state, struck.velocity), (State::Tumbling, vector(0, -264272)));
+        }
+        // Both are touched from row 116, with 33032 / 65536 of the frame left for -264272.
+        let jumper = world.character(2);
+        assert_eq!(jumper.position, vector(100 * 65536, 116 * 65536 - 133201));
+        assert_eq!((jumper.state, jumper.velocity), (State::Jumping, vector(0, -264272)));
+    }
+
+    #[test]
     fn a_jumper_bounces_off_somebody_beside_it() {
         let stander = body(State::Standing, vector(13107200, FLOOR), Vector::ZERO);
         let jumper =

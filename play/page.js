@@ -431,13 +431,13 @@ function drawBlast({ center, radius, age }, part) {
 
 const isHere = ({ framesDying }) => framesDying >= 0;
 
-/** A stone with a round top. It stands where the feet of a character would be. */
+/** A stone with a round top, taller than the outline that meets land: that ends 2 pixels below. */
 function drawGrave({ x, y }) {
   pen.beginPath();
-  pen.moveTo(x - 4, y + 7);
-  pen.lineTo(x - 4, y - 1);
-  pen.arc(x, y - 1, 4, Math.PI, 2 * Math.PI);
-  pen.lineTo(x + 4, y + 7);
+  pen.moveTo(x - 4, y + 3);
+  pen.lineTo(x - 4, y - 5);
+  pen.arc(x, y - 5, 4, Math.PI, 2 * Math.PI);
+  pen.lineTo(x + 4, y + 3);
   pen.closePath();
   pen.fillStyle = COLOURS.grave;
   pen.fill();

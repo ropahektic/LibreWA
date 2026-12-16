@@ -2,9 +2,10 @@
 
 use crate::case::Case;
 use crate::columns::{Prediction, Row};
+use crate::grave_columns::grave_value;
 use crate::projectile_columns::projectile_value;
 use loam::bodies::Standing;
-use loam::{Bodies, Character, Land, World};
+use loam::{Bodies, Character, Grave, Land, World};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -56,7 +57,8 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
             if column == "frame" {
                 return Some(world.frame.to_string());
             }
-            projectile_value(&world, flown_to, column).or_else(|| {
+            let of_others = projectile_value(&world, flown_to, column);
+            of_others.or_else(|| grave_value(&world, column)).or_else(|| {
                 let (number, column) = case.owner(column)?;
                 let (character, after_flight) = (world.character(number), &flown[number]);
                 let rope_run = case.describes_rope();
@@ -104,8 +106,13 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
     }
     let whole_row = Row { columns: &case.columns, values, prefix: "" };
     world.frame = whole_row.number("frame")?;
+    let known: Vec<Grave> = world.bodies.graves().cloned().collect();
+    let graves = whole_row.graves(&known)?;
+    let last_seen = graves.iter().map(|grave| grave.number + 1).max().unwrap_or(0);
+    let made = world.bodies.graves_made().max(last_seen);
     world.bodies =
-        Bodies::with_places(characters, |number| standings[number], whole_row.projectile()?);
+        Bodies::with_places(characters, |number| standings[number], whole_row.projectile()?)
+            .with_graves(graves, made);
     Ok(())
 }
 

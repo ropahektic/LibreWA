@@ -26,7 +26,8 @@ const BALL_CIRCUMFERENCE: Fixed = Fixed::from_pixels(16).scaled_by(FULL_TURN_LEN
 pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) {
     let bystanders = bodies.bystanders(number);
     let character = &mut bodies.characters[number];
-    if character.resting && !character.is_moving() && !is_wake_up_frame(character, scene) {
+    let stays_at_rest = character.resting && !character.is_moving();
+    if stays_at_rest && !is_wake_up_frame(character.list_position, scene) {
         return;
     }
     character.resting = false;
@@ -58,8 +59,9 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
     character.resting = !character.is_moving();
 }
 
-fn is_wake_up_frame(character: &Character, scene: &Scene) -> bool {
-    scene.frame.wrapping_add(character.list_position) % WAKE_INTERVAL == 0
+/// Whether the body at this place in the list is looked at in this frame even if it rests.
+pub(crate) fn is_wake_up_frame(list_position: i32, scene: &Scene) -> bool {
+    scene.frame.wrapping_add(list_position) % WAKE_INTERVAL == 0
 }
 
 /// Below its line, water takes the place of gravity, unless the character has just come in and skips

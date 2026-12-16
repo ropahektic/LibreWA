@@ -38,13 +38,15 @@ pub struct Bodies {
     pub(crate) characters: Vec<Character>,
     /// New bodies go to the end. A character that is not listed is no longer in the world.
     pub(crate) list: Vec<Body>,
+    /// Graves keep their numbers too, also after one of them is gone.
+    graves_made: usize,
 }
 
 impl Bodies {
     /// At first, characters move in the order of their numbers too.
     pub fn new(characters: Vec<Character>) -> Bodies {
         let list = (0..characters.len()).map(Body::Character).collect();
-        let mut bodies = Bodies { characters, list };
+        let mut bodies = Bodies { characters, list, graves_made: 0 };
         bodies.close_gaps();
         bodies
     }
@@ -63,15 +65,26 @@ impl Bodies {
         list.extend(projectiles.into_iter().map(Body::Projectile));
         let behind: Vec<Body> = listed(Standing::BehindProjectiles);
         list.extend(behind);
-        let mut bodies = Bodies { characters, list };
+        let mut bodies = Bodies { characters, list, graves_made: 0 };
         bodies.sort_by_place();
         bodies
+    }
+
+    /// The same bodies and these graves, each in its own place, out of as many as were ever `made`.
+    pub fn with_graves(mut self, mut graves: Vec<Grave>, made: usize) -> Bodies {
+        graves.sort_by_key(|grave| grave.list_position);
+        for grave in graves {
+            let index = (grave.list_position - 1).clamp(0, self.list.len() as i32);
+            self.list.insert(index as usize, Body::Grave(grave));
+        }
+        self.graves_made = made;
+        self
     }
 
     /// Puts the characters in order after they have been given other places. Each of them stays on
     /// its side of everything else.
     pub fn sort_by_place(&mut self) {
-        let Bodies { characters, list } = self;
+        let Bodies { characters, list, .. } = self;
         for neighbours in list.split_mut(|body| !matches!(body, Body::Character(_))) {
             neighbours.sort_by_key(|body| match body {
                 Body::Character(number) => characters[*number].list_position,
@@ -97,6 +110,7 @@ impl Bodies {
     fn next_place(&self) -> i32 {
         let known = self.list.iter().filter_map(|body| match body {
             Body::Character(number) => Some(self.characters[*number].list_position),
+            Body::Grave(grave) => Some(grave.list_position),
             _ => None,
         });
         known.max().unwrap_or(0).max(self.list.len() as i32) + 1
@@ -112,9 +126,11 @@ impl Bodies {
     /// The end of a frame: everybody moves up to fill the empty places.
     pub(crate) fn close_gaps(&mut self) {
         self.list.retain(|body| *body != Body::Empty);
-        for (place, body) in (1..).zip(&self.list) {
-            if let Body::Character(number) = body {
-                self.characters[*number].list_position = place;
+        for (place, body) in (1..).zip(&mut self.list) {
+            match body {
+                Body::Character(number) => self.characters[*number].list_position = place,
+                Body::Grave(grave) => grave.list_position = place,
+                _ => {}
             }
         }
     }
@@ -160,8 +176,24 @@ impl Bodies {
         })
     }
 
-    pub(crate) fn add_grave(&mut self, grave: Grave) {
-        self.list.push(Body::Grave(grave));
+    pub(crate) fn graves_mut(&mut self) -> impl Iterator<Item = &mut Grave> {
+        self.list.iter_mut().filter_map(|body| match body {
+            Body::Grave(grave) => Some(grave),
+            _ => None,
+        })
+    }
+
+    /// How many graves there have been, with those that are gone.
+    pub fn graves_made(&self) -> usize {
+        self.graves_made
+    }
+
+    /// Puts a new grave where somebody has died.
+    pub(crate) fn add_grave(&mut self, place: Vector) {
+        let grave = Grave::rising_from(place, self.graves_made);
+        let list_position = self.next_place();
+        self.list.push(Body::Grave(Grave { list_position, ..grave }));
+        self.graves_made += 1;
     }
 
     pub(crate) fn add_projectile(&mut self, projectile: Projectile) {

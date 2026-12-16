@@ -5,6 +5,7 @@
 mod case;
 mod check;
 mod columns;
+mod grave_columns;
 mod page;
 mod predict;
 mod projectile_columns;

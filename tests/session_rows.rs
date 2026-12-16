@@ -90,6 +90,14 @@ fn a_player_that_dies_comes_back_row_by_row() {
     assert!(states[deaths[0] + 1..=deaths[0] + 86].iter().all(|state| *state == "dying"));
     assert_eq!(table.column("c0_present")[deaths[0] + 87], "0");
 
+    // The grave is there from the same row on, and has come to rest at the end.
+    let (heights, speeds) = (table.column("g0_y"), table.column("g0_vy"));
+    assert_eq!((heights[deaths[0] + 86], speeds[deaths[0] + 86]), ("0", "0"));
+    assert_eq!(heights[deaths[0] + 87], table.column("c0_y")[deaths[0] + 86]);
+    assert_eq!(speeds[deaths[0] + 87], "-131072");
+    assert_eq!(*speeds.last().unwrap(), "0");
+    assert!(!table.names.contains(&"g1_x".to_string()));
+
     // Off from the row on which the projectile is first seen.
     let shot = table.column("p_on").iter().position(|on| *on == "1").unwrap();
     assert_eq!(table.column("c0_weapons_on")[shot - 1..=shot], ["1", "0"]);

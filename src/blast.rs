@@ -5,6 +5,7 @@
 use crate::character::{Character, State};
 use crate::contact::direction_of_motion;
 use crate::fixed::Fixed;
+use crate::grave::Grave;
 use crate::land::Land;
 use crate::rope::keys::{let_go, lose_hold};
 use crate::rules::Rules;
@@ -52,19 +53,29 @@ impl Blast {
         if matches!(character.state, State::Dying | State::Drowning) {
             return;
         }
-        let offset = character.position - self.center;
-        let distance = offset.coarse_length();
-        let damage = self.damage_at(distance);
-        if damage > 0 {
-            let push = self.push(offset.divided_by_length(distance), damage);
-            character.velocity = character.velocity + push;
-        }
+        let (damage, push) = self.effect_at(character.position);
+        character.velocity = character.velocity + push;
         if character.state == State::Rope && self.reaches_rope(character) {
             let_go(character, rules);
         }
         if damage > 0 {
             self.hurt(character, damage, rules);
         }
+    }
+
+    /// Pushes a grave up or down, as hard as it would push a character there.
+    pub fn push_grave(&self, grave: &mut Grave) {
+        if !grave.lost {
+            grave.speed_down += self.effect_at(grave.position).1.y;
+        }
+    }
+
+    /// The damage and the push at this place. Where there is no damage there is no push.
+    fn effect_at(&self, position: Vector) -> (i32, Vector) {
+        let offset = position - self.center;
+        let distance = offset.coarse_length();
+        let damage = self.damage_at(distance);
+        (damage, self.push(offset.divided_by_length(distance), damage))
     }
 
     /// The share of the reach that is left at this distance is the share of the damage done.
@@ -143,6 +154,26 @@ mod tests {
         assert_eq!((after.health, after.velocity), (54, vector(-584660, 164183)));
         assert_eq!((after.state, after.facing), (State::Blown, Facing::Left));
         assert_eq!(after.position, before.position);
+    }
+
+    #[test]
+    fn a_grave_only_gets_the_push_up_or_down() {
+        // The same place as in the first worked example, where a character gets (-584660, 164183).
+        let blast = Blast::of_bazooka(vector(34668544, 6537435));
+        let place = vector(34144256, 6684672);
+        let before = Grave { speed_down: Fixed::from_units(1000), ..Grave::rising_from(place, 0) };
+        let mut grave = before.clone();
+        blast.push_grave(&mut grave);
+        let speed_down = Fixed::from_units(1000 + 164183);
+        assert_eq!(grave, Grave { speed_down, ..before.clone() });
+
+        for (far, lost) in [(103, false), (0, true)] {
+            let position = before.position.offset_pixels(far, 0);
+            let before = Grave { position, lost, ..before.clone() };
+            let mut grave = before.clone();
+            Blast::of_bazooka(place.offset_pixels(0, 10)).push_grave(&mut grave);
+            assert_eq!(grave, before);
+        }
     }
 
     #[test]

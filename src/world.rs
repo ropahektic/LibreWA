@@ -8,7 +8,6 @@ use crate::bodies::{Bodies, Body};
 use crate::character::{Character, State};
 use crate::controls::{self, Orders};
 use crate::flight;
-use crate::grave::Grave;
 use crate::land::Land;
 use crate::projectile::{Fate, Projectile};
 use crate::rules::Rules;
@@ -108,7 +107,7 @@ impl World {
                     }
                 }
                 Body::Projectile(projectile) => projectile.fly(&obstacles, &scene),
-                Body::Grave(grave) => grave.fly(&self.land, &self.rules),
+                Body::Grave(grave) => grave.fly(&scene),
                 Body::Empty => {}
             }
             index += 1;
@@ -166,18 +165,20 @@ impl World {
         let place = self.bodies.characters[number].position;
         self.set_off(Blast::of_death(place));
         self.bodies.remove_character(number);
-        self.bodies.add_grave(Grave::rising_from(place));
+        self.bodies.add_grave(place);
     }
 
-    /// Graves that fall into the water are gone. The world waits for the others to come to rest.
+    /// Graves that have sunk to the kill line are gone. The world waits for the others to come to
+    /// rest.
     fn look_after_graves(&mut self) {
         for body in &mut self.bodies.list {
-            match body {
-                Body::Grave(grave) if grave.position.y.pixel() >= self.rules.kill_row => {
-                    *body = Body::Empty;
-                }
-                Body::Grave(grave) if !grave.resting => self.unrest = FRAMES_TO_SETTLE,
-                _ => {}
+            let Body::Grave(grave) = body else {
+                continue;
+            };
+            if !grave.act(&self.rules) {
+                *body = Body::Empty;
+            } else if grave.is_moving() {
+                self.unrest = FRAMES_TO_SETTLE;
             }
         }
     }
@@ -207,6 +208,7 @@ impl World {
             blast.hit(&mut self.bodies.characters[number], &self.rules);
             self.bodies.regroup(number);
         }
+        self.bodies.graves_mut().for_each(|grave| blast.push_grave(grave));
         self.blasts.push(blast);
     }
 }
@@ -219,6 +221,7 @@ mod tests {
     use crate::character::{Clock, ClockKind, Facing};
     use crate::controls::{Controls, Situation, Weapon};
     use crate::fixed::Fixed;
+    use crate::grave::Grave;
     use crate::land::tests::{flat_floor, land_where};
     use crate::vector::Vector;
 
@@ -567,7 +570,8 @@ mod tests {
         assert!([0, 2].iter().all(|&number| world.character(number).health < 100));
         assert_eq!(world.character(3).health, 100);
         let last = world.bodies.list.last();
-        assert_eq!(last, Some(&Body::Grave(Grave::rising_from(place))));
+        let grave = Grave { list_position: 4, ..Grave::rising_from(place, 0) };
+        assert_eq!(last, Some(&Body::Grave(grave)));
         // Whoever acts after the dead one already does so as the blast left it.
         assert_eq!(world.character(2).state, State::Tumbling);
         let places = [3, 0, 2].map(|number| world.character(number).list_position);
@@ -578,6 +582,122 @@ mod tests {
             world = world.advance(&orders);
         }
         assert!(world.bodies.graves().next().unwrap().resting);
+    }
+
+    /// A world in which the only character, at `place` on a floor from `floor_row` on, goes off in the
+    /// next frame.
+    fn about_to_leave_a_grave(place: Vector, floor_row: i32, rules: Rules) -> World {
+        let solid = (0..200 * 700).map(|pixel| pixel / 200 >= floor_row).collect();
+        let land = Land::empty(200, 700).with_window(0, 0, 200, solid);
+        let mut dying = Character::standing_at(place, Facing::Right);
+        (dying.state, dying.health, dying.frames_dying) = (State::Dying, 0, 85);
+        World::new(rules, land, vec![dying])
+    }
+
+    fn the_grave(world: &World) -> &Grave {
+        world.bodies.graves().next().expect("there is a grave")
+    }
+
+    #[test]
+    fn a_grave_bounces_to_rest_in_the_hole_that_the_death_has_made() {
+        // The worked example of specs/08, "The grave's movement". The hole goes down to row 637.
+        let orders = [Orders::default()];
+        let place = vector(100 * 65536, 39190527);
+        let mut world = about_to_leave_a_grave(place, 604, Rules::default()).advance(&orders);
+        let mut seen = vec![(39190527, -131072)];
+        while !the_grave(&world).resting {
+            let grave = the_grave(&world);
+            assert_eq!((grave.position.x, world.unrest), (place.x, 12));
+            world = world.advance(&orders);
+            let grave = the_grave(&world);
+            seen.push((grave.position.y.units(), grave.speed_down.units()));
+        }
+        assert_eq!(seen[1], (39075183, -115344));
+        // The example starts at what is the second contact here.
+        let recorded = seen.iter().position(|&row| row == (41578961, 176160)).unwrap();
+        assert_eq!(seen[recorded + 1], (41587602, -115131));
+
+        let bounces: Vec<(i32, i32)> = seen
+            .windows(2)
+            .map(|pair| (pair[0].1, pair[1].1))
+            .filter(|(before, after)| before > after)
+            .collect();
+        let expected = [
+            (293584, -185584),
+            (176160, -115131),
+            (105061, -72472),
+            (69080, -50884),
+            (43484, -35526),
+            (27386, 0),
+        ];
+        assert_eq!(bounces, expected);
+        // It has moved for 89 frames, the one in which it was made among them, and rests in the 90th.
+        assert_eq!((seen.len(), world.unrest), (90, 11));
+        let floor = 636 * 65536 - 1;
+        assert_eq!(*seen.last().unwrap(), (floor, 0));
+    }
+
+    #[test]
+    fn a_blast_moves_a_grave_again_and_the_world_waits_for_it() {
+        let orders = [Orders::default()];
+        let place = Vector::ZERO.offset_pixels(100, 170);
+        let mut world = about_to_leave_a_grave(place, 177, Rules::default()).advance(&orders);
+        while !world.is_settled() {
+            world = world.advance(&orders);
+        }
+        let before = the_grave(&world).clone();
+        let center = before.position.offset_pixels(10, 20);
+        let spent = Projectile { fuse: 0, ..Projectile::launch(center, Vector::ZERO) };
+        world.rules.gravity = Fixed::ZERO;
+        world.bodies.add_projectile(spent);
+        let world = world.advance(&orders);
+        let grave = the_grave(&world).clone();
+        assert_eq!((grave.position, world.unrest), (before.position, 12));
+        assert!(grave.speed_down < Fixed::ZERO);
+        let moved = world.advance(&orders);
+        let pushed = the_grave(&moved);
+        assert_eq!(pushed.position, before.position + Vector::new(Fixed::ZERO, grave.speed_down));
+    }
+
+    #[test]
+    fn a_grave_and_the_others_pass_through_each_other() {
+        // It falls onto somebody's head, and a projectile flies through it.
+        let place = Vector::ZERO.offset_pixels(100, 150);
+        let mut world = World::new(Rules::default(), flat_floor(), vec![standing_at(100)]);
+        world.bodies.add_grave(place);
+        world
+            .bodies
+            .add_projectile(Projectile::launch(place.offset_pixels(-10, 0), vector(20 * 65536, 0)));
+        let mut world = world.advance(&[Orders::default()]);
+        let projectile = world.projectiles().next().unwrap();
+        assert_eq!(projectile.position.x, place.offset_pixels(10, 0).x);
+        while !the_grave(&world).resting {
+            world = world.advance(&[Orders::default()]);
+        }
+        assert_eq!(the_grave(&world).position.y.pixel(), 174);
+        let stander = world.character(0);
+        assert_eq!((stander.state, stander.position), (State::Standing, standing_at(100).position));
+    }
+
+    #[test]
+    fn a_grave_in_the_water_is_gone_at_the_kill_line() {
+        let rules = Rules { water_row: 140, kill_row: 160, ..Rules::default() };
+        let place = Vector::ZERO.offset_pixels(100, 150);
+        let orders = [Orders::default()];
+        let mut world = about_to_leave_a_grave(place, 699, rules).advance(&orders);
+        // The place of the dead has closed up behind it.
+        assert_eq!((the_grave(&world).lost, the_grave(&world).list_position), (false, 1));
+        world = world.advance(&orders);
+        // -131072 * 52428 / 65536 is -104856, and the water pulls with 19660.
+        let grave = the_grave(&world);
+        assert_eq!((grave.speed_down.units(), grave.lost), (-104856 + 19660, true));
+        while world.bodies.graves().next().is_some() {
+            assert_eq!(world.unrest, 12);
+            assert!(the_grave(&world).position.y.pixel() < 160);
+            world = world.advance(&orders);
+        }
+        assert_eq!((world.bodies.list.len(), world.bodies.graves_made()), (0, 1));
+        assert_eq!(world.unrest, 11);
     }
 
     #[test]

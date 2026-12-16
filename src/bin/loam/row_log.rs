@@ -1,6 +1,7 @@
 //! Writing a session down frame by frame, laid out like a recorded shot run.
 
 use crate::columns::{given_value, Prediction};
+use crate::grave_columns::{grave_columns, grave_value};
 use crate::projectile_columns::projectile_value;
 use loam::session::{Session, Watcher};
 use loam::{Character, Controls, Fixed, Orders, Vector, World};
@@ -34,6 +35,8 @@ struct LoggedRow {
     wind: Fixed,
     projectile: String,
     characters: String,
+    /// The values for every grave made so far.
+    graves: Vec<String>,
 }
 
 struct Flown {
@@ -52,6 +55,9 @@ impl Watcher for RowLog {
             wind: world.rules.wind,
             projectile: projectile_part(world, &flown),
             characters: characters_part(world, orders, &flown),
+            graves: grave_columns(world.bodies.graves_made())
+                .filter_map(|column| grave_value(world, &column))
+                .collect(),
         });
     }
 
@@ -86,6 +92,13 @@ impl RowLog {
                 write!(table, "\tc{number}_{column}").expect("a string takes any text");
             }
         }
+        // Every row has room for all the graves of the session, the last row being the one to have
+        // seen them all.
+        let grave_values = self.rows.last().map_or(0, |row| row.graves.len());
+        let per_grave = grave_columns(1).count();
+        for column in grave_columns(grave_values / per_grave) {
+            write!(table, "\t{column}").expect("a string takes any text");
+        }
         table.push('\n');
         for row in &self.rows {
             table += &row.projectile;
@@ -93,6 +106,9 @@ impl RowLog {
                 write!(table, "\t{}", row.wind.units()).expect("a string takes any text");
             }
             table += &row.characters;
+            for index in 0..grave_values {
+                table = table + "\t" + row.graves.get(index).map_or("0", String::as_str);
+            }
             table.push('\n');
         }
         table
