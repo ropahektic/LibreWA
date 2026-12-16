@@ -1,0 +1,566 @@
+# 08 Characters and each other, and after the shot (milestone 2)
+
+This file covers what happens between several characters, and from a shot until everything is
+still again:
+- contact between characters (knocks);
+- fall damage and when health is subtracted;
+- the body list order;
+- settling;
+- dying, as far as it acts on other bodies (the death blast);
+- the end of the shooter's shot states (after_shot, `idle_d`);
+- what the projectile can hit among the characters;
+- the jump and landing clocks that follow a weapon used in the air.
+
+The words for states are those of 03 and 06. Values are those of the recorded games; header names in
+`code font` are case keys (05).
+
+## Every character is simulated in every frame
+
+All characters on the map take part in every frame (00 "Frames", 06 "The body list"):
+- the physics passes run in body-list order;
+- the behaviour steps run in the fixed character order of 06: team by team, by number within a
+  team. This is the `c<k>_` order of 05, and the body list does not change it.
+
+Having the turn does not matter for this. A character with the turn and one without it go
+through the same physics pass and behaviour step. Only the input events belong to one character.
+
+A character leaves the body list only when it drowns (it sinks to the kill line, "Drowning" below)
+or dies (below).
+After the shot, the turn character's inputs stop and nothing else changes. Characters thrown by
+the blast fly, slide and land by 02 and 03 until they stop.
+
+## The body list order
+
+Each character is in one of five groups by its state. The group decides who can run into it.
+
+| group | states |
+|---|---|
+| solid | standing, walking, aiming, crouch, landing, stop_pause, standing_b (and states outside milestone 2) |
+| flying | getting_up, falling, sliding, tumbling, blown, blown_b, dying, drowning, and the shot states charging, firing, after_shot, idle_d, rope_shot |
+| jumping | jumping (and states outside milestone 2) |
+| roping | rope, rope_fall (and states outside milestone 2) |
+| other | one state outside milestone 2 |
+
+**Moving to the end.** When a state change moves a character into a different group, the character
+is taken out of the body list and put back at its end (after every other body). This holds for
+every state change, whatever caused it (03, 04, 07, this file). If several characters change group
+in one frame, they come last in the order of their changes. Each body has at most one physics pass
+a frame: a body moved to the end before its pass has the pass at its new place, later in the same
+pass; a body moved after its pass is not passed again that frame. Later physics passes use the
+new order. Behaviour steps do not: they keep the fixed character order (06). The move also changes
+`list_index` (05), which the resting skip of 02 reads.
+
+A change within one group (for example sliding to tumbling) does not move the character. When a
+body leaves the list, its place stays empty until the end of the frame. Places are counted with
+the empty ones until then. At the end of the frame the bodies after it move up by one place.
+
+Graves (see "Dying and the death blast") are bodies too. A grave is added at the end of the list,
+so characters that move to the end later come after it.
+
+Measured, 425 recorded games, 38,674 frames with a group change:
+- in 38,466, the characters that changed were the last bodies of the list at the end of the frame;
+- in 208, they were together at the end, with a body made later in the same frame after them (a
+  projectile, a grave or an effect).
+
+The 179 frames that an earlier count could not explain were counted twice, where a run was split
+and restarted. Counted once, there are none. Graves were not the cause.
+
+**One blast, several characters.** A blast reaches the characters one after another in the fixed
+character order (team, then number), and each one's state change happens as it is reached. So
+characters thrown out of the solid group by one blast come to the end of the list in that order.
+Measured: 495 of 496 blast frames that moved two or more characters to the end had them in team and
+number order (the other one had a knock in the same frame).
+
+**Places the case does not show.** Projectiles, graves and effects take places too, and cases give
+no column for some of them, so a program cannot always know the exact number a character gets at
+the end. It does not need it within the frame: a body moved to the end comes after every body
+there, which fixes the order of the remaining passes. The number itself matters only for the
+resting skip of 02 in later frames, and `list_index` is given on every row, so take it from there.
+
+## Contact between characters
+
+A character's sweep (02) tests the outlines of other characters as well as land. It tests only
+characters in the **solid** group: two outlines (01) touch when they share a pixel. Characters in
+the flying, jumping and roping groups are never run into: moving characters pass through each
+other. Any moving character can run into a solid one, whatever its own group.
+
+A character that already overlaps a solid character at the start of a sweep ignores that character
+for the whole sweep, as with the projectile (06).
+
+**Land first.** At each test position of the sweep, land is tested first: if the outline is blocked
+by land there, that is the contact, even if a solid character is touched at the same position.
+Only when land is free are the solid characters tested, in body-list order; the first one touched
+is the contact. (Source; a test position blocked by both was not looked for in the recordings.)
+
+**What every character contact shares with a land contact.** Up to the response, a contact with a
+character is handled like one with land (02, "What a contact does", "Responses"):
+- the mover is put at the contact position (the last free position of the sweep), and the time
+  left t is reduced the same way; dx and dy of the head-butt (below) are taken there;
+- a rope shot still flying is cancelled, the "rope attached" mark is cleared and the shots left
+  become 0;
+- a rope_fall mover becomes tumbling first.
+
+**Counting.** A contact with a character counts toward the two contacts of a frame (02) only if the
+struck character is still outside the flying group after the response. A knock and a head-butt
+always put the struck character in the flying group, so they never count: the mover's next sweep
+starts at the contact position with the time left, as if nothing had been hit. A contact where the
+struck character is treated like land (below) counts like a land contact.
+
+What the contact does depends on the moving character's state at that moment.
+
+### Knock: a sliding, tumbling, blown or blown_b character runs into a solid one
+
+A rope_fall character becomes tumbling at its first contact of any kind (02), so it knocks as a
+tumbling one.
+
+1. The struck character's vx goes up by the mover's vx at that moment. That is the speed it has
+   when the contact is found: after this frame's gravity, and after any earlier contact of this
+   frame had changed it. The struck character's vy does not change.
+2. The struck character's state becomes the mover's state at that moment (sliding, tumbling,
+   blown or blown_b). A tumbling mover that touched the floor earlier in the same frame may
+   already be sliding.
+   Exception: if the struck character has the turn, its state becomes sliding. A state change
+   moves it to the end of the body list (it leaves the solid group).
+3. The mover is not bounced and its speed is not changed by this contact.
+   - Its contact speed record still grows: max_ax and max_ay (02, tumbling group, step 1).
+   - A character contact never hurts and never makes a hard landing.
+   - After that, the state rule of step 5 and the facing rule of 02 apply to the mover, as for a
+     land contact.
+4. The struck character is now in the flying group, so the rest of the mover's sweep goes on as if
+   it were not there. The knock does not count toward the two contacts of the frame ("Counting"
+   above).
+
+**When the struck character starts to move:**
+- If the struck character comes before the mover in the body list, its physics pass for this
+  frame has already run. It starts to move in the next frame.
+- If it comes after the mover, its own physics pass later in the same frame already uses the new
+  speed: gravity, then the move.
+
+**Measured** (425 games; still characters set going with one mover near, no blast, no fire and
+no other damage in the frame):
+- 387 knocks with the struck character before the mover in the list (mover sliding 201, from
+  rope_fall 116, tumbling 62, blown 8). In 367 the struck vx was exactly the mover's vx at the start
+  or the end of the frame, with vy 0 and the position unchanged. In the other 20 it was neither;
+  every one checked by hand was the mover's vx after a floor contact earlier in the same frame
+  (one friction step, 02).
+- 43 with the struck character after the mover: 11 exact as above, and 32 where the struck
+  character had already moved in its own pass with the new speed (as the rule says).
+- New state: right in 425 of 430, including 44 struck characters that had the turn (sliding).
+  The other 5 were sliding where the mover's state at the start of the frame was tumbling or
+  rope_fall: the mover was already sliding at the contact (step 2).
+- 35 more cases had several movers near and were not sorted out.
+
+Worked example (recorded):
+- The mover is sliding, list place 15, at the start of the frame vx = -65613.
+- A first floor contact this frame changes its vx to mul(-65613, 62914) = -62988.
+- It then runs into a standing character at list place 10 (no turn).
+- That character ends the frame sliding with speed (-62988, 0) at the same position. Its pass had
+  already run, so it moves from the next frame on.
+- The mover ends with vx -62988 too: it was not bounced.
+
+### Head-butt: a jumping character runs into a solid one
+
+Let dx and dy be the mover's position minus the struck character's position. If dy > 8 px (the
+mover is more than 8 px lower) and abs(div(dx, dy)) < 65536 (it is more below than beside), then:
+- the struck character becomes tumbling, with vx = 0 and vy = the mover's vy at that moment;
+- the mover is not bounced.
+
+Otherwise the struck character is treated like land (next section).
+
+Recorded: 25 of 25 exact (struck speed (0, the mover's vy after gravity), state tumbling).
+
+### Any other moving character runs into a solid one
+
+This covers falling, getting_up, a character on the rope, crouch or landing moving after a
+contact, and a jumping one outside the head-butt condition. For these, the struck character is
+like land: the mover gets the normal contact response of its state (02, 04). The struck character
+gets nothing. A falling character lands on another character's head this way.
+
+The only difference from land: the contact never hurts (fall damage needs a contact with land).
+
+## Fall damage
+
+The fact "the contact hurts" of 02 (tumbling group, step 2) now has an amount:
+- the state is sliding, tumbling, blown or blown_b;
+- the face is top or bottom;
+- the contact is with land, not a character;
+- the fall-hurt value k (`fall_hurt_gate`, 50) is not 0.
+
+Then let ay = abs(vy) at the contact (the same ay as in 02), and b = ay - 524287 - gravity. The
+damage is mul(k, b) / 18 (integer division, rounding down) plus 1. It counts only when it is 1 or
+more, that is when ay >= 540015 with the recorded gravity (15728).
+
+The health becomes the larger of (health - damage) and 0, at once, inside the physics pass, at
+that contact. The motion is not changed by it (02 goes on as written).
+
+Worked example (recorded): a blown character with health 18 hits the floor at vy = 676304 (its vy
+at the start of the frame, 660576, plus gravity 15728).
+- b = 676304 - 524287 - 15728 = 136289.
+- mul(50, 136289) = 103 (6814450 / 65536 = 103.98, rounded down); 103 / 18 = 5; damage 6.
+- Health 12.
+- Recorded: health 12; the character slides on with vx = mul(86002, 62914) = 82561, as 02 says.
+
+**Measured:** 546 of 567 hurting contacts exact using the speed at the start of the frame plus
+gravity (tumbling 516, rope_fall 16, blown 10, sliding 4). In all 21 others a side contact came
+first in the same frame (vx reversed), and the damage was lower than this estimate: the side
+contact had already changed vy before the floor contact, as 02 says. No hurting contact was
+recorded against a character.
+
+### The fall-hurt value after a standing start
+
+The fall-hurt value k is reset to 0 whenever the character enters standing (03, "What a state
+change does"). It becomes the settings' value (50) again only:
+- in the behaviour step of a jumping, falling or sliding character (03, step 6);
+- when a rope is let go (04).
+
+A blast does not set it, a knock does not set it, and a head-butt does not set it. So:
+- A character thrown from standing into tumbling or blown (by a blast, by a tumbling or blown
+  mover, or by a head-butt) keeps k = 0. Its contacts do not hurt, however fast, until a
+  behaviour step finds it jumping, falling or sliding. A tumbling character that touches the floor
+  and becomes sliding (02) therefore gets k = 50 in the behaviour step of that frame; that contact
+  itself did not hurt, the following ones can.
+- A character knocked from standing into sliding (a sliding mover, or any mover when the struck
+  character has the turn) gets k = 50 in its behaviour step of the same frame, since the knock
+  happens in the physics pass, before every behaviour step.
+- A character that had k = 50 before it stood keeps nothing of it: standing reset it.
+
+So the first contact after a blast or knock from standing does not hurt unless the character
+was sliding, jumping or falling in between. (Hits by some other weapons do set k when they throw a
+character; they are outside milestone 2.)
+
+**Measured** (all 425 games):
+- Characters set going from standing with k = 0, value at the end of that frame: thrown by a blast
+  into blown 1,850 and into tumbling 1,028, all still 0; knocked into sliding 274, all 50; knocked
+  or head-butted into tumbling or blown 211, all 0. A change from standing to tumbling with k = 50
+  came only with a hit by another weapon in the frame (513 of 513).
+- First top or bottom contacts after standing at a hurting speed (ay >= 540015), no blast or hit in
+  that frame: 540 with k = 0, and none of them lost health; 514 with k = 50, the health loss
+  exact in all but the 17 with a side contact first (see above). Of the 514, 306 went straight from
+  standing to tumbling, which with k = 50 happens only by a hit from another weapon; all the others had
+  been sliding, jumping, falling or on the rope since standing.
+- Later contacts with k still 0 (blown, then tumbling, never sliding): 16, none lost health.
+- So none of the 546 exact hurting contacts above was a first contact after a blast or knock
+  from standing: each had k = 50 from one of the rules above.
+
+## Drowning
+
+A character in the water does not leave at once: it becomes drowning, sinks for a while, and is
+removed when it reaches the kill line. Rows show `drowning` for that whole time.
+
+1. **Into the water** (physics pass, 02). A character whose pixel row of y is below the water line
+   at the start of its pass takes the water step instead of gravity, and its "in water" flag
+   becomes 1 (02, step 3). The kill-line rule of 02, step 5 sets the flag too.
+2. **Becoming drowning** (behaviour step of the same frame). After the state's own rules and before
+   the fall checks (03, between steps 5 and 6): if the "in water" flag is 1 and the state is not
+   drowning, the state becomes drowning. Entering drowning:
+   - the health becomes 0 at once;
+   - its outline meets nothing from now on: it passes through land and characters, and characters
+     pass through it (it is in the flying group);
+   - blasts skip it (07), and the fall checks of 03 no longer apply (they are for other states).
+3. **Sinking** (every later frame). The physics pass runs with the water step every frame:
+   vx = mul(vx, d), vy = mul(vy, d) + 19660, then the move, which meets nothing. There is no skim
+   (the flag was already 1) and no gravity. d is the character's water damping.
+4. **Removed** (behaviour step). In 03, step 5, the first behaviour step whose position (after
+   that frame's physics pass) has its pixel row of y at or below the kill line removes the
+   character: no blast, no grave. Its place in the body list stays empty until the end of the frame
+   (see "Moving to the end"), and its row has `present` 0 from the next frame on.
+   This check comes before step 2 in the behaviour step. So a character that got the flag only
+   through the kill-line rule (it went from above the water line to the kill line in one frame)
+   is removed in that same step without a drowning row; its health is taken then. Not recorded.
+5. **Activity.** A drowning character counts as active in every frame (it is moving, and drowning
+   is not an idle state), so settling waits until it is removed.
+
+**Columns while drowning:** `state` drowning; x, y, vx, vy as computed in step 3; health 0;
+`present` 1; `list_index` as for any body. Everything else is carried unchanged from the row before
+(facing, the fall-hurt value, max_ax / max_ay, the clocks). If the character had the turn, the turn
+ends (turn logic, given by the case). Whether an input event could still act in these rows was
+not checked; no recorded case needs it.
+
+**The water damping d** is a per-character constant (02 already says so). Recorded values lie
+between 49152 and 52377 (0.75 to 0.80), different for each character, and the same in the water step
+that comes before the state changes and in every drowning row. It is not derived from anything in the cases, so it is
+proposed as a given header value per character, `c<k>_water_damping`.
+
+**Measured** (all 425 games; 22 drownings also logged row by row):
+- 1,094 removals by drowning: every one in state drowning, after 74 to 165 frames in it;
+- health at entry: 1,006 had health left, all at 0 in the entering frame; 88 already had 0;
+- removed without a drowning row: none;
+- row by row (22 drownings, 2,673 rows): vy = mul(vy, d) + 19660 and vx = mul(vx, d) exact in
+  every row with one d per character (49152 to 52377), including the entering frame, whose water
+  step came before the state changed.
+
+## When health is subtracted
+
+- By a blast: at once, in the blast (07).
+- By a fall: at once, at the contact, in the physics pass.
+- By drowning: the whole health, at once, in the behaviour step in which the character becomes
+  drowning ("Drowning" below), long before it is removed. Recorded: 1,009 of 1,009 drownings
+  ended at health 0, and in 1,006 of 1,006 entries with health left it became 0 in the frame the
+  state became drowning. It has no blast.
+- Other weapons also take health. They are outside milestone 2, and cases with
+  them are cut.
+
+Reaching 0 health does not remove a character. It goes on moving and stays in its group until it
+dies (below).
+
+## Settling
+
+The world keeps an activity count.
+- At the very start of each frame, before any physics pass, the count moves one step toward 0.
+- In its behaviour step, a character sets the count to 12 if it is:
+  - in a state outside the idle states standing, walking, aiming, stop_pause and standing_b;
+  - or on the rope and moving.
+- Any projectile in flight sets it to 12 as well.
+
+When it is looked at:
+- A character's state is taken at the end of its behaviour step, after that step's own changes. A
+  tumbling character that stopped and became standing in this step does not count; a character
+  that became sliding in this step does.
+- Entering a shot state (charging, firing, after_shot, `idle_d`) sets the count to 12 at once.
+- A projectile sets it in every frame it flies, and also in the frame in which it goes off and in
+  the frame in which it sinks below the kill line and is removed.
+
+The world is **settled** when the count is 0 at the end of a frame: 12 frames after the last frame
+in which any body was active.
+
+Things outside movement (turn logic) can also hold the count up, so settling can come later than
+12 frames, never earlier.
+
+Measured over all recorded games:
+- the count reached 0 in 15,453 frames;
+- in every one, the last body activity was at least 12 frames before;
+- in 8,571 of them, exactly 12.
+
+For cases this means: a run from a shot to rest ends when no character has been active for 12
+frames. What the game does next, and when, is given as an event rather than computed (05: the
+death start and the turn end).
+
+## Dying and the death blast
+
+When the world has settled, characters with health 0 die one at a time.
+- The one with the smallest x dies first. On equal x, the first in the fixed character order
+  (team, then number) dies first.
+- It enters the dying state from wherever it rests (standing in every recorded case).
+- In dying:
+  - its speeds are 0;
+  - it does not take part in physics (it does not move and gets no push);
+  - it is in the flying group (others pass through it, and it moves to the end of the list);
+  - blasts skip it (07).
+- On the 86th frame after the frame it entered dying, in its own behaviour step:
+  - a blast goes off at (x, y + 10 px): damage 30, push strength 100 (all rules of 07; reach 64
+    px, hole radius i = 4, q = 25, r = 31);
+  - the character is removed from the body list, and a grave is added at its end (below).
+  - Characters after it in the behaviour order (06: team, then number) take their behaviour step
+    of this frame in the state the blast left them in. Characters before it in that order have
+    already had theirs; the blast's effect on them shows in their next behaviour step. The body
+    list order plays no part here.
+- The blast usually sets others moving. Then the world must settle again before the next
+  character with health 0 starts dying.
+
+**Rows of a death.** Rows are the state at the end of their frame. Let F be the frame with `in_die`.
+- In frame F the character enters dying in its own behaviour step (in team and number order, not
+  at the end of the frame). Row F already shows `dying`.
+- Rows F to F + 85 show `dying`: 86 rows.
+- In frame F + 86 the blast goes off in its behaviour step and the character is removed. Row
+  F + 86 shows the blast's effect on the others and `present` 0 for it.
+Measured: 845 of 845 deaths entered dying in the frame the count was 0 at its start, and were
+removed exactly 86 frames later.
+The 86 frames are fixed, so a run must not begin during dying (cases do not).
+
+**Anything else in a dying character.** The steps of 03 that read input (the idle count, the facing
+and direction keys) still run in dying, but they only act for the character with the turn, and no
+dying character had the turn (845 of 845). For cases nothing else happens: it does not move and its
+columns stay as they were when it entered dying.
+
+**The grave.** In the same step, right after the blast, a grave is made: a new body at the end of
+the body list.
+- It starts at the dead character's position (x, y), with speed (0, -131072) (2 px a frame
+  upward). It does not move in the frame it is made.
+- From the next frame on it takes its physics pass in its place in the body list. Its outline,
+  its pass and its contacts are given in "The grave's movement" below.
+- Its outline meets only land. Characters and projectiles pass through it, and it passes through
+  them, so it never changes another body's motion.
+- While it moves, it keeps the activity count up like any moving body. So the world settles only
+  12 frames after the grave has come to rest.
+
+### The grave's movement
+
+**Outline.** The same solid block as the projectile's (06): 7 pixels wide and 5 tall, the columns
+from ax - 3 to ax + 3 and the rows from ay - 2 to ay + 2 round its anchor pixel. It is blocked only
+by solid land pixels, never by a character or a projectile.
+
+**The pass.** The physics pass of 02, steps 1 to 8, with the resting skip, gravity, the sweep with
+at most two contacts, the speed cap and the support check, and with these values for the grave:
+- gravity: the same as a character's;
+- friction (speed kept along a surface): the same as a character's;
+- floor bounce and wall bounce: both 39321 (0.6);
+- stop threshold: the same as a character's (26214);
+- no step over an edge: a side contact always bounces.
+
+**Contacts.** Every contact is the plain rebound of 02, with the values above. A top or bottom
+contact keeps vx times friction and turns vy into -(mul(vy, 39321)). Then, if abs(vx) + abs(vy) is
+below the stop threshold, both speeds become 0. The grave has no states, takes no damage and
+never makes a hard landing.
+
+So a grave bounces straight up and down, each bounce keeping 0.6 of the speed, until a bounce
+leaves less than 0.4 px a frame. Then it stops, and with land one pixel below (02, step 7) it
+rests.
+
+**Its x speed is always 0.** It starts at 0, a vertical contact keeps vx times friction (still 0),
+and a blast or other push never gives it an x speed (below). So it never moves sideways and never
+has a side contact.
+
+**What moves it again.**
+- The land under it is removed (a blast hole): the support check (02, step 7) finds no land one
+  pixel below, the resting mark goes, and it falls with gravity from the next pass.
+- A blast reaches it: its vy gets the vertical part of the push of 07, computed as for a
+  character at its position; its vx stays 0. It takes no damage.
+- Nothing else. Characters never touch it.
+
+**Water.** A grave whose pixel row of y is below the water line takes the water step of 02 instead
+of gravity: vy = mul(vy, 52428) + 19660 (and vx the same factor, still 0). From the behaviour step
+after it first gets the "in water" flag, blasts no longer move it and its outline no longer meets land.
+It sinks, and it is removed from the body list in the first behaviour step that finds its pixel
+row of y at or below the kill line. Before that it counts as a body like any other (its place in
+the list, the activity count while it moves).
+
+Worked example (recorded). A grave made at y = 39190527 (just under 598 px) with vy = -131072:
+- next frame: vy = -131072 + 15728 = -115344, y = 39075183; then free flight, vy growing by 15728
+  a frame;
+- first contact: at y = 41578961 with vy 176160 at the start of the frame; after gravity vy =
+  191888; the floor stops it, vy = -(mul(191888, 39321)) = -115131, and the rest of the frame is
+  flown upward (recorded y = 41587602, vy = -115131);
+- the next bounces: vy 105061 + 15728 = 120789 gives -72472; 69080 + 15728 = 84808 gives -50884;
+  then -35526 and so on;
+- the last bounce: 27386 + 15728 = 43114 would give -25868, whose size is below 26214, so both
+  speeds become 0, with land below: it rests.
+- It moved for 89 frames, rested in the 90th, and the count of 12 followed.
+
+**Measured** (all 425 games, 845 graves, every frame in which a grave moved):
+- 845 of 845 made at the end of the list, at the character's position, with speed (0, -131072);
+- 97,332 frame steps of moving graves: 82,136 free flight (vy + gravity), 5,018 bounces exactly
+  -(mul(vy + gravity, 39321)), 10,134 water steps exactly mul(vy, 52428) + 19660; vx was 0 in
+  every frame; 44 others, all at blasts or support loss, where the cause was not logged;
+- the first flight lasted 89 frames in 725 of the 845 (a grave on flat land under its start);
+- 330 later restarts: 53 started with vy exactly 15728 (land removed, plain gravity), 277 with
+  another speed (a blast push: 138 upward, 139 downward);
+- the activity count was 12 in 98,430 of the 98,507 frames with a grave moving, and 100 (a
+  larger hold from outside movement) in the other 77.
+
+What the grave means for cases: it never touches a character or the projectile, so the
+characters' columns do not depend on it. Two things do:
+- the body-list places after it (`list_index`, given per row);
+- the end of settling, which waits for it, and so the moment of the next death.
+
+With the rules above the grave can be computed. The columns `g<k>_x`, `g<k>_y`, `g<k>_vx`,
+`g<k>_vy` (0 before it exists) stay in the cases as a check; they are not needed to compute the
+characters.
+
+The moment a death starts comes from turn logic. It is not movement, so cases give it as the event
+`in_die` on the dying character's row (05). From that row on, everything above is computed.
+
+**Measured:**
+- 845 deaths: every one began when the world had settled (count 0), with the leftmost character at
+  health 0;
+- every one lasted 86 frames, with the blast exactly 10 px below the character's position.
+- Characters in reach of a death blast: 211, all exact (health, speed, state).
+- Out of reach: 2,677, all unchanged.
+- 1,094 characters left the list by drowning, never by dying, with no blast.
+
+## The jump and landing after a weapon used in the air
+
+A few weapons can be used while jumping. Fire with such a weapon in the jumping state uses it at
+once. In the recordings this was always one weapon, whose own effect belongs to a later weapon spec. Only the character's clocks are described here.
+
+**`jump_after_fire`:**
+- The state stays jumping and the speeds are not changed.
+- The clock kind becomes `jump_after_fire`, its clock is set to 0, and in the same frame's
+  behaviour step it grows by 2977. The row after the fire press shows 2977.
+- It goes on growing by 2977 every frame while the character is jumping. There is no limit and the
+  pose never ends by itself; values above 65536 are normal (recorded up to 119080).
+- The weapon is used up (`weapon` becomes none).
+- Which `weapon` word: on the rows before the press the character has that weapon selected (20 of
+  20 recorded entries, always the same one). It has no word in 05 yet; proposed word
+  `jump_weapon` until its own spec names it. The pose starts when fire is pressed while jumping
+  with it selected; the press row already shows `weapon` none. With no weapon selected a fire
+  press does nothing here (source).
+
+**`land_after_fire`:**
+- A landing (02, 03) entered while the clock kind is `jump_after_fire` uses this clock, whatever
+  the speed of the landing.
+- This replaces 03's choice of the short or long landing by speed.
+- It is the long landing's clock: it grows by 3638 a frame, starting in the frame of the landing
+  contact. Landing becomes standing in the 19th step, like `land_long` (03).
+
+**Measured:**
+- 20 entries, all from jumping with the fire press, all with the first value 2977;
+- 494 further steps, all +2977;
+- 19 landings out of this pose, all `land_after_fire`, first value 3638;
+- 315 steps, all +3638; 18 ended standing, and 1 became sliding because it started to move
+  (03, step 9);
+- 1 jump in this pose ended in tumbling (a blast); the clock kind then changed as for any state
+  change.
+
+## The end of the shot states
+
+After the projectile is made (06, step 4) the shooter is in after_shot.
+- After_shot has a wait that depends on the weapon. The bazooka's wait is 0: after_shot lasts 1
+  row, and in the next frame's behaviour step the state becomes `idle_d`. (Weapons with a wait n
+  stay n + 1 rows, for example 6 rows for a wait of 5.)
+- `idle_d` lasts 1 row. In its first behaviour step it becomes aiming if weapons are enabled
+  (`weapons_on`) and the weapon still has uses this turn; otherwise standing. The bazooka has one
+  use a turn, so after a bazooka shot it becomes standing.
+- While the shooter is in charging, firing, after_shot or `idle_d`, it is in the flying group
+  (no one runs into it) and it keeps the activity count up.
+- Moving in any of these states ends the sequence: the character becomes falling (06, "More rules
+  for the shot states"). This answers the case of `idle_d` as well.
+
+Recorded, 521 fire presses that started a bazooka charge on the ground:
+- 513 went charging, firing (1 or 2 rows, 06), after_shot 1 row, `idle_d` 1 row, then standing.
+- `weapons_on` became 0 in the frame `idle_d` became standing, in all 513.
+- The other 8 were hit by a blast while firing, in after_shot or in `idle_d`, and became blown or
+  tumbling (07).
+
+Other weapons: one weapon with a wait of 5 showed after_shot for 6 rows in 496 of 496 shots.
+Other weapons had other lengths; they belong to their own specs.
+
+## What the projectile can hit
+
+The projectile tests every character, whatever its state and group: standing ones, moving ones,
+dying ones and drowning ones (a drowning character is below the water line, so only a projectile
+in the water can reach it). A grave is never hit (see "The grave"). Recorded: 151 projectiles
+first touched a character. Contact with a dying or drowning character was not recorded; that
+part is source only.
+
+A character with health 0 that has not started dying is an ordinary character for the projectile
+and for blasts.
+
+## Random draws
+
+No rule in this file uses a drawn number for movement, but the draws below still advance the
+random sequence (00), so a program that tracks the sequence must make them:
+- a knock: one draw, at the contact (for a sound);
+- a death: one draw during dying (a sound), when the death pose passes about a quarter of its
+  length (source only; the exact frame is still open);
+- the death blast: draws like any blast (07, "Random draws").
+
+## Source-only rules (no recorded case)
+
+- The knock percentage for movers that have the turn after rope_fall (100 % in every recorded game: no effect).
+- Characters in the jumping or roping groups being run into: an option, off in every recorded game.
+- An exchange of speeds when the struck character is jumping, falling or in the tumbling group.
+  This cannot happen with the recorded settings, because only solid characters are ever struck.
+- The state outside milestone 2 that takes only pushes and ignores contacts.
+- `blown_b`: a second blown state that nothing in milestones 1 and 2 enters (not blasts, knocks,
+  02 or 03; it comes from a hit outside milestone 2). Where it appears it follows every rule of
+  blown (group, knocks, contacts, fall damage). Recorded once in 425 games. 03 and 05 need no
+  word for it; the mentions in this file can be read as "blown".
+- More than one character dying in the same settle: the next one waits for a new settle. Recorded
+  only as single deaths separated by settles.
+- The length of after_shot and `idle_d` (above), and a projectile touching a dying or drowning
+  character.
+- Several things reached by one blast: each body handles the blast on its own, in tree order
+  (projectiles in their list order, then characters in team and number order), and sees what the
+  ones before it left. In milestone 2 this matters only for the order of state changes (above);
+  a blast never sets off another blast in the same frame here (one projectile, one death at a
+  time).

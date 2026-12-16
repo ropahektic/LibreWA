@@ -1,0 +1,339 @@
+//! Firing the bazooka: the longer the fire key is held, the faster the shot.
+//!
+//! Rules: specs/06-projectile.md.
+
+use crate::angle::Angle;
+use crate::character::{Character, State};
+use crate::controls::{Controls, Situation, Weapon};
+use crate::fixed::Fixed;
+use crate::projectile::Projectile;
+use crate::vector::Vector;
+
+/// Power gained per frame. At full power, 1.0, the shot goes by itself: in the 76th frame, as 75 of
+/// these steps, rounded down, fall just short of it.
+const CHARGE: Fixed = Fixed::ratio(1, 75);
+/// How far in front of the character a shot starts, in pixels.
+const MUZZLE_DISTANCE: i32 = 14;
+/// Pixels per frame at full power.
+const FULL_SPEED: i32 = 24;
+/// A shot from the rope that would be weaker than this is dropped.
+const WEAKEST_THROW: Fixed = Fixed::ratio(1, 100);
+
+/// The fire key goes down. On the ground that begins a shot, on the rope it is one already.
+pub fn press_trigger(
+    character: &mut Character,
+    controls: &Controls,
+    situation: &Situation,
+) -> Option<Projectile> {
+    if situation.weapon != Weapon::Bazooka || !situation.weapons_enabled {
+        return None;
+    }
+    use State::*;
+    match character.state {
+        Standing | StandingB | Aiming | Walking if !character.weapon_in_use => {
+            if let (Some(direction), false) = (controls.direction(), controls.no_turn) {
+                character.facing = direction;
+            }
+            character.raise_bazooka();
+            character.enter(Charging);
+            None
+        }
+        Rope => Some(shot_from_rope(character)),
+        _ => None,
+    }
+}
+
+/// The fire key goes up.
+pub fn release_trigger(character: &mut Character) {
+    if character.state == State::Charging {
+        character.enter(State::Firing);
+    }
+}
+
+pub fn charge(character: &mut Character) {
+    character.power = (character.power + CHARGE).min(Fixed::ONE);
+    if character.power == Fixed::ONE {
+        character.enter(State::Firing);
+    }
+}
+
+/// One frame of firing. The shot leaves in the second one.
+pub fn fire(character: &mut Character) -> Option<Projectile> {
+    if !character.about_to_shoot {
+        character.about_to_shoot = true;
+        return None;
+    }
+    let direction = character.aim.direction(character.facing);
+    character.enter(State::AfterShot);
+    Some(shot(character.position, unit_vector(direction), character.power))
+}
+
+/// A shot from the rope needs no aim: it goes the way the character swings, and as fast.
+fn shot_from_rope(character: &Character) -> Projectile {
+    let speed = character.velocity.coarse_length();
+    let power = speed.fraction_of(1, FULL_SPEED);
+    let direction = if power < WEAKEST_THROW {
+        unit_vector(Angle::ZERO)
+    } else {
+        character.velocity.divided_by_length(speed)
+    };
+    shot(character.position, direction, power)
+}
+
+fn shot(from: Vector, direction: Vector, power: Fixed) -> Projectile {
+    let muzzle = from + direction.times(MUZZLE_DISTANCE);
+    Projectile::launch(muzzle, direction.scaled_by(power).times(FULL_SPEED))
+}
+
+/// An angle of 0 points down.
+fn unit_vector(direction: Angle) -> Vector {
+    Vector::new(direction.sin(), direction.cos())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::aim::GroundAim;
+    use crate::character::Facing;
+    use crate::controls::Orders;
+    use crate::land::tests::flat_floor;
+    use crate::rules::Rules;
+    use crate::world::World;
+
+    fn vector(x: i32, y: i32) -> Vector {
+        Vector::new(Fixed::from_units(x), Fixed::from_units(y))
+    }
+
+    fn orders(controls: Controls) -> [Orders; 1] {
+        let situation = Situation {
+            has_turn: true,
+            weapon: Weapon::Bazooka,
+            weapon_raised_when_idle: true,
+            weapons_enabled: true,
+            ..Situation::default()
+        };
+        [Orders { controls, situation }]
+    }
+
+    fn press() -> Controls {
+        Controls { fire: true, ..Controls::default() }
+    }
+
+    fn release() -> Controls {
+        Controls { fire_release: true, ..Controls::default() }
+    }
+
+    fn on_floor() -> World {
+        let place = Vector::ZERO.offset_pixels(500, 170);
+        let shooter = Character::standing_at(place, Facing::Right);
+        World::new(Rules::default(), flat_floor(), vec![shooter])
+    }
+
+    fn play(world: World, controls: Controls, frames: usize) -> World {
+        (0..frames).fold(world, |world, _| world.advance(&orders(controls)))
+    }
+
+    #[test]
+    fn a_shot_from_the_ground_starts_at_the_muzzle() {
+        // The worked example of specs/06, "The start of the flight (from the ground)".
+        let mut character = Character::standing_at(vector(62488576, 33554432), Facing::Left);
+        character.aim = GroundAim::from_units(49152);
+        character.power = Fixed::from_units(46269);
+        character.state = State::Firing;
+        assert_eq!(fire(&mut character), None);
+        let projectile = fire(&mut character).unwrap();
+        assert_eq!(projectile.position, vector(61839816, 32905672));
+        assert_eq!(projectile.velocity, vector(-785208, -785208));
+        assert_eq!((projectile.fuse, projectile.in_water), (9000, false));
+        assert_eq!(character.state, State::AfterShot);
+    }
+
+    #[test]
+    fn a_released_shot_leaves_two_frames_later() {
+        let nothing = Controls::default();
+        let world = play(on_floor(), press(), 1);
+        let shooter = world.character(0);
+        assert_eq!((shooter.state, shooter.power.units()), (State::Charging, 873));
+        let world = play(world, nothing, 9);
+        assert_eq!(world.character(0).power.units(), 8730);
+
+        let world = play(world, release(), 1);
+        let shooter = world.character(0);
+        assert_eq!((shooter.state, shooter.power.units()), (State::Firing, 8730));
+        assert_eq!(world.projectiles().count(), 0);
+
+        let world = play(world, nothing, 1);
+        assert_eq!(world.character(0).state, State::AfterShot);
+        let start = world.projectiles().next().unwrap().clone();
+        assert_eq!(start.position.x.pixel(), 514);
+        assert_eq!(start.fuse, 9000);
+        // It first moves, and burns, in the next frame.
+        let moved = play(world, nothing, 1).projectiles().next().unwrap().clone();
+        assert_eq!(moved.position.x, start.position.x + start.velocity.x);
+        assert_eq!(moved.fuse, 8980);
+    }
+
+    #[test]
+    fn at_full_power_the_shot_goes_by_itself() {
+        let nothing = Controls::default();
+        let mut world = play(on_floor(), press(), 1);
+        let mut states = vec![(world.character(0).state, world.character(0).power.units())];
+        while world.projectiles().count() == 0 {
+            world = play(world, nothing, 1);
+            states.push((world.character(0).state, world.character(0).power.units()));
+        }
+        let full = 65536;
+        assert_eq!(states.len(), 78);
+        assert_eq!(states[74], (State::Charging, 873 * 75));
+        assert_eq!(states[75..77], [(State::Firing, full); 2]);
+        assert_eq!(states[77], (State::AfterShot, full));
+    }
+
+    #[test]
+    fn the_aim_can_still_move_until_the_shot_leaves() {
+        let up = Controls { up: true, ..Controls::default() };
+        let world = play(on_floor(), Controls { up: true, ..press() }, 1);
+        assert_eq!(world.character(0).aim.units(), 32768 + 512);
+        let mut disarmed = world.clone();
+        disarmed.character_mut(0).weapon_in_use = false;
+        assert_eq!(play(disarmed, up, 1).character(0).aim.units(), 32768 + 512);
+        let aside = play(world.clone(), Controls { left: true, ..up }, 1);
+        let shooter = aside.character(0);
+        assert_eq!(
+            (shooter.aim, shooter.facing),
+            (GroundAim::from_units(32768 + 512), Facing::Right)
+        );
+
+        let world = play(world, Controls { up: true, ..release() }, 1);
+        assert_eq!(world.character(0).aim.units(), 32768 + 1024);
+        let world = play(world, up, 1);
+        let shooter = world.character(0);
+        assert_eq!((shooter.state, shooter.aim.units()), (State::AfterShot, 32768 + 1536));
+        // The shot went with the aim of its own frame.
+        let expected = shot(
+            shooter.position,
+            unit_vector(shooter.aim.direction(Facing::Right)),
+            shooter.power,
+        );
+        assert_eq!(world.projectiles().next(), Some(&expected));
+    }
+
+    #[test]
+    fn a_shot_needs_a_weapon_that_may_be_used() {
+        let pressed_left = Controls { left: true, ..press() };
+        let press_when = |weapon_in_use, weapons_enabled| {
+            let mut shooter = on_floor().character(0).clone();
+            shooter.weapon_in_use = weapon_in_use;
+            let situation = Situation { weapons_enabled, ..orders(pressed_left)[0].situation };
+            press_trigger(&mut shooter, &pressed_left, &situation);
+            (shooter.state, shooter.facing)
+        };
+        assert_eq!(press_when(false, true), (State::Charging, Facing::Left));
+        assert_eq!(press_when(true, true), (State::Standing, Facing::Right));
+        assert_eq!(press_when(false, false), (State::Standing, Facing::Right));
+    }
+
+    #[test]
+    fn a_shot_is_a_weapon_use_until_the_character_stands_again() {
+        let world = play(on_floor(), press(), 1);
+        let shooter = world.character(0);
+        assert_eq!((shooter.weapon_in_use, shooter.idle_frames), (true, 0));
+        let mut world = play(world, release(), 1);
+        for state in [State::Firing, State::AfterShot, State::IdleD] {
+            let shooter = world.character(0);
+            assert_eq!(
+                (shooter.state, shooter.weapon_in_use, shooter.idle_frames),
+                (state, true, 0)
+            );
+            world = play(world, Controls::default(), 1);
+        }
+        let shooter = world.character(0);
+        assert_eq!((shooter.state, shooter.weapon_in_use), (State::Standing, false));
+    }
+
+    #[test]
+    fn another_press_does_not_disturb_the_shot() {
+        let mut world = play(on_floor(), press(), 5);
+        assert_eq!(world.character(0).power.units(), 5 * 873);
+        for state in [State::Firing, State::AfterShot, State::IdleD] {
+            world.character_mut(0).state = state;
+            press_trigger(world.character_mut(0), &press(), &orders(press())[0].situation);
+            let shooter = world.character(0);
+            assert_eq!((shooter.state, shooter.power.units()), (state, 5 * 873));
+        }
+    }
+
+    #[test]
+    fn a_press_released_at_once_shoots_without_power() {
+        let world = play(on_floor(), Controls { fire_release: true, ..press() }, 1);
+        assert_eq!(world.character(0).state, State::Firing);
+        let world = play(world, Controls::default(), 1);
+        let projectile = world.projectiles().next().unwrap();
+        assert_eq!((projectile.position.x.pixel(), projectile.velocity), (514, Vector::ZERO));
+    }
+
+    #[test]
+    fn the_bazooka_aims_all_the_way_down_and_up() {
+        let hold = |controls| play(on_floor(), controls, 200);
+        let down = hold(Controls { down: true, ..Controls::default() });
+        assert_eq!((down.character(0).aim.units(), down.character(0).state), (0, State::Aiming));
+        let up = hold(Controls { up: true, ..Controls::default() });
+        assert_eq!(up.character(0).aim, GroundAim::STRAIGHT_UP);
+    }
+
+    #[test]
+    fn taking_aim_settles_it_and_forgets_the_power() {
+        let mut world = on_floor();
+        world.character_mut(0).aim = GroundAim::from_units(40000);
+        world.character_mut(0).power = Fixed::from_units(5000);
+        let world = play(world, Controls::default(), 25);
+        let shooter = world.character(0);
+        assert_eq!((shooter.state, shooter.aim.units()), (State::Aiming, 39936));
+        assert_eq!(shooter.power, Fixed::ZERO);
+    }
+
+    #[test]
+    fn a_shooter_first_turns_to_the_held_direction() {
+        let world = play(on_floor(), Controls { left: true, ..press() }, 1);
+        assert_eq!(world.character(0).facing, Facing::Left);
+        assert_eq!(world.character(0).position, on_floor().character(0).position);
+    }
+
+    #[test]
+    fn nothing_is_fired_from_the_air_or_with_weapons_disabled() {
+        use State::*;
+        for state in [Crouch, Jumping, Landing, Falling, StopPause, RopeFall] {
+            let mut character = on_floor().character(0).clone();
+            character.state = state;
+            let situation = orders(press())[0].situation;
+            assert_eq!(press_trigger(&mut character, &press(), &situation), None);
+            assert_eq!(character.state, state);
+        }
+        let mut character = on_floor().character(0).clone();
+        let disabled = Situation { weapon: Weapon::Bazooka, ..Situation::default() };
+        press_trigger(&mut character, &press(), &disabled);
+        assert_eq!(character.state, Standing);
+    }
+
+    #[test]
+    fn a_shot_from_the_rope_flies_as_the_character_swings() {
+        let mut character = Character::standing_at(vector(6553600, 6553600), Facing::Right);
+        character.state = State::Rope;
+        character.velocity = vector(-524288, 147237);
+        let situation = orders(press())[0].situation;
+        let mut thrown = |velocity| {
+            character.velocity = velocity;
+            press_trigger(&mut character, &press(), &situation).unwrap()
+        };
+        // The coarse length is 540672, so the power is 22528 and the direction (-63550, 17846).
+        let projectile = thrown(vector(-524288, 147237));
+        assert_eq!(projectile.position, vector(6553600 - 14 * 63550, 6553600 + 14 * 17846));
+        assert_eq!(projectile.velocity, vector(-21846 * 24, 6134 * 24));
+
+        // Hanging still, it only drops, however slightly the character moves.
+        let dropped = thrown(vector(-15000, 0));
+        assert_eq!(dropped.position, vector(6553600, 6553600 + 14 * 65536));
+        assert_eq!(dropped.velocity, vector(0, 624 * 24));
+        assert_eq!(thrown(Vector::ZERO).velocity, Vector::ZERO);
+    }
+}

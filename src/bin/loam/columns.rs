@@ -1,0 +1,307 @@
+//! What the columns of a case row mean: turning rows into characters and orders, and back.
+
+use crate::case::parse_number;
+use crate::rope_columns::rope_value;
+use loam::aim::GroundAim;
+use loam::character::FULL_HEALTH;
+use loam::walking::Walk;
+use loam::{
+    Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, Situation,
+    State, Vector, Weapon,
+};
+
+const CLOCK_WORDS: [(ClockKind, &str); 9] = [
+    (ClockKind::Crouch, "crouch"),
+    (ClockKind::LandShort, "land_short"),
+    (ClockKind::LandLong, "land_long"),
+    (ClockKind::LandChute, "land_chute"),
+    (ClockKind::GetUp, "getup"),
+    (ClockKind::GetUpLong, "getup_long"),
+    (ClockKind::GetUpHard, "getup_hard"),
+    (ClockKind::JumpAfterFire, "jump_after_fire"),
+    (ClockKind::LandAfterFire, "land_after_fire"),
+];
+
+const WEAPON_WORDS: [(Weapon, &str); 3] =
+    [(Weapon::None, "none"), (Weapon::Rope, "rope"), (Weapon::Bazooka, "bazooka")];
+
+/// One row of a case, with its values reachable by column name.
+#[derive(Clone, Copy)]
+pub struct Row<'a> {
+    pub columns: &'a [String],
+    pub values: &'a [String],
+    /// What the names of the wanted character's columns begin with.
+    pub prefix: &'a str,
+}
+
+impl<'a> Row<'a> {
+    fn index(&self, column: &str) -> Option<usize> {
+        self.columns.iter().position(|name| name.strip_prefix(self.prefix) == Some(column))
+    }
+
+    pub fn has(&self, column: &str) -> bool {
+        self.index(column).is_some()
+    }
+
+    pub fn text(&self, column: &str) -> Result<&'a str, String> {
+        let index = self.index(column);
+        index
+            .map(|index| self.values[index].as_str())
+            .ok_or_else(|| format!("no column \"{}{column}\"", self.prefix))
+    }
+
+    pub fn number(&self, column: &str) -> Result<i32, String> {
+        parse_number(self.text(column)?)
+    }
+
+    pub fn fixed(&self, column: &str) -> Result<Fixed, String> {
+        self.number(column).map(Fixed::from_units)
+    }
+
+    pub fn flag(&self, column: &str) -> Result<bool, String> {
+        self.number(column).map(|value| value > 0)
+    }
+
+    pub fn list_position(&self) -> Result<i32, String> {
+        self.number("list_index")
+    }
+
+    pub fn weapon_in_use(&self) -> Result<bool, String> {
+        self.flag("weapon_in_use")
+    }
+
+    /// Whether the character is still in the world. If it is not, its other columns say nothing.
+    pub fn is_present(&self) -> Result<bool, String> {
+        Ok(self.number_or("present", 1)? > 0)
+    }
+
+    /// The character as it is at the start of the row's frame.
+    pub fn character(&self) -> Result<Character, String> {
+        if !self.is_present()? {
+            return Ok(Character::standing_at(Vector::ZERO, Facing::Right));
+        }
+        Ok(Character {
+            position: Vector::new(self.fixed("x")?, self.fixed("y")?),
+            velocity: Vector::new(self.fixed("vx")?, self.fixed("vy")?),
+            state: State::named(self.text("state")?)
+                .ok_or_else(|| format!("unknown state {:?}", self.text("state")))?,
+            facing: if self.number("facing")? < 0 { Facing::Left } else { Facing::Right },
+            turned_by_contact_at: self.number("facing_set_frame")?,
+            rotation: Angle::from_units(self.number("angle")?),
+            in_water: self.flag("in_water")?,
+            gravity_applied: self.flag("gravity_applied")?,
+            resting: self.flag("rest_counter")?,
+            list_position: self.list_position()?,
+            changed_group: false,
+            hardest_contact: Vector::new(
+                self.fixed("max_contact_vx")?,
+                self.fixed("max_contact_vy")?,
+            ),
+            hard_landing: self.flag("hard_landing")?,
+            fall_hurt: self.number("fall_hurt_gate")?,
+            idle_frames: self.number("idle_count")?,
+            walk: self.walk()?,
+            jump_kind: match self.number("jump_kind")? {
+                0 => JumpKind::Hop,
+                kind if kind > 0 => JumpKind::Forward,
+                _ => JumpKind::Back,
+            },
+            backflip: self.flag("backflip")?,
+            clock: self.clock()?,
+            health: self.number_or("health", FULL_HEALTH)?,
+            aim: GroundAim::from_units(self.number_or("aim", GroundAim::LEVEL.units())?),
+            power: Fixed::from_units(self.number_or("power", 0)?),
+            about_to_shoot: false,
+            frames_dying: 0,
+            weapon_in_use: self.weapon_in_use()?,
+            rope: self.rope_gear()?,
+        })
+    }
+
+    fn walk(&self) -> Result<Walk, String> {
+        Ok(Walk {
+            phase: self.fixed("walk_phase")?,
+            anchor: self.fixed("walk_anchor_x")?,
+            anchored_stride: self.number("walk_cycle")?,
+            direction: match self.number("walk_dir_last")? {
+                0 => None,
+                direction if direction < 0 => Some(Facing::Left),
+                _ => Some(Facing::Right),
+            },
+            distance: Fixed::from_units(self.number_or("walk_distance", 0)?),
+            started_at: self.number_or("walk_start_frame", 0)?,
+        })
+    }
+
+    /// The two columns above came later. Only games where walks need a pause depend on them.
+    pub fn knows_last_walk(&self) -> bool {
+        self.has("walk_distance") && self.has("walk_start_frame")
+    }
+
+    /// The value of a column that not all groups of cases have.
+    fn number_or(&self, column: &str, default: i32) -> Result<i32, String> {
+        if self.has(column) {
+            self.number(column)
+        } else {
+            Ok(default)
+        }
+    }
+
+    /// The words `walk` and `other` stand for no clock: a walk shows its own phase instead.
+    fn clock(&self) -> Result<Option<Clock>, String> {
+        let elapsed = self.fixed("clock")?;
+        Ok(find_by_word(&CLOCK_WORDS, self.text("clock_kind")?).map(|kind| Clock { kind, elapsed }))
+    }
+
+    /// The row's inputs and the facts the case gives for its frame.
+    ///
+    /// Runs without rope columns stop before the turn changes, and only tell whether a shot flies.
+    pub fn orders(&self) -> Result<Orders, String> {
+        let rope_run = self.describes_rope();
+        let count = |column| self.number(column).map(|count| count.max(0) as u32);
+        Ok(Orders {
+            controls: Controls {
+                left: self.flag("in_left")?,
+                right: self.flag("in_right")?,
+                up: self.flag("in_up")?,
+                down: self.flag("in_down")?,
+                face_left: self.flag("in_face_left")?,
+                face_right: self.flag("in_face_right")?,
+                no_turn: self.flag("in_no_turn")?,
+                fire: self.flag("in_fire")?,
+                fire_release: self.number_or("in_fire_up", 0)? > 0,
+                jumps: count("in_jump")?,
+                back_jumps: count("in_backjump")?,
+            },
+            situation: Situation {
+                has_turn: self.flag("has_turn")?,
+                turn_paused: self.flag("paused")?,
+                turn_ends: rope_run && self.flag("in_turn_end")?,
+                starts_dying: self.number_or("in_die", 0)? > 0,
+                turn_pauses: rope_run && self.flag("in_pause")?,
+                weapon: find_by_word(&WEAPON_WORDS, self.text("weapon")?).unwrap_or(Weapon::Other),
+                weapon_raised_when_idle: self.flag("weapon_raised")?,
+                recorded_shot: if rope_run { None } else { Some(self.flag("shot_flying")?) },
+                weapons_enabled: self.flag("weapons_on")?,
+                input_locked: self.flag("input_lock")?,
+            },
+        })
+    }
+}
+
+/// The value of a column that a case supplies, or `None` if `column` is not one: the reverse of
+/// [`Row::orders`].
+pub fn given_value(character: &Character, orders: &Orders, column: &str) -> Option<String> {
+    let Orders { controls, situation } = orders;
+    let number = match column {
+        "weapon" => return Some(word_for(&WEAPON_WORDS, situation.weapon).to_string()),
+        "list_index" => character.list_position,
+        "weapon_in_use" => character.weapon_in_use.into(),
+        "input_lock" => situation.input_locked.into(),
+        "has_turn" => situation.has_turn.into(),
+        "paused" => situation.turn_paused.into(),
+        "weapon_raised" => situation.weapon_raised_when_idle.into(),
+        "weapons_on" => situation.weapons_enabled.into(),
+        "in_left" => controls.left.into(),
+        "in_right" => controls.right.into(),
+        "in_up" => controls.up.into(),
+        "in_down" => controls.down.into(),
+        "in_face_left" => controls.face_left.into(),
+        "in_face_right" => controls.face_right.into(),
+        "in_jump" => controls.jumps as i32,
+        "in_backjump" => controls.back_jumps as i32,
+        "in_fire" => controls.fire.into(),
+        "in_fire_up" => controls.fire_release.into(),
+        "in_no_turn" => controls.no_turn.into(),
+        "in_pause" => situation.turn_pauses.into(),
+        "in_turn_end" => situation.turn_ends.into(),
+        "in_die" => situation.starts_dying.into(),
+        _ => return None,
+    };
+    Some(number.to_string())
+}
+
+/// What the simulation says about one character in one row.
+pub struct Prediction<'a> {
+    /// The character at the start of the row's frame.
+    pub character: &'a Character,
+    /// The character half a frame earlier: after its flight, before it obeyed any keys.
+    pub after_flight: &'a Character,
+    /// The case has the columns of a rope run.
+    pub rope_run: bool,
+    /// The character is still in the world.
+    pub present: bool,
+}
+
+impl Prediction<'_> {
+    /// The value of a column, or `None` for the columns that a case supplies rather than asks for.
+    /// A character that has left the world has nothing but zeros.
+    pub fn value(&self, column: &str) -> Option<String> {
+        let value = self.value_if_present(column)?;
+        Some(if self.present { value } else { "0".to_string() })
+    }
+
+    fn value_if_present(&self, column: &str) -> Option<String> {
+        let Prediction { character, after_flight, rope_run, present } = self;
+        let number = match column {
+            "present" => (*present).into(),
+            "state" => return Some(character.state.name().to_string()),
+            "mid_state" => return Some(after_flight.state.name().to_string()),
+            "clock_kind" => return Some(shown_clock(character).0.to_string()),
+            "clock" => shown_clock(character).1.units(),
+            "x" => character.position.x.units(),
+            "y" => character.position.y.units(),
+            "vx" => character.velocity.x.units(),
+            "vy" => character.velocity.y.units(),
+            "facing" => character.facing.sign(),
+            "facing_set_frame" => character.turned_by_contact_at,
+            "angle" => character.rotation.units(),
+            "in_water" => character.in_water.into(),
+            "gravity_applied" => character.gravity_applied.into(),
+            "rest_counter" => character.resting.into(),
+            "max_contact_vx" => character.hardest_contact.x.units(),
+            "max_contact_vy" => character.hardest_contact.y.units(),
+            "hard_landing" => character.hard_landing.into(),
+            "fall_hurt_gate" => character.fall_hurt,
+            "idle_count" => character.idle_frames,
+            "health" => character.health,
+            "aim" => character.aim.units(),
+            "power" => character.power.units(),
+            "walk_phase" => character.walk.phase.units(),
+            "walk_anchor_x" => character.walk.anchor.units(),
+            "walk_cycle" => character.walk.anchored_stride,
+            "walk_distance" => character.walk.distance.units(),
+            "walk_start_frame" => character.walk.started_at,
+            "walk_dir_last" => character.walk.direction.map_or(0, Facing::sign),
+            "jump_kind" => match character.jump_kind {
+                JumpKind::Forward => 1,
+                JumpKind::Back => -1,
+                JumpKind::Hop => 0,
+            },
+            "backflip" => character.backflip.into(),
+            "mid_x" => after_flight.position.x.units(),
+            "mid_y" => after_flight.position.y.units(),
+            "mid_vx" => after_flight.velocity.x.units(),
+            "mid_vy" => after_flight.velocity.y.units(),
+            _ if *rope_run => return rope_value(&character.rope, column),
+            _ => return None,
+        };
+        Some(number.to_string())
+    }
+}
+
+fn shown_clock(character: &Character) -> (&'static str, Fixed) {
+    match character.clock {
+        Some(clock) => (word_for(&CLOCK_WORDS, clock.kind), clock.elapsed),
+        None if character.state == State::Walking => ("walk", character.walk.phase),
+        None => ("other", Fixed::ZERO),
+    }
+}
+
+fn find_by_word<T: Copy>(words: &[(T, &str)], wanted: &str) -> Option<T> {
+    words.iter().find(|(_, word)| *word == wanted).map(|(meaning, _)| *meaning)
+}
+
+fn word_for<T: PartialEq>(words: &[(T, &'static str)], wanted: T) -> &'static str {
+    words.iter().find(|(meaning, _)| *meaning == wanted).map_or("other", |(_, word)| word)
+}

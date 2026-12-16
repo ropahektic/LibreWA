@@ -1,0 +1,31 @@
+[package]
+name = "loam"
+version = "0.1.0"
+edition = "2021"
+description = "A turn-based artillery game: characters, ropes and shots over land that bursts."
+publish = false
+
+[lib]
+name = "loam"
+path = "src/lib.rs"
+
+[[bin]]
+name = "loam"
+path = "src/bin/loam/main.rs"
+
+[workspace]
+members = ["play"]
+default-members = [".", "play"]
+
+# The simulation inside the playable page: small, since it is carried along as text.
+[profile.page]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# The tests draw whole maps and run the page's WebAssembly, which is slow without this.
+[profile.test]
+opt-level = 2

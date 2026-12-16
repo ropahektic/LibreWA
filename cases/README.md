@@ -1,0 +1,113 @@
+# Cases
+
+Recorded runs of one character, frame by frame, from recorded games. A run is cut before anything
+else can touch the character (another object near it, a blast, damage, water, a change of turn).
+
+- `1a-flight/` runs without inputs (flying, sliding, landing, standing still).
+- `1b-walk/` runs with inputs (walking, crouching, jumping).
+- `1c-rope/` runs with the rope: aiming, the shot, attaching, swinging, wrapping, reeling,
+  letting go, shooting again, and the flight and contact after.
+- `1e-schemes/` flight, walking and rope runs from games with other settings (options,
+  gravity, rope power and mode, limited rope shots, map borders, water heights).
+- `2a-bazooka/` one bazooka shot each: from the fire press to the row after the blast, with every
+  character in reach.
+- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a) the land after the last row.
+
+## File format
+
+`<id>.tsv`, tab separated, plain text.
+
+1. Lines `# key value`: values constant for the whole run (the land file, the land window, the
+   rules of the game). `land` names the `.pbm` in `land/`; `land_left`, `land_top` give the pixel
+   position of the image's top-left corner in the map. Everything outside the image is empty.
+2. One header row with the column names.
+3. One row per frame: the state at the start of the frame plus the inputs of that frame. Row N+1
+   is the answer for row N.
+
+Numbers are integers. Positions and speeds are 16.16 fixed point (65536 = 1 pixel); angles are
+in 1/65536 of a turn. Words are used for states and clock kinds. The land image is a binary PBM
+(P4), 1 = solid.
+
+## Columns
+
+- **Inputs** (`in_*`): events of this frame, counts (above 0 = happened / held). `in_left`,
+  `in_right`, `in_up`, `in_down`, `in_face_left`, `in_face_right`, `in_jump`, `in_backjump`,
+  `in_fire`, `in_no_turn`.
+- **Given facts** (read from the row, change only where a rule says so): `list_index`,
+  `input_lock`, `shot_flying`, `has_turn`, `paused`, `weapon` (`none`, `rope`, `other`),
+  `weapon_raised` (the selected weapon is one an idle character raises), `weapon_in_use` (a
+  weapon use is in progress), `weapons_on`.
+- **Predicted** (carried from frame to frame): every other column except `mid_*`.
+- **`mid_x`, `mid_y`, `mid_vx`, `mid_vy`, `mid_state`**: the character right after the movement
+  part of the previous frame, before inputs and behaviour. Row N+1 holds the mid values of the
+  frame that went from row N to row N+1; row 0 holds those of the frame before the run. They are
+  compared like the rest but not carried.
+- `state` and `mid_state` use the words of the specs; `other` is any state outside milestone 1.
+- `clock_kind` names which clock runs (`crouch`, `land_short`, `land_long`, `land_after_fire`,
+  `land_chute`, `getup`, `getup_long`, `getup_hard`, `walk`, `jump_after_fire`, else `other`);
+  `clock` is its value (0 for `other`).
+
+## Order of the inputs within a frame
+
+Measured over all rows with more than one kind of event: the order is always the same,
+**up, down, left, right, no turn, jump or back jump**, never reversed in any row. Fire never
+came together with jump, back jump or no turn, and jump never with back jump, so their relative
+order is not measured. Face events do not occur in these runs.
+
+## Commands
+
+A program under test answers two commands, each printing the header row and then one predicted
+row per row of the run except the last:
+
+- `step <run.tsv>`: predict row N+1 from the recorded row N (every frame starts from the truth).
+- `free <run.tsv>`: start from row 0 and keep going on your own predictions; only the inputs and
+  the given facts come from the file.
+
+A run counts as exact when every compared value of every frame matches.
+
+## Rope runs (`1c-rope/`)
+
+Extra header keys after the others: `rope_reach` (whole pixels), `rope_shots` (negative = no
+limit), `rope_aim_floor`, `rope_damping`, `aim_fold_rule`, `shot_clamp_rule`, `turn_end_hold`.
+
+Extra columns after `in_no_turn`: `aim`, `shot_tip`, `shot_dir`, `shot_reach`, `shots_left`,
+`rope_attached`, `push`, `rope_on`, `anchor_x`, `anchor_y`, `rope_len`, `links`, `links_mark`,
+`links_bend`, then the inputs `in_pause` and `in_turn_end`.
+
+- In rope runs `shot_flying` and all the rope columns are predicted (carried), except the two
+  inputs. `in_pause` / `in_turn_end` are 1 on row N when the turn becomes paused / ends at the
+  very end of frame N; `paused` / `has_turn` show it from row N + 1.
+- `links_mark` and `links_bend` list one value per link, `;` between. While no rope is attached
+  (`rope_on` 0) they are `-` and `anchor_x`, `anchor_y`, `rope_len`, `links` are 0; the two lists
+  are compared only while a rope is attached.
+- The land image of a rope run covers everything the run can reach: every run was checked by
+  playing it again with all land outside the image removed.
+
+## Runs with other settings (`1e-schemes/`)
+
+Every run has the rope header keys and columns of `1c-rope/` (rope runs or not), and one more
+header key, `kind`: `flight`, `walk` or `rope` (which of the three kinds of run it is). The
+header keys differ between runs here: read them per run, none is fixed. Two more carried
+columns right after `walk_cycle`: `walk_distance` (x moved since the walk last restarted, 16.16)
+and `walk_start_frame` (the `frame` of that restart).
+
+## Bazooka shots (`2a-bazooka/`)
+
+Columns as 05 "Shot runs": `frame`, the projectile columns, then one group per character with the
+prefix `c0_`, `c1_`, ... The numbers follow the order of the behaviour steps (team by team, each
+team's characters in turn) and belong to one character for the whole run; `c<k>_list_index` gives
+the body list order. Each group has the rope-run columns plus `health`, `power`, `in_fire_up`; in
+runs from games with a walk delay also `walk_distance` and `walk_start_frame` (as 1e). Header keys:
+those of `1c-rope/` plus `wind`, `carve_left`, `carve_top`, `carve_right`, `carve_bottom`,
+`land_indestructible`, `bodies` (the number of character groups).
+
+- Every run starts on the row of the fire press (no run starts while charging). Only the shooter
+  has inputs. `p_mid_x`, `p_mid_y` on row N + 1 are the projectile's place after frame N's
+  physics pass; 0 on the row where it first appears. `blast` is 1 on the row after the blast's
+  frame (the last row).
+- The land image covers every character's place, every projectile place and the whole crater.
+  The judge compares the land after the last row with `land/<id>.after.pbm` (`--land-after
+  <file>` on `step` and `free`), as its own line, apart from the columns.
+- Every run was played again with every other body moved away and the land outside the image
+  removed; nothing changed. No other kind of body, grave or other projectile is in the scene.
+- `health` is compared on every row. The other characters' input columns are all 0.

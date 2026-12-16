@@ -1,0 +1,42 @@
+//! The columns of shot runs that belong to no character: the projectile and its blast.
+
+use crate::columns::Row;
+use loam::{Projectile, Vector, World};
+
+impl Row<'_> {
+    /// The projectile at the start of the row's frame, if there is one.
+    pub fn projectile(&self) -> Result<Option<Projectile>, String> {
+        if !self.has("p_on") || !self.flag("p_on")? {
+            return Ok(None);
+        }
+        Ok(Some(Projectile {
+            position: Vector::new(self.fixed("p_x")?, self.fixed("p_y")?),
+            velocity: Vector::new(self.fixed("p_vx")?, self.fixed("p_vy")?),
+            in_water: self.flag("p_in_water")?,
+            fuse: self.number("p_fuse")?,
+            // A spent projectile does not live to see the next row.
+            spent: false,
+        }))
+    }
+}
+
+/// The value of a projectile column, or `None` if `column` is not one. `flown_to` is where the
+/// projectile's flight of this frame ended, also if it then went off.
+pub fn projectile_value(world: &World, flown_to: Option<Vector>, column: &str) -> Option<String> {
+    let projectile = world.projectiles().next();
+    let shown = |value: fn(&Projectile) -> i32| projectile.map_or(0, value);
+    let number = match column {
+        "p_on" => projectile.is_some().into(),
+        "p_x" => shown(|projectile| projectile.position.x.units()),
+        "p_y" => shown(|projectile| projectile.position.y.units()),
+        "p_vx" => shown(|projectile| projectile.velocity.x.units()),
+        "p_vy" => shown(|projectile| projectile.velocity.y.units()),
+        "p_in_water" => shown(|projectile| projectile.in_water.into()),
+        "p_fuse" => shown(|projectile| projectile.fuse),
+        "p_mid_x" => flown_to.map_or(0, |place| place.x.units()),
+        "p_mid_y" => flown_to.map_or(0, |place| place.y.units()),
+        "blast" => (!world.blasts.is_empty()).into(),
+        _ => return None,
+    };
+    Some(number.to_string())
+}

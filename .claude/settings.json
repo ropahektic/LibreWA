@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": ["WebFetch", "WebSearch", "Skill"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": ".*", "hooks": [ { "type": "command", "command": "\"C:/Program Files/Inkscape/bin/python.exe\" C:/loam/.claude/hooks/wall.py" } ] }
+    ]
+  }
+}

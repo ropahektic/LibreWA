@@ -1,0 +1,441 @@
+//! The last part of a frame: the character does what its state and the held keys call for.
+//!
+//! Rules: specs/03-standing-walking-jumping.md; shooting in 06, dying in 08.
+
+use crate::aim::GroundAim;
+use crate::bazooka;
+use crate::character::{Character, State};
+use crate::contact::direction_of_motion;
+use crate::controls::{Orders, Situation, Vertical, Weapon};
+use crate::fixed::Fixed;
+use crate::jumping::take_off;
+use crate::projectile::Projectile;
+use crate::rope::keys::{fall_off, pull, stop_beside_map};
+use crate::rope::shot::fly_shot;
+use crate::rules::Rules;
+use crate::walking::walk;
+use crate::world::Scene;
+
+/// Falling this fast, a character loses control and tumbles.
+const TUMBLING_FALL_SPEED: Fixed = Fixed::from_pixels(8);
+/// After this many idle frames a standing character raises its weapon.
+const IDLE_FRAMES_BEFORE_AIMING: i32 = 25;
+/// So many frames after it has begun to die, a character goes off.
+const FRAMES_OF_DYING: i32 = 86;
+
+/// What a character may do that reaches beyond itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Shoots(Projectile),
+    /// It goes off, and is gone.
+    Dies,
+}
+
+/// Goes through what one character does in a frame, and returns what the world has to see to. The
+/// order of these parts matters: swapping any two changes what the character does.
+pub fn act(character: &mut Character, orders: &Orders, scene: &Scene) -> Option<Deed> {
+    fly_shot(character, scene);
+    count_idle_frame(character, &orders.situation, scene.rules);
+    character.run_clock();
+    drown_below_kill_line(character, scene.rules);
+    lose_control_when_falling_fast(character, scene);
+    follow_direction_keys(character, orders, scene);
+    let deed = take_time(character);
+    move_on_to_next_state(character, &orders.situation);
+    react_to_moving_or_stopping(character);
+    if character.state == State::Rope {
+        stop_beside_map(character, scene.rules);
+    }
+    deed
+}
+
+fn drown_below_kill_line(character: &mut Character, rules: &Rules) {
+    if character.position.y.pixel() >= rules.kill_row {
+        character.rope.chain = None;
+        character.enter(State::Drowning);
+        character.health = 0;
+    }
+}
+
+/// Shooting and dying take their frames, whatever the player does.
+fn take_time(character: &mut Character) -> Option<Deed> {
+    match character.state {
+        State::Charging => {
+            bazooka::charge(character);
+            None
+        }
+        State::Firing => bazooka::fire(character).map(Deed::Shoots),
+        State::AfterShot => {
+            character.enter(State::IdleD);
+            None
+        }
+        State::IdleD => {
+            // A bazooka has one shot per turn. A weapon with more to come would stay raised.
+            character.stand();
+            None
+        }
+        State::Dying => {
+            character.frames_dying += 1;
+            (character.frames_dying == FRAMES_OF_DYING).then_some(Deed::Dies)
+        }
+        _ => None,
+    }
+}
+
+/// What the game around the character has in store for it at the end of the frame.
+pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &Rules) {
+    if situation.turn_pauses && character.state == State::Rope {
+        fall_off(character, rules);
+    }
+    if situation.starts_dying {
+        character.start_dying();
+    }
+    if situation.turn_ends {
+        character.end_shot();
+        character.rope.attached_this_turn &= rules.rope.mark_outlives_turn;
+    }
+}
+
+fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Rules) {
+    let at_play = situation.has_turn && !situation.turn_paused;
+    if !at_play || character.weapon_in_use || character.is_moving() {
+        return;
+    }
+    character.idle_frames += 1;
+    let bored = character.idle_frames >= IDLE_FRAMES_BEFORE_AIMING;
+    let armed = situation.weapon_raised_when_idle && situation.weapons_enabled;
+    if bored && armed && matches!(character.state, State::Standing | State::StandingB) {
+        raise_weapon(character, situation, rules);
+    }
+}
+
+/// Starts aiming. A rope that is taken up from rest is first brought into the range that can be
+/// aimed at.
+fn raise_weapon(character: &mut Character, situation: &Situation, rules: &Rules) {
+    let from_rest =
+        matches!(character.state, State::Standing | State::StandingB | State::StopPause);
+    match situation.weapon {
+        Weapon::Bazooka => character.raise_bazooka(),
+        Weapon::Rope if from_rest => {
+            character.aim = character.aim.settled(rules.rope.aim_floor);
+            character.enter(State::Aiming);
+        }
+        _ => character.enter(State::Aiming),
+    }
+}
+
+fn is_shot_flying(character: &Character, situation: &Situation) -> bool {
+    situation.recorded_shot.unwrap_or(character.rope.shot_flying)
+}
+
+/// Up and down aim the rope or the bazooka, the latter even while it charges.
+fn move_aim(character: &mut Character, step: Vertical, situation: &Situation, rules: &Rules) {
+    let floor = match situation.weapon {
+        Weapon::Rope => rules.rope.aim_floor,
+        Weapon::Bazooka => GroundAim::STRAIGHT_DOWN,
+        Weapon::None | Weapon::Other => return,
+    };
+    if character.state.is_preparing_shot() {
+        // The game around the character may have taken the weapon away.
+        if !character.weapon_in_use {
+            return;
+        }
+    } else {
+        if !situation.weapons_enabled || character.weapon_in_use {
+            return;
+        }
+        if character.state != State::Aiming {
+            raise_weapon(character, situation, rules);
+        }
+    }
+    let moved = match step {
+        Vertical::Up => character.aim.notch_up(),
+        Vertical::Down => character.aim.notch_down(),
+    };
+    character.aim = moved.settled(floor);
+}
+
+fn lose_control_when_falling_fast(character: &mut Character, scene: &Scene) {
+    if matches!(character.state, State::Jumping | State::Falling | State::Sliding) {
+        character.fall_hurt = scene.rules.fall_damage;
+        if character.velocity.y >= TUMBLING_FALL_SPEED {
+            character.tumble();
+        }
+    }
+}
+
+fn follow_direction_keys(character: &mut Character, orders: &Orders, scene: &Scene) {
+    let Orders { controls, situation } = orders;
+    if character.state == State::Rope {
+        return pull(character, controls, scene);
+    }
+    if let (None, Some(step), true) =
+        (controls.direction(), controls.vertical(), character.state.is_preparing_shot())
+    {
+        return move_aim(character, step, situation, scene.rules);
+    }
+    // A character waits for its rope shot.
+    if !character.state.is_idle() || is_shot_flying(character, situation) {
+        return;
+    }
+    if let Some(direction) = controls.direction() {
+        walk(character, direction, !controls.no_turn, situation.input_locked, scene);
+        return;
+    }
+    if character.state == State::Walking {
+        character.stand();
+    }
+    if let Some(step) = controls.vertical() {
+        move_aim(character, step, situation, scene.rules);
+    }
+}
+
+/// States that end by themselves.
+fn move_on_to_next_state(character: &mut Character, situation: &Situation) {
+    let clock_finished = character.clock.is_some_and(|clock| clock.is_finished());
+    match character.state {
+        State::Crouch if clock_finished => take_off(character),
+        State::Landing | State::GettingUp if clock_finished => character.finish_recovery(),
+        State::Sliding if !character.is_moving() => character.get_up_from_slide(),
+        State::RopeShot if !is_shot_flying(character, situation) => match situation.weapon {
+            Weapon::None => character.stand(),
+            _ => character.enter(State::Aiming),
+        },
+        State::Blown => {
+            if let Some(direction) = direction_of_motion(character) {
+                character.facing = direction;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Flight ends when the character has stopped; anything on the ground ends when it moves.
+fn react_to_moving_or_stopping(character: &mut Character) {
+    use State::*;
+    let moving = character.is_moving();
+    match character.state {
+        Jumping | Falling | Tumbling | Blown | RopeFall if !moving => {
+            character.stand();
+            if !character.rope.shot_flying {
+                character.rope.attached_this_turn = false;
+            }
+        }
+        Crouch | Landing | GettingUp | RopeShot | Charging | Firing | AfterShot | IdleD
+            if moving =>
+        {
+            character.enter(Falling)
+        }
+        state if state.is_idle() && moving => character.enter(Falling),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::angle::Angle;
+    use crate::character::Facing;
+    use crate::controls::Controls;
+    use crate::land::tests::{flat_floor, land_where};
+    use crate::rope::shot::Shot;
+    use crate::vector::Vector;
+    use crate::world::World;
+
+    fn with_rope(controls: Controls) -> Orders {
+        let situation = Situation {
+            has_turn: true,
+            weapon: Weapon::Rope,
+            weapons_enabled: true,
+            ..Situation::default()
+        };
+        Orders { controls, situation }
+    }
+
+    fn standing_in_row_170() -> Character {
+        Character::standing_at(Vector::ZERO.offset_pixels(500, 170), Facing::Right)
+    }
+
+    #[test]
+    fn the_first_step_of_the_aim_starts_from_a_notch() {
+        let aim_after = |state, aim, controls| {
+            let mut character = standing_in_row_170();
+            character.state = state;
+            character.aim = GroundAim::from_units(aim);
+            let (land, rules) = (flat_floor(), Rules::default());
+            let scene = Scene { frame: 1, land: &land, rules: &rules };
+            follow_direction_keys(&mut character, &with_rope(controls), &scene);
+            assert_eq!(character.state, State::Aiming);
+            character.aim.units()
+        };
+        let up = Controls { up: true, ..Controls::default() };
+        let down = Controls { down: true, ..Controls::default() };
+        assert_eq!(aim_after(State::Walking, 40000, up), 39936 + 512);
+        assert_eq!(aim_after(State::Standing, 100, up), 32768 + 512);
+        assert_eq!(aim_after(State::Aiming, 100, up), 32768);
+        assert_eq!(aim_after(State::Standing, 65536, up), 65536);
+        assert_eq!(aim_after(State::Standing, 40960, down), 40960 - 512);
+    }
+
+    #[test]
+    fn an_idle_character_raises_only_some_weapons_and_none_while_busy() {
+        let after_25th_frame = |weapon_raised_when_idle, weapon_in_use| {
+            let mut character = standing_in_row_170();
+            character.idle_frames = 24;
+            character.weapon_in_use = weapon_in_use;
+            let situation = Situation {
+                has_turn: true,
+                weapon: Weapon::Other,
+                weapons_enabled: true,
+                weapon_raised_when_idle,
+                ..Situation::default()
+            };
+            count_idle_frame(&mut character, &situation, &Rules::default());
+            (character.state, character.idle_frames)
+        };
+        assert_eq!(after_25th_frame(true, false), (State::Aiming, 25));
+        assert_eq!(after_25th_frame(false, false), (State::Standing, 25));
+        assert_eq!(after_25th_frame(true, true), (State::Standing, 24));
+    }
+
+    #[test]
+    fn a_busy_character_neither_aims_nor_fires_the_rope() {
+        let mut character = standing_in_row_170();
+        let (land, rules) = (flat_floor(), Rules::default());
+        let scene = Scene { frame: 1, land: &land, rules: &rules };
+        let orders = with_rope(Controls { up: true, fire: true, ..Controls::default() });
+        character.weapon_in_use = true;
+        crate::controls::obey(&mut character, &orders, &rules);
+        follow_direction_keys(&mut character, &orders, &scene);
+        assert_eq!((character.state, character.rope.shot_flying), (State::Standing, false));
+    }
+
+    #[test]
+    fn a_standing_character_ignores_all_directions_while_its_shot_flies() {
+        let mut character = standing_in_row_170();
+        character.rope.shot_flying = true;
+        let before = character.clone();
+        let (land, rules) = (flat_floor(), Rules::default());
+        let scene = Scene { frame: 1, land: &land, rules: &rules };
+        let held = Controls { up: true, right: true, ..Controls::default() };
+        for controls in [held, Controls { right: false, ..held }] {
+            follow_direction_keys(&mut character, &with_rope(controls), &scene);
+            assert_eq!(character, before);
+        }
+    }
+
+    #[test]
+    fn a_character_shoots_swings_lets_go_and_shoots_again() {
+        let land = land_where(|_, row| row >= 177 || row <= 100);
+        let mut character = standing_in_row_170();
+        character.aim = GroundAim::STRAIGHT_UP;
+        let mut world = World::new(Rules::default(), land, vec![character]);
+        let mut play = |controls: Controls, frames: usize| {
+            for _ in 0..frames {
+                world = world.clone().advance(&[with_rope(controls)]);
+            }
+            world.character(0).clone()
+        };
+        let nothing = Controls::default();
+        let fire = Controls { fire: true, ..nothing };
+        let up = Controls { up: true, ..nothing };
+        let right = Controls { right: true, ..nothing };
+        let let_go_and_fire = Controls { jumps: 1, ..fire };
+
+        // The ceiling is 70 pixels away: the fourth frame of the shot gets there.
+        assert_eq!(play(fire, 1).state, State::RopeShot);
+        assert_eq!(play(nothing, 2).state, State::RopeShot);
+        assert_eq!(play(nothing, 1).state, State::Rope);
+        let reeled_in = play(up, 5);
+        assert_eq!(reeled_in.rope.chain.as_ref().unwrap().length, Fixed::from_pixels(50));
+        let swinging = play(right, 10);
+        assert!(swinging.position.x > reeled_in.position.x);
+
+        let falling = play(let_go_and_fire, 1);
+        assert_eq!((falling.state, &falling.rope.chain), (State::RopeFall, &None));
+        assert!(falling.rope.shot_flying);
+        assert!(falling.velocity.x > Fixed::ZERO);
+        let caught = play(nothing, 3);
+        assert_eq!(caught.state, State::Rope);
+        assert!(caught.rope.chain.unwrap().anchor.x > Fixed::from_pixels(500));
+    }
+
+    /// State, idle count and weapon use one frame after `character` gets `controls`, under a
+    /// ceiling whose lowest row is `ceiling`.
+    fn after_a_frame(character: Character, controls: Controls, ceiling: i32) -> (State, i32, bool) {
+        let land = land_where(move |_, row| row >= 177 || row <= ceiling);
+        let world = World::new(Rules::default(), land, vec![character]);
+        let after = world.advance(&[with_rope(controls)]).character(0).clone();
+        (after.state, after.idle_frames, after.weapon_in_use)
+    }
+
+    /// Looks straight up, one frame after the last key.
+    fn aiming_up() -> Character {
+        let mut character = standing_in_row_170();
+        character.state = State::Aiming;
+        character.idle_frames = 1;
+        character.aim = GroundAim::STRAIGHT_UP;
+        character
+    }
+
+    /// Waits for a shot that is `pixels` long and goes straight up.
+    fn waiting_for_shot(pixels: i32) -> Character {
+        let mut character = aiming_up();
+        character.enter(State::RopeShot);
+        character.idle_frames = 0;
+        character.rope.shot = Shot::start(Angle::HALF_TURN, Fixed::from_pixels(462));
+        character.rope.shot.length = Fixed::from_pixels(pixels);
+        character.rope.shot_flying = true;
+        character
+    }
+
+    #[test]
+    fn a_character_is_busy_from_the_shot_until_the_rope_holds() {
+        let nothing = Controls::default();
+        let fire = Controls { fire: true, ..nothing };
+        assert_eq!(after_a_frame(aiming_up(), fire, 120), (State::RopeShot, 0, true));
+        assert_eq!(after_a_frame(waiting_for_shot(40), nothing, 120), (State::Rope, 1, false));
+        assert_eq!(after_a_frame(aiming_up(), fire, 155), (State::Rope, 1, false));
+    }
+
+    #[test]
+    fn a_miss_frees_a_waiting_character_only_as_it_stops_waiting() {
+        let after = after_a_frame(waiting_for_shot(450), Controls::default(), -1);
+        assert_eq!(after, (State::Aiming, 0, false));
+        // One that does not wait is free at once.
+        let mut stander = waiting_for_shot(450);
+        stander.state = State::Standing;
+        let after = after_a_frame(stander, Controls::default(), -1);
+        assert_eq!(after, (State::Standing, 1, false));
+    }
+
+    #[test]
+    fn taking_off_with_a_shot_in_the_air_is_a_weapon_use() {
+        let mut jumper = standing_in_row_170();
+        take_off(&mut jumper);
+        assert!(!jumper.weapon_in_use);
+        jumper.rope.shot_flying = true;
+        take_off(&mut jumper);
+        assert!(jumper.weapon_in_use);
+        jumper.end_shot();
+        assert!(!jumper.weapon_in_use);
+    }
+
+    #[test]
+    fn the_end_of_a_turn_may_clear_the_rope_mark_but_a_pause_does_not() {
+        let mut character = standing_in_row_170();
+        character.state = State::RopeFall;
+        character.rope.attached_this_turn = true;
+        let paused = Situation { turn_pauses: true, ..Situation::default() };
+        react_to_turn(&mut character, &paused, &Rules::default());
+        assert_eq!(character.state, State::RopeFall);
+        assert!(character.rope.attached_this_turn);
+        let ended = Situation { turn_ends: true, ..Situation::default() };
+        let mut lasting = Rules::default();
+        lasting.rope.mark_outlives_turn = true;
+        react_to_turn(&mut character, &ended, &lasting);
+        assert!(character.rope.attached_this_turn);
+        react_to_turn(&mut character, &ended, &Rules::default());
+        assert!(!character.rope.attached_this_turn);
+    }
+}

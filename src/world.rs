@@ -1,0 +1,460 @@
+//! Everything in a game, and the order in which a frame happens.
+//!
+//! Rules: specs/08-bodies-after-the-shot.md.
+
+use crate::behaviour::{self, Deed};
+use crate::blast::Blast;
+use crate::bodies::{Bodies, Body};
+use crate::character::{Character, State};
+use crate::controls::{self, Orders};
+use crate::flight;
+use crate::grave::Grave;
+use crate::land::Land;
+use crate::projectile::{Fate, Projectile};
+use crate::rules::Rules;
+
+/// The world is settled once nothing has happened in it for this many frames.
+const FRAMES_TO_SETTLE: i32 = 12;
+
+/// The whole state of a game. The next state depends on this and on the players' orders, and on
+/// nothing else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct World {
+    /// Frames since the game began; 50 of them make a second.
+    pub frame: i32,
+    pub rules: Rules,
+    pub land: Land,
+    pub bodies: Bodies,
+    /// How many frames the world still needs to settle if nothing happens in them.
+    pub unrest: i32,
+    /// What went off in the latest frame. Nothing in the game depends on it: it is for those who
+    /// watch.
+    pub blasts: Vec<Blast>,
+}
+
+/// What a body can see of the world while it moves.
+#[derive(Clone, Copy, Debug)]
+pub struct Scene<'a> {
+    pub frame: i32,
+    pub land: &'a Land,
+    pub rules: &'a Rules,
+}
+
+impl World {
+    pub fn new(rules: Rules, land: Land, characters: Vec<Character>) -> World {
+        let bodies = Bodies::new(characters);
+        World { frame: 0, rules, land, bodies, unrest: 0, blasts: Vec::new() }
+    }
+
+    pub fn characters(&self) -> impl Iterator<Item = &Character> {
+        self.bodies.characters()
+    }
+
+    pub fn projectiles(&self) -> impl Iterator<Item = &Projectile> {
+        self.bodies.projectiles()
+    }
+
+    /// The character with this number.
+    pub fn character(&self, number: usize) -> &Character {
+        &self.bodies.characters[number]
+    }
+
+    pub fn character_mut(&mut self, number: usize) -> &mut Character {
+        &mut self.bodies.characters[number]
+    }
+
+    /// Nobody has done anything for a while, and nothing is in the air.
+    pub fn is_settled(&self) -> bool {
+        self.unrest == 0
+    }
+
+    /// The character without health that is the next to die, now or once the world has settled: the
+    /// leftmost one.
+    pub fn next_to_die(&self) -> Option<usize> {
+        let doomed = |&number: &usize| {
+            self.character(number).health == 0 && self.character(number).state != State::Dying
+        };
+        self.bodies
+            .acting()
+            .into_iter()
+            .filter(doomed)
+            .min_by_key(|&number| self.character(number).position.x)
+    }
+
+    /// The world one frame later. `orders` holds one entry per character, by number.
+    pub fn advance(self, orders: &[Orders]) -> World {
+        self.after_flight(orders).after_orders(orders)
+    }
+
+    /// The first half of a frame: everything moves, one body after the other. Keys pressed in this
+    /// frame play no part yet; only who has the turn does.
+    pub fn after_flight(mut self, orders: &[Orders]) -> World {
+        self.unrest = (self.unrest - 1).max(0);
+        // Whoever goes to the end of the list in the meantime still moves only once.
+        let mut has_moved = vec![false; self.bodies.characters.len()];
+        let mut index = 0;
+        while index < self.bodies.list.len() {
+            // A projectile runs into characters where their own move of this frame left them.
+            let obstacles = match self.bodies.list[index] {
+                Body::Projectile(_) => self.bodies.character_positions(),
+                _ => Vec::new(),
+            };
+            let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules };
+            match &mut self.bodies.list[index] {
+                &mut Body::Character(number) => {
+                    let is_dying = self.bodies.characters[number].state == State::Dying;
+                    if !std::mem::replace(&mut has_moved[number], true) && !is_dying {
+                        flight::fly(&mut self.bodies, number, orders, &scene);
+                    }
+                }
+                Body::Projectile(projectile) => projectile.fly(&obstacles, &scene),
+                Body::Grave(grave) => grave.fly(&self.land, &self.rules),
+                Body::Empty => {}
+            }
+            index += 1;
+        }
+        self
+    }
+
+    /// The second half of a frame: characters obey their orders, projectiles go off, and then the
+    /// characters act and change state. Characters take turns by number, not by place in the list.
+    pub fn after_orders(mut self, orders: &[Orders]) -> World {
+        for number in self.bodies.acting() {
+            self.obey(number, &orders[number]);
+        }
+        self.run_projectiles();
+        for number in self.bodies.acting() {
+            self.act(number, &orders[number]);
+        }
+        self.look_after_graves();
+        self.bodies.close_gaps();
+        self.frame = self.frame.wrapping_add(1);
+        self
+    }
+
+    /// One character does what its pressed keys ask for.
+    fn obey(&mut self, number: usize, orders: &Orders) {
+        let shot = controls::obey(&mut self.bodies.characters[number], orders, &self.rules);
+        self.bodies.regroup(number);
+        if let Some(projectile) = shot {
+            self.bodies.add_projectile(projectile);
+        }
+    }
+
+    /// One character does what its state calls for, and the world sees to what comes of it.
+    fn act(&mut self, number: usize, orders: &Orders) {
+        let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules };
+        let character = &mut self.bodies.characters[number];
+        let deed = behaviour::act(character, orders, &scene);
+        behaviour::react_to_turn(character, &orders.situation, &self.rules);
+        let (is_active, is_lost) = (character.is_active(), character.state == State::Drowning);
+        if is_active {
+            self.unrest = FRAMES_TO_SETTLE;
+        }
+        self.bodies.regroup(number);
+        match deed {
+            Some(Deed::Shoots(projectile)) => self.bodies.add_projectile(projectile),
+            Some(Deed::Dies) => self.end_life(number),
+            None => {}
+        }
+        if is_lost {
+            self.bodies.remove_character(number);
+        }
+    }
+
+    /// The character goes off and leaves a grave. The blast may set others going, who then come
+    /// before the grave in the list.
+    fn end_life(&mut self, number: usize) {
+        let place = self.bodies.characters[number].position;
+        self.set_off(Blast::of_death(place));
+        self.bodies.remove_character(number);
+        self.bodies.add_grave(Grave::rising_from(place));
+    }
+
+    /// Graves that fall into the water are gone. The world waits for the others to come to rest.
+    fn look_after_graves(&mut self) {
+        for body in &mut self.bodies.list {
+            match body {
+                Body::Grave(grave) if grave.position.y.pixel() >= self.rules.kill_row => {
+                    *body = Body::Empty;
+                }
+                Body::Grave(grave) if !grave.resting => self.unrest = FRAMES_TO_SETTLE,
+                _ => {}
+            }
+        }
+    }
+
+    /// Lets every projectile fly on, sink or go off.
+    fn run_projectiles(&mut self) {
+        self.blasts.clear();
+        for index in 0..self.bodies.list.len() {
+            let Body::Projectile(projectile) = &mut self.bodies.list[index] else {
+                continue;
+            };
+            self.unrest = FRAMES_TO_SETTLE;
+            match projectile.act(&self.land, &self.rules) {
+                Fate::FliesOn => {}
+                Fate::Sinks => self.bodies.list[index] = Body::Empty,
+                Fate::GoesOff(blast) => {
+                    self.bodies.list[index] = Body::Empty;
+                    self.set_off(blast);
+                }
+            }
+        }
+    }
+
+    fn set_off(&mut self, blast: Blast) {
+        blast.dig(&mut self.land);
+        for number in self.bodies.acting() {
+            blast.hit(&mut self.bodies.characters[number], &self.rules);
+            self.bodies.regroup(number);
+        }
+        self.blasts.push(blast);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bodies::Standing;
+    use crate::character::Facing;
+    use crate::controls::{Controls, Situation};
+    use crate::fixed::Fixed;
+    use crate::land::tests::{flat_floor, land_where};
+    use crate::vector::Vector;
+
+    fn world_with(land: Land, character: Character) -> World {
+        World::new(Rules::default(), land, vec![character])
+    }
+
+    fn standing_at(column: i32) -> Character {
+        Character::standing_at(Vector::ZERO.offset_pixels(column, 170), Facing::Right)
+    }
+
+    fn press(controls: Controls) -> [Orders; 1] {
+        [Orders { controls, situation: Situation::default() }]
+    }
+
+    /// How many frames the character shows `state`, starting with the next one.
+    fn frames_in(state: State, mut world: World) -> (usize, World) {
+        let mut frames = 0;
+        while world.character(0).state == state {
+            world = world.advance(&press(Controls::default()));
+            frames += 1;
+        }
+        (frames, world)
+    }
+
+    #[test]
+    fn a_jump_crouches_flies_lands_and_stands() {
+        let jump = press(Controls { jumps: 1, ..Controls::default() });
+        let world = world_with(flat_floor(), standing_at(100)).advance(&jump);
+        let (crouched, world) = frames_in(State::Crouch, world);
+        assert_eq!(crouched, 20);
+        assert_eq!(world.character(0).position, Vector::ZERO.offset_pixels(100, 170));
+        let (_, world) = frames_in(State::Jumping, world);
+        let (landed, world) = frames_in(State::Landing, world);
+        assert_eq!(landed, 12);
+        let stander = world.character(0);
+        assert_eq!(stander.state, State::Standing);
+        assert!(stander.position.x.pixel() > 100);
+
+        // The finished clock can still be seen for this one frame.
+        assert_eq!(stander.clock.unwrap().elapsed, Fixed::from_units(70954));
+        let world = world.advance(&press(Controls::default()));
+        assert_eq!(world.character(0).clock, None);
+    }
+
+    #[test]
+    fn walking_off_an_edge_falls_two_frames_later() {
+        // Anchored at row 176, the widest rows of the outline just rest on the corner.
+        let ledge = land_where(|column, row| row >= 177 && column >= 617);
+        let walker = Character::standing_at(Vector::ZERO.offset_pixels(613, 176), Facing::Left);
+        let left = press(Controls { left: true, ..Controls::default() });
+
+        let world = world_with(ledge, walker).advance(&left);
+        let paused = world.character(0).clone();
+        assert_eq!((paused.state, paused.position.x.pixel()), (State::StopPause, 612));
+        assert_eq!(paused.velocity, Vector::ZERO);
+
+        let fallen = world.advance(&left).character(0).clone();
+        assert_eq!((fallen.state, fallen.position.x.pixel()), (State::Falling, 611));
+        assert_eq!(fallen.velocity.y, Rules::default().gravity);
+        assert_eq!(fallen.position.y - paused.position.y, Fixed::from_units(15728));
+    }
+
+    #[test]
+    fn a_long_fall_turns_into_a_tumble() {
+        let mut faller = standing_at(100);
+        faller.position.y = Fixed::ZERO;
+        faller.state = State::Falling;
+        faller.velocity.y = Fixed::from_units(524288 - 15728);
+        let world = world_with(flat_floor(), faller).advance(&press(Controls::default()));
+        assert_eq!(world.character(0).state, State::Tumbling);
+    }
+
+    #[test]
+    fn characters_act_by_number_and_not_by_place() {
+        let mut world =
+            World::new(Rules::default(), flat_floor(), [100, 200].map(standing_at).to_vec());
+        for (number, place) in [(0, 2), (1, 1)] {
+            let shooter = world.character_mut(number);
+            (shooter.state, shooter.about_to_shoot, shooter.list_position) =
+                (State::Firing, true, place);
+        }
+        world.bodies.sort_by_place();
+        assert_eq!(world.bodies.list, [Body::Character(1), Body::Character(0)]);
+        let world = world.advance(&[Orders::default(); 2]);
+        let columns: Vec<i32> = world.projectiles().map(|shot| shot.position.x.pixel()).collect();
+        assert_eq!(columns, [114, 214]);
+    }
+
+    #[test]
+    fn a_thrown_shooter_moves_behind_its_shot_only_if_it_changes_its_group() {
+        let characters = [100, 200].map(standing_at).to_vec();
+        let mut world = World::new(Rules::default(), flat_floor(), characters);
+        let shooter = world.character_mut(0);
+        (shooter.state, shooter.about_to_shoot) = (State::Firing, true);
+        let mut world = world.advance(&[Orders::default(); 2]);
+        let places = |world: &World| [0, 1].map(|number| world.character(number).list_position);
+        assert_eq!(places(&world), [1, 2]);
+
+        // The blast throws both, but the shooter was in the flying group already.
+        world.set_off(Blast::of_bazooka(Vector::ZERO.offset_pixels(150, 170)));
+        assert!([0, 1].iter().all(|&number| world.character(number).health < 100));
+        assert_eq!(places(&world), [1, 4]);
+        assert_eq!(world.bodies.list[1], Body::Empty);
+        world.bodies.close_gaps();
+        assert_eq!(places(&world), [1, 3]);
+        assert_eq!(world.bodies.standing(0), Standing::BeforeProjectiles);
+        assert_eq!(world.bodies.standing(1), Standing::BehindProjectiles);
+    }
+
+    #[test]
+    fn the_world_settles_12_frames_after_the_last_action() {
+        let wait = |mut world: World| {
+            let mut quiet_frames = 0;
+            while !world.is_settled() {
+                let was_active =
+                    world.character(0).is_active() || world.projectiles().next().is_some();
+                quiet_frames = if was_active { 1 } else { quiet_frames + 1 };
+                world = world.advance(&press(Controls::default()));
+            }
+            quiet_frames
+        };
+        let fresh = world_with(flat_floor(), standing_at(100));
+        assert!(fresh.is_settled());
+        let walking =
+            fresh.clone().advance(&press(Controls { right: true, ..Controls::default() }));
+        assert!(walking.is_settled(), "a walk is nothing to wait for");
+        let jump = fresh.advance(&press(Controls { jumps: 1, ..Controls::default() }));
+        assert_eq!(jump.unrest, 12);
+        assert_eq!(wait(jump), 12);
+    }
+
+    #[test]
+    fn the_water_takes_all_health_and_the_character_too() {
+        let mut faller = standing_at(100);
+        (faller.state, faller.velocity.y) = (State::Falling, Fixed::from_pixels(5));
+        let rules = Rules { kill_row: 173, ..Rules::default() };
+        let world = World::new(rules, Land::empty(1000, 400), vec![faller, standing_at(300)]);
+        let world = world.advance(&[Orders::default(); 2]);
+        assert!(!world.bodies.is_present(0) && world.bodies.is_present(1));
+        assert_eq!((world.character(0).state, world.character(0).health), (State::Drowning, 0));
+        assert_eq!(world.character(1).list_position, 1);
+        assert!(world.blasts.is_empty());
+    }
+
+    #[test]
+    fn the_leftmost_character_without_health_dies_first() {
+        let mut world = World::new(
+            Rules::default(),
+            flat_floor(),
+            [300, 100, 200, 100].map(standing_at).to_vec(),
+        );
+        assert_eq!(world.next_to_die(), None);
+        for (number, expected) in [(0, 0), (2, 2), (3, 3), (1, 1)] {
+            world.character_mut(number).health = 0;
+            assert_eq!(world.next_to_die(), Some(expected));
+        }
+        world.character_mut(1).state = State::Dying;
+        assert_eq!(world.next_to_die(), Some(3));
+    }
+
+    #[test]
+    fn a_death_takes_86_frames_and_ends_in_a_blast_and_a_grave() {
+        // The second character dies. The first is in reach of the blast, as is the third.
+        let mut characters = [180, 200, 230, 400].map(standing_at).to_vec();
+        characters[1].health = 0;
+        let mut orders = vec![Orders::default(); 4];
+        orders[1].situation.starts_dying = true;
+        let mut world = World::new(Rules::default(), flat_floor(), characters).advance(&orders);
+        assert_eq!(world.character(1).state, State::Dying);
+        assert_eq!(world.character(1).list_position, 4);
+        orders[1].situation.starts_dying = false;
+
+        for _ in 0..85 {
+            world = world.advance(&orders);
+            assert_eq!((world.character(1).state, world.blasts.len()), (State::Dying, 0));
+            assert_eq!(world.unrest, 12);
+        }
+        let place = world.character(1).position;
+        let world = world.advance(&orders);
+        assert_eq!(
+            world.blasts,
+            [Blast { center: place.offset_pixels(0, 10), damage: 30, strength: 100 }]
+        );
+        assert!(!world.bodies.is_present(1));
+        assert!([0, 2].iter().all(|&number| world.character(number).health < 100));
+        assert_eq!(world.character(3).health, 100);
+        let last = world.bodies.list.last();
+        assert_eq!(last, Some(&Body::Grave(Grave::rising_from(place))));
+        // Whoever acts after the dead one already does so as the blast left it.
+        assert_eq!(world.character(2).state, State::Tumbling);
+        let places = [3, 0, 2].map(|number| world.character(number).list_position);
+        assert_eq!(places, [1, 2, 3]);
+
+        let mut world = world;
+        while !world.is_settled() {
+            world = world.advance(&orders);
+        }
+        assert!(world.bodies.graves().next().unwrap().resting);
+    }
+
+    #[test]
+    fn nothing_touches_a_character_that_is_dying() {
+        let mut dying = standing_at(200);
+        (dying.state, dying.health) = (State::Dying, 0);
+        let mut world = World::new(Rules::default(), Land::empty(1000, 400), vec![dying.clone()]);
+        world.set_off(Blast::of_bazooka(dying.position));
+        let world = world.advance(&[Orders::default()]);
+        assert_eq!(
+            (world.character(0).position, world.character(0).velocity),
+            (dying.position, Vector::ZERO)
+        );
+        assert_eq!(world.character(0).state, State::Dying);
+    }
+
+    #[test]
+    fn projectiles_go_off_after_they_moved_and_before_characters_act() {
+        let dropping_from = |row| {
+            let velocity = Vector::new(Fixed::ZERO, Fixed::PIXEL);
+            let place = Vector::ZERO.offset_pixels(100, row);
+            Projectile { fuse: 0, ..Projectile::launch(place, velocity) }
+        };
+        let mut world = world_with(flat_floor(), standing_at(160));
+        for row in [50, 100] {
+            world.bodies.add_projectile(dropping_from(row));
+        }
+        let world = world.advance(&press(Controls { right: true, ..Controls::default() }));
+
+        let rows: Vec<i32> = world.blasts.iter().map(|blast| blast.center.y.pixel()).collect();
+        assert_eq!(rows, [51, 101]);
+        assert_eq!(world.projectiles().count(), 0);
+        // The character was hit before it could take its step.
+        let character = world.character(0);
+        assert!(character.health < 100);
+        assert_eq!(character.position, standing_at(160).position);
+        assert!(world.advance(&press(Controls::default())).blasts.is_empty());
+    }
+}

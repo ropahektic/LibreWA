@@ -1,0 +1,205 @@
+//! Running the simulation along a recorded run.
+
+use crate::case::Case;
+use crate::columns::{Prediction, Row};
+use crate::projectile_columns::projectile_value;
+use loam::bodies::Standing;
+use loam::{Bodies, Character, Land, World};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Every frame starts from the recorded truth, so each row is judged on its own.
+    Step,
+    /// Only the first row is given; errors add up as they would in a game.
+    Free,
+}
+
+/// What the simulation makes of a run.
+pub struct Predicted {
+    /// Every row after the first, as the text of all its columns.
+    pub rows: Vec<Vec<String>>,
+    /// The land after the last frame.
+    pub land: Land,
+}
+
+/// Predicts every row after the first. Inputs and given facts are copied from the case.
+///
+/// Rows do not hold the land. So in both modes the holes in it are those of the program's blasts.
+pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
+    let mut world = World::new(case.rules.clone(), case.land.clone(), Vec::new());
+    let mut rows = Vec::with_capacity(case.rows.len());
+    for (index, next_row) in case.rows.iter().enumerate().skip(1) {
+        let start = &case.rows[index - 1];
+        if mode == Mode::Step || index == 1 {
+            put_in_place(&mut world, case, start)?;
+        }
+        let whole_row = Row { columns: &case.columns, values: start, prefix: "" };
+        if whole_row.has("wind") {
+            world.rules.wind = whole_row.fixed("wind")?;
+        }
+        let mut orders = Vec::new();
+        for (number, row) in character_rows(case, start).enumerate() {
+            let character = world.character_mut(number);
+            character.list_position = row.list_position()?;
+            character.weapon_in_use = row.weapon_in_use()?;
+            orders.push(row.orders()?);
+        }
+        world.bodies.sort_by_place();
+        let after_flight = world.after_flight(&orders);
+        let flown: Vec<Character> = after_flight.characters().cloned().collect();
+        let flown_to = after_flight.projectiles().next().map(|projectile| projectile.position);
+        world = after_flight.after_orders(&orders);
+
+        let value = |column: &str| {
+            if column == "frame" {
+                return Some(world.frame.to_string());
+            }
+            projectile_value(&world, flown_to, column).or_else(|| {
+                let (number, column) = case.owner(column)?;
+                let (character, after_flight) = (world.character(number), &flown[number]);
+                let rope_run = case.describes_rope();
+                let present = world.bodies.is_present(number);
+                Prediction { character, after_flight, rope_run, present }.value(column)
+            })
+        };
+        let values = case.columns.iter().zip(next_row);
+        rows.push(
+            values.map(|(column, given)| value(column).unwrap_or_else(|| given.clone())).collect(),
+        );
+    }
+    Ok(Predicted { rows, land: world.land })
+}
+
+/// One view of a row per character, in which its columns have their plain names.
+fn character_rows<'a>(case: &'a Case, values: &'a [String]) -> impl Iterator<Item = Row<'a>> {
+    case.prefixes.iter().map(|prefix| Row { columns: &case.columns, values, prefix })
+}
+
+/// Puts everything that a row tells about into the world.
+fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(), String> {
+    let mut characters = Vec::new();
+    let mut standings = Vec::new();
+    for (number, row) in character_rows(case, values).enumerate() {
+        if case.rules.walks_need_a_pause && !row.knows_last_walk() {
+            return Err("walk_delay is on, but the case does not tell about the last walk".into());
+        }
+        // No column tells how far a shot has got between the trigger and the muzzle, or how long a
+        // character has been dying. A run does not start there, so the frame before knows.
+        let known = world.characters().nth(number);
+        let about_to_shoot = known.is_some_and(|known| known.about_to_shoot);
+        let frames_dying = known.map_or(0, |known| known.frames_dying);
+        characters.push(Character { about_to_shoot, frames_dying, ..row.character()? });
+        // The case does not tell the projectile's place either.
+        let standing = match known {
+            _ if !row.is_present()? => Standing::Gone,
+            Some(_) if world.bodies.standing(number) == Standing::BehindProjectiles => {
+                Standing::BehindProjectiles
+            }
+            _ => Standing::BeforeProjectiles,
+        };
+        standings.push(standing);
+    }
+    let whole_row = Row { columns: &case.columns, values, prefix: "" };
+    world.frame = whole_row.number("frame")?;
+    world.bodies =
+        Bodies::with_places(characters, |number| standings[number], whole_row.projectile()?);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use loam::Rules;
+
+    /// Every column the reader asks for, with the values of a character that stands at rest at
+    /// (100.0, 170.0) with the right key held.
+    const STANDING: &str = "frame 1 x 6553600 y 11141120 vx 0 vy 0 state standing facing 1 \
+        facing_set_frame 0 angle 0 in_water 0 gravity_applied 0 rest_counter 1 list_index 0 \
+        max_contact_vx 0 max_contact_vy 0 hard_landing 0 fall_hurt_gate 0 idle_count 0 \
+        input_lock 0 walk_phase 0 walk_anchor_x 0 walk_cycle -1 walk_dir_last 0 jump_kind 1 \
+        backflip 0 clock_kind other clock 0 shot_flying 0 has_turn 1 paused 0 weapon none \
+        weapon_raised 0 weapon_in_use 0 weapons_on 1 in_left 0 in_right 1 in_up 0 in_down 0 \
+        in_face_left 0 in_face_right 0 in_jump 0 in_backjump 0 in_fire 0 in_no_turn 0";
+
+    /// The further columns of a rope run, for a character that has not used its rope yet.
+    const ROPE_UNUSED: &str = "aim 65536 shot_tip 0 shot_dir 0 shot_reach 0 shots_left 0 \
+        rope_attached 0 push 0 rope_on 0 anchor_x 0 anchor_y 0 rope_len 0 links 0 links_mark - \
+        links_bend - in_pause 0 in_turn_end 0";
+
+    /// Hanging still in the air at (100.0, 120.0), 20 pixels below an anchor, with down held.
+    const HANGING: &str = "y 7864320 state rope gravity_applied 1 rest_counter 0 in_right 0 \
+        in_down 1 rope_attached 1 shots_left -1 rope_on 1 anchor_x 6553600 anchor_y 6553600 \
+        rope_len 1310720 links 3 links_mark 0;0;7 links_bend 32768;0;0";
+
+    /// Predicts the second of two equal rows, and returns the values of the `wanted` columns.
+    /// The rows hold what the parts of `row` say; a later part overrides the earlier ones.
+    fn after_one_frame(row: &[&str], wanted: &str, mode: Mode) -> Result<String, String> {
+        let words: Vec<&str> = row.iter().flat_map(|part| part.split_whitespace()).collect();
+        let (mut columns, mut row) = (Vec::<String>::new(), Vec::<String>::new());
+        for pair in words.chunks(2) {
+            match columns.iter().position(|column| column == pair[0]) {
+                Some(column) => row[column] = pair[1].to_string(),
+                None => {
+                    columns.push(pair[0].to_string());
+                    row.push(pair[1].to_string());
+                }
+            }
+        }
+        let solid = (0..300 * 200).map(|pixel| pixel / 300 >= 177).collect();
+        let case = Case {
+            columns: columns.clone(),
+            prefixes: vec![String::new()],
+            rows: vec![row.clone(), row],
+            rules: Rules::default(),
+            land: Land::empty(300, 200).with_window(0, 0, 300, solid),
+        };
+        let predicted = predict(&case, mode)?.rows.remove(0);
+        let value_of = |name| {
+            let column = columns.iter().position(|column| column == name).unwrap();
+            predicted[column].as_str()
+        };
+        Ok(wanted.split_whitespace().map(value_of).collect::<Vec<_>>().join(" "))
+    }
+
+    #[test]
+    fn a_recorded_shot_keeps_the_character_waiting() {
+        for mode in [Mode::Step, Mode::Free] {
+            let after = |row: &str| after_one_frame(&[STANDING, row], "state shot_flying", mode);
+            assert_eq!(after("shot_flying 0").unwrap(), "walking 0");
+            assert_eq!(after("shot_flying 1").unwrap(), "standing 1");
+        }
+    }
+
+    #[test]
+    fn a_row_on_an_unknown_rope_is_refused() {
+        assert!(after_one_frame(&[STANDING, "state rope"], "state", Mode::Step).is_err());
+        let missing_mark = [STANDING, ROPE_UNUSED, HANGING, "links_mark 0;0"];
+        assert!(after_one_frame(&missing_mark, "state", Mode::Step).is_err());
+    }
+
+    #[test]
+    fn a_rope_run_simulates_its_shot() {
+        let row = [STANDING, ROPE_UNUSED, "in_right 0 in_fire 1 weapon rope"];
+        let wanted = "state shot_flying shot_tip shot_dir shot_reach shots_left rope_on links_mark";
+        let after = after_one_frame(&row, wanted, Mode::Step).unwrap();
+        assert_eq!(after, "rope_shot 1 1310720 32768 462 -1 0 -");
+    }
+
+    #[test]
+    fn a_rope_run_carries_its_chain() {
+        // Reeled out by 4 pixels, the rope needs a fourth link; the mark of the third one stays.
+        let wanted = "state y rope_on anchor_x anchor_y rope_len links links_mark links_bend";
+        let after = after_one_frame(&[STANDING, ROPE_UNUSED, HANGING], wanted, Mode::Free).unwrap();
+        assert_eq!(after, "rope 8126464 1 6553600 6553600 1572864 4 0;0;7;0 32768;0;0;0");
+    }
+
+    #[test]
+    fn a_pause_and_the_end_of_the_turn_come_from_the_row_itself() {
+        let row = [STANDING, ROPE_UNUSED, HANGING, "in_pause 1 in_down 0"];
+        let wanted = "state fall_hurt_gate rope_on rope_attached links links_bend";
+        assert_eq!(after_one_frame(&row, wanted, Mode::Step).unwrap(), "falling 50 0 1 0 -");
+
+        let row = [STANDING, ROPE_UNUSED, "rope_attached 1 in_turn_end 1"];
+        assert_eq!(after_one_frame(&row, "rope_attached", Mode::Step).unwrap(), "0");
+    }
+}

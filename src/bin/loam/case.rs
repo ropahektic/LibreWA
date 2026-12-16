@@ -1,0 +1,318 @@
+//! Reading case files: a recorded run and the land around it.
+
+use loam::aim::GroundAim;
+use loam::{Fixed, Land, Roof, RopeRules, Rules, World};
+use std::fs;
+use std::path::Path;
+use std::str::FromStr;
+
+/// One recorded run. Values stay text until somebody needs them.
+pub struct Case {
+    pub columns: Vec<String>,
+    /// What the column names of each character begin with, in the order of the body list. Nothing,
+    /// in a case that says nothing of `bodies` and so has one character.
+    pub prefixes: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+    pub rules: Rules,
+    pub land: Land,
+}
+
+impl Case {
+    pub fn load(path: &Path) -> Result<Case, String> {
+        let in_file = |message| format!("{}: {message}", path.display());
+        let text = fs::read_to_string(path).map_err(|error| in_file(error.to_string()))?;
+        let (settings, table): (Vec<&str>, Vec<&str>) =
+            text.lines().filter(|line| !line.is_empty()).partition(|line| line.starts_with('#'));
+        let settings = Settings::parse(&settings);
+
+        let mut table = table.into_iter().map(|line| line.split('\t').map(String::from).collect());
+        let columns: Vec<String> = table.next().ok_or_else(|| in_file("no column names".into()))?;
+        let rows: Vec<Vec<String>> = table.collect();
+        if rows.iter().any(|row| row.len() != columns.len()) {
+            return Err(in_file("a row does not fit the column names".into()));
+        }
+        Ok(Case {
+            rules: settings.rules().map_err(in_file)?,
+            land: load_land(path, &settings).map_err(in_file)?,
+            prefixes: settings.prefixes().map_err(in_file)?,
+            columns,
+            rows,
+        })
+    }
+}
+
+impl Case {
+    /// Which character a column belongs to, and the column's plain name.
+    pub fn owner<'a>(&self, column: &'a str) -> Option<(usize, &'a str)> {
+        let owned = |prefix: &String| column.strip_prefix(prefix.as_str());
+        self.prefixes.iter().map(owned).enumerate().find_map(|(number, name)| Some((number, name?)))
+    }
+
+    pub fn describes_rope(&self) -> bool {
+        self.columns
+            .iter()
+            .any(|column| self.owner(column).is_some_and(|(_, name)| name == "rope_on"))
+    }
+}
+
+/// The `# key value` lines at the top of a case.
+struct Settings<'a>(Vec<(&'a str, &'a str)>);
+
+impl<'a> Settings<'a> {
+    fn parse(lines: &[&'a str]) -> Settings<'a> {
+        let pairs =
+            lines.iter().filter_map(|line| line.trim_start_matches('#').trim().split_once(' '));
+        Settings(pairs.map(|(key, value)| (key, value.trim())).collect())
+    }
+
+    fn text(&self, key: &str) -> Result<&'a str, String> {
+        let found = self.0.iter().find(|(name, _)| *name == key);
+        found.map(|(_, value)| *value).ok_or_else(|| format!("no setting {key:?}"))
+    }
+
+    fn number(&self, key: &str) -> Result<i32, String> {
+        parse_number(self.text(key)?)
+    }
+
+    fn rules(&self) -> Result<Rules, String> {
+        let speed_cap = self.number("speed_cap")?;
+        Ok(Rules {
+            gravity: Fixed::from_units(self.number("gravity")?),
+            stop_threshold: Fixed::from_units(self.number("stop_threshold")?),
+            speed_cap: (speed_cap != 0).then_some(Fixed::from_units(speed_cap)),
+            wind: Fixed::from_units(self.number_or("wind", 0)?),
+            water_row: self.number_or("water_line", i32::MAX)?,
+            kill_row: self.number("kill_line")?,
+            fall_damage: self.number("fall_damage")?,
+            landing_needs_support: self.number("land_needs_support")? != 0,
+            head_contact_changes_tumble: self.number("head_contact_rule")? != 0,
+            fast_contact_tumbles: self.number("fast_flight_rule")? >= 0,
+            walks_need_a_pause: self.number("walk_delay")? < 0,
+            map_left: Fixed::from_units(self.number("map_left")?),
+            map_right: Fixed::from_units(self.number("map_right")?),
+            rope: self.rope_rules()?,
+            ..Rules::default()
+        })
+    }
+
+    /// Cases without a rope leave some of its settings out; those are as in a ranked game.
+    fn rope_rules(&self) -> Result<RopeRules, String> {
+        if self.number_or("aim_fold_rule", 0)? != 0 {
+            return Err("aim_fold_rule is on, which is not part of the rules yet".into());
+        }
+        let turn_end_hold = self.number_or("turn_end_hold", 0)?;
+        if (1..=3).contains(&turn_end_hold) {
+            return Err("turn_end_hold is 1 to 3, which is not part of the rules yet".into());
+        }
+        let ranked = RopeRules::default();
+        let swing_cap = self.number("rope_speed_cap")?;
+        Ok(RopeRules {
+            reach: Fixed::from_pixels(self.number_or("rope_reach", ranked.reach.pixel())?),
+            ground_shot_keeps_floor: self.number_or("shot_clamp_rule", 0)? == 0,
+            extra_shots: self.number_or("rope_shots", ranked.extra_shots)?,
+            mark_outlives_turn: turn_end_hold != 0,
+            aim_floor: GroundAim::from_units(
+                self.number_or("rope_aim_floor", ranked.aim_floor.units())?,
+            ),
+            damping: Fixed::from_units(self.number_or("rope_damping", ranked.damping.units())?),
+            swing_cap: (swing_cap != 0).then_some(Fixed::from_units(swing_cap)),
+            ..ranked
+        })
+    }
+
+    fn prefixes(&self) -> Result<Vec<String>, String> {
+        if self.text("bodies").is_err() {
+            return Ok(vec![String::new()]);
+        }
+        Ok((0..self.number("bodies")?).map(|number| format!("c{number}_")).collect())
+    }
+
+    fn number_or(&self, key: &str, default: i32) -> Result<i32, String> {
+        self.text(key).map_or(Ok(default), parse_number)
+    }
+
+    /// Cases without blasts do not say what a blast could remove.
+    fn protect(&self, land: Land) -> Result<Land, String> {
+        if self.number_or("land_indestructible", 0)? != 0 {
+            return Ok(land.carvable_in(0..0, 0..0));
+        }
+        if self.text("carve_left").is_err() {
+            return Ok(land);
+        }
+        let columns = self.number("carve_left")?..self.number("carve_right")?;
+        let rows = self.number("carve_top")?..self.number("carve_bottom")?;
+        Ok(land.carvable_in(columns, rows))
+    }
+
+    fn roof(&self) -> Result<Option<Roof>, String> {
+        let border = self.number("top_border")? & 0xFF;
+        let wanted = self.number("roof_a")? != 0 || self.number("roof_b")? != 0;
+        Ok(match border {
+            0 => None,
+            _ if !wanted => None,
+            1 => Some(Roof::OverMap),
+            _ => Some(Roof::Endless),
+        })
+    }
+}
+
+/// The `# key value` lines that tell [`Case::load`] about a world: the reverse of [`Settings`]. The
+/// land has to be stored whole, without a roof, and open to blasts everywhere.
+pub fn header(world: &World, wind: Fixed, land_name: &str) -> String {
+    let (rules, rope, land) = (&world.rules, &world.rules.rope, &world.land);
+    let cap = |cap: Option<Fixed>| cap.map_or(0, Fixed::units);
+    let numbers = [
+        ("land_left", 0),
+        ("land_top", 0),
+        ("land_width", land.width()),
+        ("land_height", land.height()),
+        ("gravity", rules.gravity.units()),
+        ("stop_threshold", rules.stop_threshold.units()),
+        ("speed_cap", cap(rules.speed_cap)),
+        ("rope_speed_cap", cap(rope.swing_cap)),
+        ("water_line", rules.water_row),
+        ("kill_line", rules.kill_row),
+        ("map_left", rules.map_left.units()),
+        ("map_right", rules.map_right.units()),
+        ("fall_damage", rules.fall_damage),
+        ("land_needs_support", rules.landing_needs_support.into()),
+        ("head_contact_rule", rules.head_contact_changes_tumble.into()),
+        ("fast_flight_rule", if rules.fast_contact_tumbles { 0 } else { -1 }),
+        ("walk_delay", if rules.walks_need_a_pause { -1 } else { 0 }),
+        ("top_border", 0),
+        ("roof_a", 0),
+        ("roof_b", 0),
+        ("rope_reach", rope.reach.pixel()),
+        ("rope_shots", rope.extra_shots),
+        ("rope_aim_floor", rope.aim_floor.units()),
+        ("rope_damping", rope.damping.units()),
+        ("aim_fold_rule", 0),
+        ("shot_clamp_rule", (!rope.ground_shot_keeps_floor).into()),
+        // 1 to 3 have a meaning that is not part of the rules yet.
+        ("turn_end_hold", if rope.mark_outlives_turn { 4 } else { 0 }),
+        ("wind", wind.units()),
+        ("carve_left", 0),
+        ("carve_top", 0),
+        ("carve_right", land.width()),
+        ("carve_bottom", land.height()),
+        ("land_indestructible", 0),
+        ("bodies", world.characters().count() as i32),
+    ];
+    let lines = numbers.map(|(key, number)| format!("# {key} {number}\n"));
+    format!("# land {land_name}\n") + &lines.concat()
+}
+
+/// Reads the run's land image, which is kept in the folder `land` next to the run's own folder.
+fn load_land(case_path: &Path, settings: &Settings) -> Result<Land, String> {
+    let name = settings.text("land")?;
+    let group = case_path.parent().unwrap_or(Path::new(""));
+    let places =
+        [group.join("..").join("land").join(name), group.join("land").join(name), group.join(name)];
+    let bytes = places.iter().find_map(|place| fs::read(place).ok());
+    let bytes = bytes.ok_or_else(|| format!("cannot read the land image {name}"))?;
+    let (width, solid) = read_bitmap(&bytes).ok_or_else(|| format!("{name} is not a P4 bitmap"))?;
+
+    let map = Land::empty(settings.number("land_width")?, settings.number("land_height")?);
+    let (left, top) = (settings.number("land_left")?, settings.number("land_top")?);
+    let land = map.with_window(left, top, width, solid).with_roof(settings.roof()?);
+    settings.protect(land)
+}
+
+/// Reads a binary PBM image: its width, and its pixels row by row.
+fn read_bitmap(bytes: &[u8]) -> Option<(i32, Vec<bool>)> {
+    let mut rest = bytes;
+    if next_word(&mut rest)? != "P4" {
+        return None;
+    }
+    let width: usize = next_word(&mut rest)?.parse().ok()?;
+    let height: usize = next_word(&mut rest)?.parse().ok()?;
+    let bytes_per_row = width.div_ceil(8);
+    let pixels = rest.get(..bytes_per_row * height)?;
+    let is_set = |row: usize, column: usize| {
+        pixels[row * bytes_per_row + column / 8] & (0x80 >> (column % 8)) != 0
+    };
+    let solid = (0..height).flat_map(|row| (0..width).map(move |column| is_set(row, column)));
+    Some((i32::try_from(width).ok()?, solid.collect()))
+}
+
+/// The reverse of [`read_bitmap`].
+pub fn write_bitmap(width: usize, solid: &[bool]) -> Vec<u8> {
+    let mut bytes = format!("P4\n{width} {}\n", solid.len() / width.max(1)).into_bytes();
+    for row in solid.chunks(width.max(1)) {
+        let eight_pixels = |pixels: &[bool]| {
+            (0..8).fold(0, |byte, bit| byte << 1 | u8::from(pixels.get(bit) == Some(&true)))
+        };
+        bytes.extend(row.chunks(8).map(eight_pixels));
+    }
+    bytes
+}
+
+/// Takes a word and the single space or line end after it off the front of an image header.
+fn next_word<'a>(bytes: &mut &'a [u8]) -> Option<&'a str> {
+    while let [b'#', ..] = bytes {
+        let line_end = bytes.iter().position(|&byte| byte == b'\n')?;
+        *bytes = &bytes[line_end + 1..];
+    }
+    let end = bytes.iter().position(u8::is_ascii_whitespace)?;
+    let word = std::str::from_utf8(&bytes[..end]).ok()?;
+    *bytes = &bytes[end + 1..];
+    Some(word)
+}
+
+pub fn parse_number<T: FromStr>(text: &str) -> Result<T, String> {
+    text.parse().map_err(|_| format!("{text:?} is not a number"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bitmap_rows_start_on_whole_bytes() {
+        let image = b"P4\n# a comment\n9 2\n\x80\x80\x01\x00";
+        let (width, solid) = read_bitmap(image).unwrap();
+        let set: Vec<usize> = (0..solid.len()).filter(|&pixel| solid[pixel]).collect();
+        assert_eq!((width, solid.len()), (9, 18));
+        assert_eq!(set, [0, 8, 9 + 7]);
+        assert_eq!(read_bitmap(&write_bitmap(9, &solid)), Some((9, solid)));
+    }
+
+    #[test]
+    fn rope_settings_are_ranked_unless_the_case_says_otherwise() {
+        let walk_case = ["# rope_speed_cap 1048576"];
+        assert_eq!(Settings::parse(&walk_case).rope_rules(), Ok(RopeRules::default()));
+
+        let rope_case = [
+            "# rope_speed_cap 0",
+            "# rope_reach 420",
+            "# rope_shots 2",
+            "# rope_aim_floor 13107",
+            "# rope_damping 65208",
+            "# aim_fold_rule 0",
+            "# shot_clamp_rule 1",
+        ];
+        let expected = RopeRules {
+            reach: Fixed::from_pixels(420),
+            extra_shots: 2,
+            aim_floor: GroundAim::from_units(13107),
+            ground_shot_keeps_floor: false,
+            damping: Fixed::from_units(65208),
+            swing_cap: None,
+            ..RopeRules::default()
+        };
+        assert_eq!(Settings::parse(&rope_case).rope_rules(), Ok(expected));
+    }
+
+    #[test]
+    fn the_roof_needs_the_option_and_one_of_its_conditions() {
+        let roof = |border, a, b| {
+            let settings = [("top_border", border), ("roof_a", a), ("roof_b", b)];
+            Settings(settings.to_vec()).roof().unwrap()
+        };
+        assert_eq!(roof("0", "1", "1"), None);
+        assert_eq!(roof("1", "0", "0"), None);
+        assert_eq!(roof("1", "1", "0"), Some(Roof::OverMap));
+        assert_eq!(roof("2", "0", "1"), Some(Roof::Endless));
+        assert_eq!(roof("256", "1", "1"), None);
+    }
+}

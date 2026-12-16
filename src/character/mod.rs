@@ -1,0 +1,374 @@
+//! A character: everything it carries from one frame to the next, and what entering a state does.
+//!
+//! Rules: specs/03-standing-walking-jumping.md.
+
+mod clock;
+mod state;
+
+pub use clock::{Clock, ClockKind};
+pub use state::{Group, State};
+
+use crate::aim::GroundAim;
+use crate::angle::Angle;
+use crate::fixed::Fixed;
+use crate::rope::RopeGear;
+use crate::vector::Vector;
+use crate::walking::Walk;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Facing {
+    Left,
+    Right,
+}
+
+impl Facing {
+    /// -1 for left, +1 for right, as x grows to the right.
+    pub fn sign(self) -> i32 {
+        match self {
+            Facing::Left => -1,
+            Facing::Right => 1,
+        }
+    }
+
+    /// `distance` forward in this direction.
+    pub fn toward(self, distance: Fixed) -> Fixed {
+        match self {
+            Facing::Left => -distance,
+            Facing::Right => distance,
+        }
+    }
+}
+
+/// Which way a crouch will take off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JumpKind {
+    Forward,
+    Back,
+    /// Straight up, or a backflip when [`Character::backflip`] is set.
+    Hop,
+}
+
+/// The health a character starts with.
+pub const FULL_HEALTH: i32 = 100;
+
+/// Contacts at or above this vertical speed need the long recovery.
+const LONG_LANDING_SPEED: Fixed = Fixed::from_pixels(6);
+/// Slides that hit anything faster than this need the long way of getting up.
+const LONG_GET_UP_SPEED: Fixed = Fixed::from_pixels(8);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Character {
+    /// The point the outline is anchored to.
+    pub position: Vector,
+    /// Pixels per frame.
+    pub velocity: Vector,
+    pub state: State,
+    pub facing: Facing,
+    /// The frame a contact last turned the character round; it will not do so again for a while.
+    pub turned_by_contact_at: i32,
+    /// How far the figure is rotated. For show in flight; on the rope it follows the rope, and
+    /// letting go takes the direction of the next shot from it.
+    pub rotation: Angle,
+    pub in_water: bool,
+    /// Gravity pulled in the latest frame and nothing held against it.
+    pub gravity_applied: bool,
+    /// At rest: flight can be skipped until something moves the character.
+    pub resting: bool,
+    /// The character's place in the world's list, from 1 on. Spreads the wake-ups of resting bodies over
+    /// several frames.
+    pub list_position: i32,
+    /// It has entered another group of states, for which it still has to go to the end of the list.
+    pub changed_group: bool,
+    /// The fastest contact on each axis since the character last stood.
+    pub hardest_contact: Vector,
+    /// The latest fall ended in a steep hard landing.
+    pub hard_landing: bool,
+    /// What a hard contact would cost; 0 while falls cannot hurt.
+    pub fall_hurt: i32,
+    /// Frames without moving or being given anything to do.
+    pub idle_frames: i32,
+    pub walk: Walk,
+    pub jump_kind: JumpKind,
+    /// A hop was asked for twice: do a backflip.
+    pub backflip: bool,
+    /// Runs during a crouch, a landing and getting up. A finished recovery leaves its clock behind
+    /// for one frame, which has no effect.
+    pub clock: Option<Clock>,
+    pub health: i32,
+    /// Where a shot from the ground goes.
+    pub aim: GroundAim,
+    /// How far the next shot is charged, up to 1.0.
+    pub power: Fixed,
+    /// The first of the two frames of firing has passed.
+    pub about_to_shoot: bool,
+    /// How long it has been dying.
+    pub frames_dying: i32,
+    /// Busy with a weapon: not idle, and free neither to aim nor to shoot the rope from the ground.
+    pub weapon_in_use: bool,
+    pub rope: RopeGear,
+}
+
+impl Character {
+    /// A character standing still at `position`.
+    pub fn standing_at(position: Vector, facing: Facing) -> Character {
+        Character {
+            position,
+            velocity: Vector::ZERO,
+            state: State::Standing,
+            facing,
+            turned_by_contact_at: 0,
+            rotation: Angle::ZERO,
+            in_water: false,
+            gravity_applied: false,
+            resting: false,
+            list_position: 0,
+            changed_group: false,
+            hardest_contact: Vector::ZERO,
+            hard_landing: false,
+            fall_hurt: 0,
+            idle_frames: 0,
+            walk: Walk::none(position.x),
+            jump_kind: JumpKind::Forward,
+            backflip: false,
+            clock: None,
+            health: FULL_HEALTH,
+            aim: GroundAim::default(),
+            power: Fixed::ZERO,
+            about_to_shoot: false,
+            frames_dying: 0,
+            weapon_in_use: false,
+            rope: RopeGear::default(),
+        }
+    }
+
+    /// Whether the character counts as moving. A character held in mid-air by a bump on the head
+    /// does, although its speed is 0: gravity still has it.
+    pub fn is_moving(&self) -> bool {
+        !self.velocity.is_zero() || self.in_water || self.gravity_applied
+    }
+
+    /// Nobody goes below 0, and staying there is not the end yet.
+    pub fn lose_health(&mut self, points: i32) {
+        if points > 0 && self.health > 0 {
+            self.health = (self.health - points).max(0);
+        }
+    }
+
+    /// Whether others have to wait for the character. Nobody waits for one that stands or walks.
+    pub fn is_active(&self) -> bool {
+        match self.state {
+            State::Rope => self.is_moving(),
+            state => !state.is_idle(),
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.velocity = Vector::ZERO;
+    }
+
+    pub fn stand(&mut self) {
+        if self.state != State::StandingB {
+            self.forget_fall();
+        }
+        self.enter(State::Standing);
+    }
+
+    /// Stops past the edge of the ground, about to fall.
+    pub fn pause_past_edge(&mut self) {
+        self.forget_fall();
+        self.enter(State::StopPause);
+    }
+
+    /// Enters a state that has no effects of its own.
+    pub fn enter(&mut self, state: State) {
+        self.change_state(state);
+        self.clock = None;
+    }
+
+    pub fn crouch(&mut self) {
+        self.enter_timed(State::Crouch, ClockKind::Crouch);
+    }
+
+    /// Lands after a contact at vertical speed `speed`.
+    pub fn land(&mut self, speed: Fixed) {
+        let recovery = if self.fired_in_jump() {
+            ClockKind::LandAfterFire
+        } else if speed.abs() >= LONG_LANDING_SPEED {
+            ClockKind::LandLong
+        } else {
+            ClockKind::LandShort
+        };
+        self.enter_timed(State::Landing, recovery);
+    }
+
+    pub fn tumble(&mut self) {
+        self.enter(State::Tumbling);
+        self.rotation = Angle::ZERO;
+    }
+
+    pub fn start_dying(&mut self) {
+        self.stop();
+        self.enter(State::Dying);
+    }
+
+    /// Gets up once a slide has ended.
+    pub fn get_up_from_slide(&mut self) {
+        let long = self.hardest_contact.y > LONG_GET_UP_SPEED;
+        let recovery = if long { ClockKind::GetUpLong } else { ClockKind::GetUp };
+        self.enter_timed(State::GettingUp, recovery);
+    }
+
+    /// Gets up, slowly, from a landing that stopped a steep fall dead.
+    pub fn get_up_from_hard_landing(&mut self) {
+        self.hard_landing = true;
+        self.enter_timed(State::GettingUp, ClockKind::GetUpHard);
+    }
+
+    fn enter_timed(&mut self, state: State, clock: ClockKind) {
+        self.change_state(state);
+        self.clock = Some(Clock::start(clock));
+    }
+
+    /// Starts aiming the bazooka, if the character does not do so yet.
+    pub fn raise_bazooka(&mut self) {
+        if self.state != State::Aiming {
+            self.aim = self.aim.on_notch();
+            self.enter(State::Aiming);
+        }
+    }
+
+    /// Moves the clock on in the states that run by one, and puts a leftover clock away.
+    pub fn run_clock(&mut self) {
+        let runs_now = match self.state {
+            State::Crouch | State::Landing | State::GettingUp => true,
+            State::Jumping => self.fired_in_jump(),
+            _ => false,
+        };
+        if !runs_now {
+            self.clock = None;
+        }
+        if let Some(clock) = &mut self.clock {
+            clock.advance();
+        }
+    }
+
+    fn fired_in_jump(&self) -> bool {
+        self.clock.is_some_and(|clock| clock.kind == ClockKind::JumpAfterFire)
+    }
+
+    /// Stands up at the end of a landing or of getting up.
+    pub fn finish_recovery(&mut self) {
+        let finished_clock = self.clock;
+        self.stand();
+        self.clock = finished_clock;
+    }
+
+    /// Shooting is using a weapon, and so is anything begun while a rope shot flies. A rope shot that
+    /// misses does not end the wait for it; leaving the state does.
+    fn change_state(&mut self, state: State) {
+        if state.is_shooting() || self.rope.shot_flying {
+            self.weapon_in_use = true;
+        } else if self.state.is_shooting() {
+            self.weapon_in_use = false;
+        }
+        match state {
+            State::Aiming | State::Charging => self.power = Fixed::ZERO,
+            State::Firing => self.about_to_shoot = false,
+            State::Dying => self.frames_dying = 0,
+            _ => {}
+        }
+        self.changed_group |= state.group() != self.state.group();
+        self.state = state;
+    }
+
+    /// The shot on its way, if there is one, is over.
+    pub fn end_shot(&mut self) {
+        if self.rope.shot_flying && self.state != State::RopeShot {
+            self.weapon_in_use = false;
+        }
+        self.rope.shot_flying = false;
+    }
+
+    /// Back on its feet: the last fall no longer counts.
+    fn forget_fall(&mut self) {
+        self.hardest_contact = Vector::ZERO;
+        self.hard_landing = false;
+        self.fall_hurt = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn character() -> Character {
+        Character::standing_at(Vector::ZERO, Facing::Right)
+    }
+
+    /// Frames until the character's clock is finished.
+    fn frames_to_finish(character: Character) -> usize {
+        let mut clock = character.clock.expect("a clock is running");
+        (1..)
+            .find(|_| {
+                clock.advance();
+                clock.is_finished()
+            })
+            .expect("clocks end")
+    }
+
+    #[test]
+    fn recoveries_take_as_long_as_the_fall_was_hard() {
+        let landing_at = |units| {
+            let mut faller = character();
+            faller.land(Fixed::from_units(units));
+            frames_to_finish(faller)
+        };
+        assert_eq!(landing_at(393215), 13);
+        assert_eq!(landing_at(393216), 19);
+
+        let slide_ending_after = |units| {
+            let mut slider = character();
+            slider.hardest_contact.y = Fixed::from_units(units);
+            slider.get_up_from_slide();
+            frames_to_finish(slider)
+        };
+        assert_eq!(slide_ending_after(524288), 45);
+        assert_eq!(slide_ending_after(524289), 73);
+
+        let mut faller = character();
+        faller.get_up_from_hard_landing();
+        assert_eq!(frames_to_finish(faller), 99);
+    }
+
+    #[test]
+    fn a_weapon_used_in_a_jump_makes_the_landing_long() {
+        let mut jumper = character();
+        jumper.state = State::Jumping;
+        jumper.clock = Some(Clock::start(ClockKind::JumpAfterFire));
+        for frame in 1..=40 {
+            jumper.run_clock();
+            assert_eq!(jumper.clock.unwrap().elapsed, Fixed::from_units(2977 * frame));
+        }
+        let mut thrown = jumper.clone();
+        thrown.tumble();
+        assert_eq!(thrown.clock, None);
+
+        jumper.land(Fixed::from_units(1000));
+        assert_eq!(jumper.clock, Some(Clock::start(ClockKind::LandAfterFire)));
+        jumper.run_clock();
+        assert_eq!(jumper.clock.unwrap().elapsed, Fixed::from_units(3638));
+        assert_eq!(1 + frames_to_finish(jumper), 19);
+    }
+
+    #[test]
+    fn standing_up_forgets_the_fall_except_from_the_second_standing_state() {
+        let mut faller = character();
+        faller.fall_hurt = 50;
+        faller.state = State::StandingB;
+        faller.stand();
+        assert_eq!(faller.fall_hurt, 50);
+        faller.state = State::Landing;
+        faller.stand();
+        assert_eq!(faller.fall_hurt, 0);
+    }
+}

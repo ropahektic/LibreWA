@@ -1,0 +1,130 @@
+//! The numbers and options a game can be set up with.
+//!
+//! Rules: the tables at the top of specs/02, 03 and 04. The defaults are those of a ranked game.
+
+use crate::aim::GroundAim;
+use crate::fixed::Fixed;
+
+/// The settings that shape movement. [`Rules::default`] is the ranked game on a map without end:
+/// its sides and its water are far away.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rules {
+    /// Added to the downward speed each frame of flight.
+    pub gravity: Fixed,
+    /// How much speed along a surface survives hitting it.
+    pub friction: Fixed,
+    /// How much speed a wall gives back.
+    pub wall_bounce: Fixed,
+    /// How much speed a floor or ceiling gives back.
+    pub floor_bounce: Fixed,
+    /// After a bounce, a body slower than this (horizontal plus vertical) stops.
+    pub stop_threshold: Fixed,
+    /// Neither speed component ever exceeds this.
+    pub speed_cap: Option<Fixed>,
+    /// Sideways speed that the air gives a projectile each frame, positive to the right.
+    pub wind: Fixed,
+    /// Projectiles are in the water below this pixel row.
+    pub water_row: i32,
+    /// Pixel row below which a falling body is lost to the water.
+    pub kill_row: i32,
+    /// How many points a hard fall takes; 0 turns fall damage off.
+    pub fall_damage: i32,
+    /// A jumper needs ground right below to land, so it cannot land on the side of a corner.
+    pub landing_needs_support: bool,
+    /// Hitting the head turns a tumble into a slide, or back, like any other contact.
+    pub head_contact_changes_tumble: bool,
+    /// Fast bodies tumble instead of slide after a contact.
+    pub fast_contact_tumbles: bool,
+    /// A new walk in the same direction has to wait until a steady walk would have come as far.
+    pub walks_need_a_pause: bool,
+    /// The sides of the map. Only the rope cares about them.
+    pub map_left: Fixed,
+    pub map_right: Fixed,
+    pub rope: RopeRules,
+}
+
+/// The settings of the rope.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RopeRules {
+    /// The longest shot, and the longest rope.
+    pub reach: Fixed,
+    /// How often the rope may stick in one turn after the first time. A negative number means as
+    /// often as you like.
+    pub extra_shots: i32,
+    /// Having used the rope still counts after the turn has ended.
+    pub mark_outlives_turn: bool,
+    /// Nobody on the ground aims lower than this.
+    pub aim_floor: GroundAim,
+    /// Firing from the ground brings the aim up to the floor first.
+    pub ground_shot_keeps_floor: bool,
+    /// How much speed is left after each frame on the rope.
+    pub damping: Fixed,
+    /// How much speed land gives back to a character that swings into it.
+    pub bounce: Fixed,
+    /// The fastest swing.
+    pub swing_cap: Option<Fixed>,
+}
+
+impl Rules {
+    /// How much speed survives stepping over a one-pixel edge.
+    pub fn step_friction(&self) -> Fixed {
+        self.friction.fraction_of(30, 32)
+    }
+}
+
+impl Default for Rules {
+    fn default() -> Rules {
+        Rules {
+            gravity: Fixed::ratio(24, 100),
+            friction: Fixed::ratio(96, 100),
+            wall_bounce: Fixed::ratio(6, 10),
+            floor_bounce: Fixed::ZERO,
+            stop_threshold: Fixed::ratio(4, 10),
+            speed_cap: Some(Fixed::from_pixels(32)),
+            wind: Fixed::ZERO,
+            water_row: i32::MAX,
+            kill_row: i32::MAX,
+            fall_damage: 50,
+            landing_needs_support: true,
+            head_contact_changes_tumble: false,
+            fast_contact_tumbles: true,
+            walks_need_a_pause: false,
+            map_left: Fixed::from_pixels(-16384),
+            map_right: Fixed::from_pixels(16384),
+            rope: RopeRules::default(),
+        }
+    }
+}
+
+impl Default for RopeRules {
+    fn default() -> RopeRules {
+        RopeRules {
+            reach: Fixed::from_pixels(462),
+            extra_shots: -1,
+            mark_outlives_turn: false,
+            aim_floor: GroundAim::LEVEL,
+            ground_shot_keeps_floor: true,
+            damping: Fixed::ratio(985, 1000),
+            bounce: Fixed::ratio(6, 10),
+            swing_cap: Some(Fixed::from_pixels(16)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stepping_over_an_edge_costs_a_little_more_than_friction() {
+        assert_eq!(Rules::default().step_friction(), Fixed::from_units(58981));
+    }
+
+    #[test]
+    fn the_ranked_numbers_are_those_of_the_specs() {
+        let rules = Rules::default();
+        let flight = [rules.gravity, rules.friction, rules.wall_bounce, rules.stop_threshold];
+        assert_eq!(flight.map(Fixed::units), [15728, 62914, 39321, 26214]);
+        assert_eq!([rules.rope.damping, rules.rope.bounce].map(Fixed::units), [64552, 39321]);
+    }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "loam-page"
+version = "0.1.0"
+edition = "2021"
+description = "What the playable page calls: the simulation, behind functions that JavaScript can use."
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+loam = { path = ".." }
