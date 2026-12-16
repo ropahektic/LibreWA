@@ -10,7 +10,7 @@ use crate::controls::{Orders, Situation, Vertical, Weapon};
 use crate::fixed::Fixed;
 use crate::jumping::take_off;
 use crate::projectile::Projectile;
-use crate::rope::keys::{fall_off, pull, stop_beside_map};
+use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
 use crate::rules::Rules;
 use crate::walking::walk;
@@ -29,6 +29,8 @@ pub enum Deed {
     Shoots(Projectile),
     /// It goes off, and is gone.
     Dies,
+    /// It is gone in the water, without a blast or a grave.
+    Sinks,
 }
 
 /// Goes through what one character does in a frame, and returns what the world has to see to. The
@@ -37,7 +39,12 @@ pub fn act(character: &mut Character, orders: &Orders, scene: &Scene) -> Option<
     fly_shot(character, scene);
     count_idle_frame(character, &orders.situation, scene.rules);
     character.run_clock();
-    enter_drowning_if_in_water(character);
+    // Whoever got to the kill line in a single frame is gone without ever having drowned.
+    if character.position.y.pixel() >= scene.rules.kill_row {
+        character.health = 0;
+        return Some(Deed::Sinks);
+    }
+    drown_in_water(character, scene.rules);
     lose_control_when_falling_fast(character, scene);
     follow_direction_keys(character, orders, scene);
     let deed = take_time(character);
@@ -49,13 +56,15 @@ pub fn act(character: &mut Character, orders: &Orders, scene: &Scene) -> Option<
     deed
 }
 
-/// A character in the water becomes drowning; health goes to 0 at once.
-fn enter_drowning_if_in_water(character: &mut Character) {
-    if character.in_water && character.state != State::Drowning {
-        character.rope.chain = None;
-        character.enter(State::Drowning);
-        character.health = 0;
+fn drown_in_water(character: &mut Character, rules: &Rules) {
+    if !character.in_water || character.state == State::Drowning {
+        return;
     }
+    // Its shot may have stuck in this very frame.
+    if character.state == State::Rope {
+        lose_hold(character, rules);
+    }
+    character.start_drowning();
 }
 
 /// Shooting and dying take their frames, whatever the player does.
@@ -397,6 +406,18 @@ mod tests {
         assert_eq!(after_a_frame(aiming_up(), fire, 120), (State::RopeShot, 0, true));
         assert_eq!(after_a_frame(waiting_for_shot(40), nothing, 120), (State::Rope, 1, false));
         assert_eq!(after_a_frame(aiming_up(), fire, 155), (State::Rope, 1, false));
+    }
+
+    #[test]
+    fn a_rope_that_sticks_in_the_water_does_not_save_anybody() {
+        let mut character = waiting_for_shot(40);
+        character.in_water = true;
+        let land = land_where(|_, row| row <= 120);
+        let scene = Scene { frame: 1, land: &land, rules: &Rules::default() };
+        assert_eq!(act(&mut character, &with_rope(Controls::default()), &scene), None);
+        assert_eq!((character.state, character.health), (State::Drowning, 0));
+        assert_eq!((character.rope.chain, character.fall_hurt), (None, 50));
+        assert!(character.rope.attached_this_turn);
     }
 
     #[test]

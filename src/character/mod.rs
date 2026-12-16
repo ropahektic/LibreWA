@@ -70,8 +70,10 @@ pub struct Character {
     /// letting go takes the direction of the next shot from it.
     pub rotation: Angle,
     pub in_water: bool,
-    /// How much the water slows the character down each frame, in [0, 1].
+    /// How much of its speed water leaves the character each frame. Everybody has their own.
     pub water_damping: Fixed,
+    /// How easily the character skips off water, its own value too; see [`crate::water::skimmed`].
+    pub skim_factor: Fixed,
     /// Gravity pulled in the latest frame and nothing held against it.
     pub gravity_applied: bool,
     /// At rest: flight can be skipped until something moves the character.
@@ -111,6 +113,11 @@ pub struct Character {
 }
 
 impl Character {
+    /// A stand-in (52428) for characters whose own value nobody gives.
+    pub const USUAL_WATER_DAMPING: Fixed = Fixed::ratio(8, 10);
+    /// Nobody skips until the specs say how well each character does (question 50).
+    pub const NO_SKIM: Fixed = Fixed::ZERO;
+
     /// A character standing still at `position`.
     pub fn standing_at(position: Vector, facing: Facing) -> Character {
         Character {
@@ -121,7 +128,8 @@ impl Character {
             turned_by_contact_at: 0,
             rotation: Angle::ZERO,
             in_water: false,
-            water_damping: Fixed::ratio(80, 100),
+            water_damping: Character::USUAL_WATER_DAMPING,
+            skim_factor: Character::NO_SKIM,
             gravity_applied: false,
             resting: false,
             list_position: 0,
@@ -212,6 +220,12 @@ impl Character {
     pub fn start_dying(&mut self) {
         self.stop();
         self.enter(State::Dying);
+    }
+
+    /// Is lost from now on, though it still sinks for a while.
+    pub fn start_drowning(&mut self) {
+        self.enter(State::Drowning);
+        self.health = 0;
     }
 
     /// Gets up once a slide has ended.

@@ -88,7 +88,8 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         let known = world.characters().nth(number);
         let about_to_shoot = known.is_some_and(|known| known.about_to_shoot);
         let frames_dying = known.map_or(0, |known| known.frames_dying);
-        characters.push(Character { about_to_shoot, frames_dying, ..row.character()? });
+        let character = row.character(case.water_dampings[number])?;
+        characters.push(Character { about_to_shoot, frames_dying, ..character });
         // The case does not tell the projectile's place either.
         let standing = match known {
             _ if !row.is_present()? => Standing::Gone,
@@ -149,6 +150,7 @@ mod tests {
         let case = Case {
             columns: columns.clone(),
             prefixes: vec![String::new()],
+            water_dampings: vec![Character::USUAL_WATER_DAMPING],
             rows: vec![row.clone(), row],
             rules: Rules::default(),
             land: Land::empty(300, 200).with_window(0, 0, 300, solid),

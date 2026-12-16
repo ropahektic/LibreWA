@@ -4,8 +4,6 @@ Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e a
 
 ## Open
 
-5. **Water for characters** (02, "Water") is outside milestone 1: its constants are not known. A character falls on
-   past the water line and drowns at the kill line.
 7. **Aiming with up and down** is specified for the rope (04) and the bazooka (06). With any other
    weapon the keys only reset the idle count.
 8. **A landing that ends in the same frame the character starts to move** (03, "Clocks" and step 9):
@@ -39,9 +37,6 @@ Milestone 2. The code does what is written here until it is answered:
 42. **Using a weapon in a jump** (08, "The jump and landing after a weapon"): which `weapon` word will it have? The
     code runs both clocks but starts `jump_after_fire` for no weapon, so only a run that begins inside
     such a jump can be exact.
-43. **Drowning** (08): the code removes the character in the same behaviour step in which it enters
-    drowning. So no row ever shows the state `drowning`: the first row after the kill line has `present` 0. But 08
-    also speaks of a projectile that reaches a drowning character. Does one stay in the list for a while?
 44. **When activity is looked at** (08, "Settling"): the code takes the state a character has at the
     end of its behaviour step. A projectile also counts in the frame in which it goes off or sinks.
 
@@ -57,6 +52,17 @@ Milestone 2. The code does what is written here until it is answered:
     on it, as `in_die` says when the next death begins. The columns `g<k>_*` are not read.
 48. **Both at once**: if one blast sets off several things in a frame (two projectiles, two deaths), each
     sees what the one before has left, in list order for projectiles and by number for characters.
+
+50. **The skim factor of a character** (02, "Water"): its value is not given, and 05 has no header key
+    for it. The rule is in the code, but every character has the factor 0, so nobody skips.
+51. **A drowning character above the water line**: a blast can throw a character upward just before its
+    first water step, and it can then come out of the water while drowning. 02, step 3 would give it
+    gravity there. 08, "Drowning", step 3 has the water step in every frame, and the code does that.
+52. **The rolling angle while drowning**: 02, "The rolling angle" turns it in every pass and state. 08,
+    "Columns while drowning" carries everything but place and speed unchanged. The code follows 08:
+    the angle turns in the frame of entry and then stays.
+53. **Cases without `c<k>_water_damping`**: none of the cases here has the key. The code then takes
+    52428, a stand-in just outside the recorded range, so a run that gets into the water needs the key.
 
 A case with `aim_fold_rule` on, or with `turn_end_hold` 1 to 3, is refused, because 04 does not cover
 these values.
@@ -89,6 +95,8 @@ these values.
 33. **The frame in which the bazooka's fire key goes down**: `weapon_in_use` becomes 1 at once (06),
     so the idle count stays 0, and up or down already moves the aim.
 29. **The shot's end and dying**: 08. `after_shot` and `idle_d` last one row each; only a projectile in
-    the water could reach a drowning character (but see 43).
+    the water could reach a drowning character.
+5. **Water for characters**: 02, "Water"; the damping is a header value (05). For the skim see 50.
+43. **Drowning**: 08, "Drowning". The character sinks for many frames and is removed at the kill line.
 49. **Wind that changes during a run**: the extra column `wind` after `blast`, which `loam replay --rows`
     adds, is right. `step` and `free` go by it. The wind stays fixed in sessions that are compared.

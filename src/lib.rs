@@ -14,8 +14,8 @@
 //! - [`land`], [`outline`]: the ground, and the shapes that meet it.
 //! - [`rules`]: the numbers a game can be set up with.
 //! - [`character`]: what a character is, its states and what entering them does.
-//! - [`flight`], [`sweep`], [`obstacles`], [`contact`]: the first part of a frame, where bodies move
-//!   and hit land and each other.
+//! - [`flight`], [`sweep`], [`obstacles`], [`contact`], [`water`]: the first part of a frame, where
+//!   bodies move, hit land and each other, and fall into the water.
 //! - [`controls`], [`behaviour`], [`walking`], [`jumping`]: the rest of a frame, where the
 //!   character obeys the player and changes state.
 //! - [`aim`], [`bazooka`], [`projectile`], [`blast`]: aiming, a shot from the key to the hole it makes.
@@ -48,6 +48,7 @@ pub mod session;
 pub mod sweep;
 pub mod vector;
 pub mod walking;
+pub mod water;
 pub mod world;
 
 pub use angle::Angle;

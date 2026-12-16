@@ -126,6 +126,53 @@ fn a_shot_run_with_two_characters() {
     assert_eq!(report.matches("7 of 7 frames exact, 1 of 1 runs exact").count(), 2, "{report}");
 }
 
+/// Two characters side by side in the water, each with its own damping at the top of the case. No
+/// row repeats it, so both modes have to keep it for the whole run.
+#[test]
+fn each_character_sinks_by_its_own_damping() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("water_case");
+    fs::create_dir_all(&folder).unwrap();
+    let case = folder.join("shot.tsv");
+    fs::write(folder.join("shot.pbm"), land_image()).unwrap();
+
+    let (mut names, mut first) = (Vec::new(), Vec::new());
+    add_columns("", PROJECTILE, &mut names, &mut first);
+    first.iter_mut().skip(1).for_each(|value| *value = "0".to_string());
+    // Both start in row 215, in open water below the floor, which ends at the bottom of the map.
+    let swimmer = CHARACTER.replace("y 11141120 vx 0", "y 14090240 vx 100000");
+    let swimmer = swimmer.replace("rest_counter 1", "rest_counter 0");
+    for (prefix, x, place) in [("c0_", 6553600, 1), ("c1_", 13107200, 2)] {
+        let who = format!("x {x} list_index {place} state falling has_turn 0 weapon none");
+        add_columns(prefix, &who, &mut names, &mut first);
+        add_columns(prefix, &swimmer, &mut names, &mut first);
+    }
+    let header = HEADER.replace("bodies 3", "bodies 2")
+        + "# c0_water_damping 49152\n# c1_water_damping 52377\n";
+    let (names, first) = (names.join("\t"), first.join("\t"));
+    let rows = vec![first.as_str(); ROWS].join("\n");
+    fs::write(&case, format!("{header}{names}\n{rows}\n")).unwrap();
+
+    let free = run(&["free", path_text(&case)]);
+    let table: Vec<Vec<&str>> = free.lines().map(|line| line.split('\t').collect()).collect();
+    let values = |row: usize, wanted: [&str; 5]| {
+        wanted.map(|name| {
+            let column = table[0].iter().position(|column| *column == name).unwrap();
+            table[row][column]
+        })
+    };
+    let of_first = ["c0_vx", "c0_vy", "c0_state", "c0_health", "c0_in_water"];
+    let of_second = ["c1_vx", "c1_vy", "c1_state", "c1_health", "c1_in_water"];
+    // Every product rounds down: 100000 * 52377 / 65536 is 79920.9, the next one 63872.8.
+    assert_eq!(values(1, of_first), ["75000", "19660", "drowning", "0", "1"]);
+    assert_eq!(values(2, of_first), ["56250", "34405", "drowning", "0", "1"]);
+    assert_eq!(values(1, of_second), ["79920", "19660", "drowning", "0", "1"]);
+    assert_eq!(values(2, of_second), ["63872", "35372", "drowning", "0", "1"]);
+
+    let (_, predicted) = free.split_once('\n').unwrap();
+    fs::write(&case, format!("{header}{names}\n{first}\n{predicted}")).unwrap();
+    assert_eq!(run(&["step", path_text(&case)]), free);
+}
+
 /// The case says when a character starts to die. All the rest comes from the program, which has to
 /// remember for how long the character has been dying, as no column tells.
 #[test]

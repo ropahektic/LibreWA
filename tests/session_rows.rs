@@ -96,6 +96,25 @@ fn a_player_that_dies_comes_back_row_by_row() {
 }
 
 #[test]
+fn a_player_that_drowns_comes_back_row_by_row() {
+    let left = Controls { left: true, ..Controls::default() };
+    let mut session = Session::begin(MapKind::Hills, 0);
+    while !session.is_over() {
+        session = play(session, left, 1);
+        assert!(session.world().frame < 5000);
+    }
+    let text = rows_of(&session, "water_rows");
+    assert!(text.contains("\n# c0_water_damping 52428\n"));
+    let table = Table::parse(&text);
+    let states = table.column("c0_state");
+    let drowning = states.iter().filter(|state| **state == "drowning").count();
+    assert!(drowning > 50, "{drowning}");
+    let last = states.iter().rposition(|state| *state == "drowning").unwrap();
+    assert_eq!(table.column("c0_present")[last..=last + 1], ["1", "0"]);
+    assert!(table.column("blast").iter().all(|blast| *blast == "0"));
+}
+
+#[test]
 fn roping_comes_back_row_by_row() {
     let nothing = Controls::default();
     let fire = Controls { fire: true, ..nothing };

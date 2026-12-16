@@ -23,9 +23,9 @@ pub struct Rules {
     pub speed_cap: Option<Fixed>,
     /// Sideways speed that the air gives a projectile each frame, positive to the right.
     pub wind: Fixed,
-    /// Projectiles are in the water below this pixel row.
+    /// Bodies are in the water below this pixel row, but not yet in the row itself.
     pub water_row: i32,
-    /// Pixel row below which a falling body is lost to the water.
+    /// A body that gets down to this pixel row is gone.
     pub kill_row: i32,
     /// How many points a hard fall takes; 0 turns fall damage off.
     pub fall_damage: i32,

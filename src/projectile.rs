@@ -9,19 +9,15 @@ use crate::outline::{CHARACTER, PROJECTILE};
 use crate::rules::Rules;
 use crate::sweep::{move_until_contact, MAX_CONTACTS_PER_FRAME};
 use crate::vector::Vector;
+use crate::water;
 use crate::world::Scene;
 
 /// The projectile goes off by itself after this many milliseconds.
 const FUSE: i32 = 9000;
 const MILLISECONDS_PER_FRAME: i32 = 20;
 
-/// How much speed is left after each frame in the water.
+/// How much speed is left after each frame in the water: 52428.
 const WATER_DAMPING: Fixed = Fixed::ratio(8, 10);
-/// The downward speed that water gives in a frame, in place of gravity.
-const SINKING: Fixed = Fixed::ratio(3, 10);
-/// What skips over the water is at least this fast along it, and slower than the other downward.
-const LEAST_SKIMMING_SPEED: Fixed = Fixed::from_pixels(6);
-const FASTEST_SKIMMING_FALL: Fixed = Fixed::from_pixels(8);
 
 /// As far from the middle of the map as this, in pixels, nobody waits for a projectile any more.
 const LOST_DISTANCE: i32 = 12500;
@@ -58,8 +54,7 @@ impl Projectile {
         let was_in_water = std::mem::take(&mut self.in_water);
         let under_water = self.position.y.pixel() > rules.water_row;
         if under_water && (was_in_water || !self.skim(obstacles, scene)) {
-            self.velocity = self.velocity.scaled_by(WATER_DAMPING);
-            self.velocity.y += SINKING;
+            self.velocity = water::sunk(self.velocity, WATER_DAMPING);
             self.in_water = true;
         } else {
             self.velocity.y += rules.gravity;
@@ -76,14 +71,14 @@ impl Projectile {
 
     /// Bounces off the water if it comes in fast and flat. Returns whether it did.
     fn skim(&mut self, obstacles: &[Vector], scene: &Scene) -> bool {
-        let Vector { x, y } = self.velocity;
-        let flat = y.abs().times(3) < x.abs() && y.abs() < FASTEST_SKIMMING_FALL;
+        let Some(velocity) = water::skimmed(self.velocity, Fixed::ONE) else {
+            return false;
+        };
         let surface = Vector::new(self.position.x, Fixed::from_pixels(scene.rules.water_row));
-        if !flat || x.abs() <= LEAST_SKIMMING_SPEED || self.is_blocked(surface, obstacles, scene) {
+        if self.is_blocked(surface, obstacles, scene) {
             return false;
         }
-        self.position = surface;
-        self.velocity = Vector::new(x.scaled_by(WATER_DAMPING), -y);
+        (self.position, self.velocity) = (surface, velocity);
         true
     }
 

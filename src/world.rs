@@ -147,9 +147,6 @@ impl World {
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &scene);
         behaviour::react_to_turn(character, &orders.situation, &self.rules);
-        // A drowning character at the kill line is removed: no blast, no grave.
-        let at_kill_line = character.position.y.pixel() >= self.rules.kill_row;
-        let is_lost = character.state == State::Drowning && at_kill_line;
         if character.is_active() {
             self.unrest = FRAMES_TO_SETTLE;
         }
@@ -157,10 +154,8 @@ impl World {
         match deed {
             Some(Deed::Shoots(projectile)) => self.bodies.add_projectile(projectile),
             Some(Deed::Dies) => self.end_life(number),
+            Some(Deed::Sinks) => self.bodies.remove_character(number),
             None => {}
-        }
-        if is_lost {
-            self.bodies.remove_character(number);
         }
     }
 
@@ -218,6 +213,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::angle::Angle;
     use crate::bodies::Standing;
     use crate::character::Facing;
     use crate::controls::{Controls, Situation};
@@ -355,16 +351,123 @@ mod tests {
     }
 
     #[test]
-    fn the_water_takes_all_health_and_the_character_too() {
+    fn a_fall_past_the_water_in_one_frame_ends_without_drowning() {
         let mut faller = standing_at(100);
         (faller.state, faller.velocity.y) = (State::Falling, Fixed::from_pixels(5));
-        let rules = Rules { kill_row: 173, ..Rules::default() };
+        let rules = Rules { water_row: 171, kill_row: 173, ..Rules::default() };
         let world = World::new(rules, Land::empty(1000, 400), vec![faller, standing_at(300)]);
         let world = world.advance(&[Orders::default(); 2]);
         assert!(!world.bodies.is_present(0) && world.bodies.is_present(1));
-        assert_eq!((world.character(0).state, world.character(0).health), (State::Drowning, 0));
+        assert_eq!((world.character(0).state, world.character(0).health), (State::Falling, 0));
         assert_eq!(world.character(1).list_position, 1);
-        assert!(world.blasts.is_empty());
+        assert!(world.blasts.is_empty() && world.bodies.graves().next().is_none());
+    }
+
+    fn vector(x: i32, y: i32) -> Vector {
+        Vector::new(Fixed::from_units(x), Fixed::from_units(y))
+    }
+
+    /// Below row 100 is water, down to `kill_row`.
+    fn flooded(kill_row: i32, land: Land, characters: Vec<Character>) -> World {
+        World::new(Rules { water_row: 100, kill_row, ..Rules::default() }, land, characters)
+    }
+
+    /// Water leaves this character 50000 / 65536 of its speed.
+    fn swimmer(state: State, column: i32, row: i32, velocity: Vector) -> Character {
+        Character {
+            state,
+            velocity,
+            water_damping: Fixed::from_units(50000),
+            ..Character::standing_at(Vector::ZERO.offset_pixels(column, row), Facing::Right)
+        }
+    }
+
+    #[test]
+    fn whoever_enters_the_water_still_meets_the_ground_but_sinks_into_it_later() {
+        let faller = swimmer(State::Falling, 100, 170, vector(0, 65536));
+        let orders = [Orders::default()];
+        let flown = flooded(300, flat_floor(), vec![faller]).after_flight(&orders);
+        // It wants to go down by 50000 + 19660 and lands on the floor, like out of the water.
+        let lander = flown.character(0);
+        assert_eq!((lander.state, lander.velocity), (State::Landing, Vector::ZERO));
+        assert_eq!((lander.position, lander.in_water), (vector(6553600, 11206655), true));
+
+        let world = flown.after_orders(&orders);
+        let drowning = world.character(0).clone();
+        assert_eq!((drowning.state, drowning.health), (State::Drowning, 0));
+        assert_eq!((drowning.position, drowning.clock), (vector(6553600, 11206655), None));
+
+        // From now on only place and speed change. 19660 * 50000 / 65536 rounds down to 14999.
+        let world = world.advance(&orders);
+        let sinking = |down, speed| Character {
+            position: vector(6553600, 11206655 + down),
+            velocity: vector(0, speed),
+            ..drowning.clone()
+        };
+        assert_eq!(*world.character(0), sinking(19660, 19660));
+        let world = world.advance(&orders);
+        assert_eq!(*world.character(0), sinking(19660 + 34659, 34659));
+    }
+
+    #[test]
+    fn whoever_enters_the_water_still_runs_into_others_but_not_later() {
+        // The stander rests with nothing under it and is not looked at in this frame.
+        let stander =
+            Character { resting: true, ..swimmer(State::Standing, 189, 110, Vector::ZERO) };
+        let after_a_frame = |state| {
+            let mover = swimmer(state, 200, 110, vector(-400000, 0));
+            let world = flooded(300, Land::empty(1000, 400), vec![stander.clone(), mover]);
+            let world = world.advance(&[Orders::default(); 2]);
+            (world.character(0).clone(), world.character(1).clone())
+        };
+        // 400000 * 50000 / 65536 is 305175.8, and -305176 rounded down.
+        let slowed = vector(-305176, 19660);
+        let (struck, mover) = after_a_frame(State::Sliding);
+        assert_eq!((struck.state, struck.velocity), (State::Sliding, vector(-305176, 0)));
+        assert_eq!((mover.state, mover.velocity), (State::Drowning, slowed));
+        // The knock comes after 28147 / 65536 of the way, at column 198; each part rounds down.
+        assert_eq!(mover.position, vector(12802021, 110 * 65536 + 19659));
+        assert_ne!(mover.rotation, Angle::ZERO);
+
+        let (passed, mover) = after_a_frame(State::Drowning);
+        assert_eq!((passed.state, passed.velocity), (State::Standing, Vector::ZERO));
+        assert_eq!((mover.state, mover.velocity), (State::Drowning, slowed));
+        assert_eq!(mover.position, vector(13107200 - 305176, 110 * 65536 + 19660));
+        assert_eq!(mover.rotation, Angle::ZERO);
+    }
+
+    #[test]
+    fn drowning_comes_before_the_end_of_a_fast_fall() {
+        // 800000 * 50000 / 65536 is 610351: this would be a tumble in the air.
+        let faller = swimmer(State::Falling, 100, 101, vector(0, 800000));
+        let world = flooded(300, Land::empty(1000, 400), vec![faller]);
+        let world = world.advance(&[Orders::default()]);
+        let drowning = world.character(0);
+        assert_eq!((drowning.state, drowning.fall_hurt), (State::Drowning, 0));
+        assert_eq!(drowning.velocity, vector(0, 610351 + 19660));
+        assert!(world.bodies.is_present(0));
+    }
+
+    #[test]
+    fn the_drowning_are_gone_at_the_kill_line_and_the_world_waits_for_them() {
+        let orders = [Orders::default(); 2];
+        let faller = swimmer(State::Falling, 100, 101, Vector::ZERO);
+        let mut world = flooded(104, Land::empty(1000, 400), vec![faller, standing_at(300)]);
+        world.character_mut(1).position.y = Fixed::ZERO;
+        world.character_mut(1).resting = true;
+        // The speeds are 19660, 34659, 46102, 54833, 61494: 216748 in all is the first sum past the
+        // three rows from 101 to 104.
+        let mut places = Vec::new();
+        while world.bodies.is_present(0) {
+            world = world.advance(&orders);
+            assert_eq!((world.unrest, world.character(0).health), (12, 0));
+            assert_eq!(world.character(0).state, State::Drowning);
+            places.push(world.character(0).position.y.units() - 101 * 65536);
+        }
+        assert_eq!(places, [19660, 54319, 100421, 155254, 216748]);
+        assert_eq!(world.character(1).list_position, 1);
+        assert!(world.blasts.is_empty() && world.bodies.graves().next().is_none());
+        assert_eq!(world.next_to_die(), None);
     }
 
     #[test]

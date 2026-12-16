@@ -1,7 +1,7 @@
 //! Reading case files: a recorded run and the land around it.
 
 use loam::aim::GroundAim;
-use loam::{Fixed, Land, Roof, RopeRules, Rules, World};
+use loam::{Character, Fixed, Land, Roof, RopeRules, Rules, World};
 use std::fs;
 use std::path::Path;
 use std::str::FromStr;
@@ -12,6 +12,8 @@ pub struct Case {
     /// What the column names of each character begin with, in the order of the body list. Nothing,
     /// in a case that says nothing of `bodies` and so has one character.
     pub prefixes: Vec<String>,
+    /// How much speed water leaves each character, in the same order.
+    pub water_dampings: Vec<Fixed>,
     pub rows: Vec<Vec<String>>,
     pub rules: Rules,
     pub land: Land,
@@ -31,10 +33,12 @@ impl Case {
         if rows.iter().any(|row| row.len() != columns.len()) {
             return Err(in_file("a row does not fit the column names".into()));
         }
+        let prefixes = settings.prefixes().map_err(in_file)?;
         Ok(Case {
             rules: settings.rules().map_err(in_file)?,
             land: load_land(path, &settings).map_err(in_file)?,
-            prefixes: settings.prefixes().map_err(in_file)?,
+            water_dampings: settings.water_dampings(prefixes.len()).map_err(in_file)?,
+            prefixes,
             columns,
             rows,
         })
@@ -127,6 +131,14 @@ impl<'a> Settings<'a> {
         Ok((0..self.number("bodies")?).map(|number| format!("c{number}_")).collect())
     }
 
+    /// Cases from before anybody could drown do not have these keys.
+    fn water_dampings(&self, characters: usize) -> Result<Vec<Fixed>, String> {
+        let usual = Character::USUAL_WATER_DAMPING.units();
+        (0..characters)
+            .map(|number| self.number_or(&water_damping_key(number), usual).map(Fixed::from_units))
+            .collect()
+    }
+
     fn number_or(&self, key: &str, default: i32) -> Result<i32, String> {
         self.text(key).map_or(Ok(default), parse_number)
     }
@@ -154,6 +166,10 @@ impl<'a> Settings<'a> {
             _ => Some(Roof::Endless),
         })
     }
+}
+
+fn water_damping_key(number: usize) -> String {
+    format!("c{number}_water_damping")
 }
 
 /// The `# key value` lines that tell [`Case::load`] about a world: the reverse of [`Settings`]. The
@@ -199,7 +215,10 @@ pub fn header(world: &World, wind: Fixed, land_name: &str) -> String {
         ("bodies", world.characters().count() as i32),
     ];
     let lines = numbers.map(|(key, number)| format!("# {key} {number}\n"));
-    format!("# land {land_name}\n") + &lines.concat()
+    let dampings = world.characters().enumerate().map(|(number, character)| {
+        format!("# {} {}\n", water_damping_key(number), character.water_damping.units())
+    });
+    format!("# land {land_name}\n") + &lines.concat() + &dampings.collect::<String>()
 }
 
 /// Reads the run's land image, which is kept in the folder `land` next to the run's own folder.

@@ -5,66 +5,50 @@
 
 use crate::angle::FULL_TURN_LENGTH;
 use crate::bodies::Bodies;
-use crate::character::Character;
+use crate::character::{Character, State};
 use crate::contact;
 use crate::controls::Orders;
 use crate::fixed::Fixed;
-use crate::obstacles::{Obstacle, Obstacles};
+use crate::obstacles::{Bystander, Obstacle, Obstacles};
 use crate::rope::swing::swing;
 use crate::sweep::{move_until_contact, MAX_CONTACTS_PER_FRAME};
 use crate::vector::Vector;
+use crate::water;
 use crate::world::Scene;
 
 /// A resting body is looked at again every this many frames, in case its ground is gone.
 const WAKE_INTERVAL: i32 = 13;
 /// In flight a character looks like a rolling ball of 16 pixels radius.
 const BALL_CIRCUMFERENCE: Fixed = Fixed::from_pixels(16).scaled_by(FULL_TURN_LENGTH);
-/// The downward pull of the water on a sinking body.
-const WATER_PULL: Fixed = Fixed::from_units(19660);
 
 /// Moves the character with this number through one frame. It may run into others and set them
 /// going. Of the `orders` only those who have the turn matter here.
 pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) {
-    use crate::character::State;
     let bystanders = bodies.bystanders(number);
     let character = &mut bodies.characters[number];
     if character.resting && !character.is_moving() && !is_wake_up_frame(character, scene) {
         return;
     }
     character.resting = false;
-
-    // A drowning character sinks without hitting anything.
-    if character.state == State::Drowning {
-        water_step(character);
-        character.position = character.position + character.velocity;
-        sink_to_kill_line(character, scene);
-        character.velocity = character.velocity.limited_to(scene.rules.speed_cap);
-        character.resting = !character.is_moving();
-        return;
-    }
-
-    // The water flag is kept from the previous frame if already in water (08, "Drowning", step 3).
-    // Otherwise, check whether the character has entered the water this frame.
-    if !character.in_water {
-        character.in_water = character.position.y.pixel() >= scene.rules.water_row;
-    }
+    character.gravity_applied = false;
+    let was_in_water = std::mem::take(&mut character.in_water);
 
     if let Some(mut chain) = character.rope.chain.take() {
         swing(character, &mut chain, &bystanders, scene);
         character.rope.chain = Some(chain);
-    } else if character.in_water {
-        water_step(character);
-        travel_in_water(bodies, number, scene);
-        roll(&mut bodies.characters[number]);
+    } else if character.state == State::Drowning {
+        // Nothing is in the way of the drowning any more, and their figure no longer turns.
+        sink(character);
+        character.position = character.position.saturating_add(character.velocity);
     } else {
-        fall(character, &Obstacles::from(character.position, scene.land, &bystanders), scene);
+        sink_or_fall(character, was_in_water, &bystanders, scene);
         travel(bodies, number, orders, scene);
         roll(&mut bodies.characters[number]);
     }
 
     let bystanders = bodies.bystanders(number);
     let character = &mut bodies.characters[number];
-    sink_to_kill_line(character, scene);
+    stop_at_kill_line(character, scene);
     character.velocity = character.velocity.limited_to(scene.rules.speed_cap);
 
     let obstacles = Obstacles::from(character.position, scene.land, &bystanders);
@@ -76,6 +60,41 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
 
 fn is_wake_up_frame(character: &Character, scene: &Scene) -> bool {
     scene.frame.wrapping_add(character.list_position) % WAKE_INTERVAL == 0
+}
+
+/// Below its line, water takes the place of gravity, unless the character has just come in and skips
+/// off it.
+fn sink_or_fall(
+    character: &mut Character,
+    was_in_water: bool,
+    bystanders: &[Bystander],
+    scene: &Scene,
+) {
+    let under_water = character.position.y.pixel() > scene.rules.water_row;
+    if under_water && (was_in_water || !skim(character, bystanders, scene)) {
+        sink(character);
+    } else {
+        fall(character, &Obstacles::from(character.position, scene.land, bystanders), scene);
+    }
+}
+
+fn sink(character: &mut Character) {
+    character.velocity = water::sunk(character.velocity, character.water_damping);
+    character.in_water = true;
+}
+
+/// Puts a character that comes in fast and flat back on the surface, if there is room for it.
+/// Returns whether it did.
+fn skim(character: &mut Character, bystanders: &[Bystander], scene: &Scene) -> bool {
+    let Some(velocity) = water::skimmed(character.velocity, character.skim_factor) else {
+        return false;
+    };
+    let surface = Vector::new(character.position.x, Fixed::from_pixels(scene.rules.water_row));
+    if Obstacles::from(character.position, scene.land, bystanders).block(surface) {
+        return false;
+    }
+    (character.position, character.velocity) = (surface, velocity);
+    true
 }
 
 /// Gravity pulls on everything except a body that stands still on the ground or on somebody's head.
@@ -131,25 +150,10 @@ fn roll(character: &mut Character) {
     character.rotation = character.rotation.turned_by(rolling_speed.divided_by(BALL_CIRCUMFERENCE));
 }
 
-/// The water damps velocity and pulls down. This replaces gravity for characters in the water.
-fn water_step(character: &mut Character) {
-    let d = character.water_damping;
-    character.velocity.x = character.velocity.x.scaled_by(d);
-    character.velocity.y = character.velocity.y.scaled_by(d) + WATER_PULL;
-    character.gravity_applied = false;
-}
-
-/// Moves the character through water for one frame, without hitting anything.
-fn travel_in_water(bodies: &mut Bodies, number: usize, scene: &Scene) {
-    let character = &mut bodies.characters[number];
-    character.position = character.position + character.velocity;
-    // Also check if fallen to kill line.
-    sink_to_kill_line(character, scene);
-}
-
-/// A body at or below the kill line is held there and marked as in water.
-fn sink_to_kill_line(character: &mut Character, scene: &Scene) {
-    if character.position.y.pixel() >= scene.rules.kill_row {
+/// Whoever gets to the kill line without having been in the water is held there. Those who sank to it
+/// go on past it.
+fn stop_at_kill_line(character: &mut Character, scene: &Scene) {
+    if !character.in_water && character.position.y.pixel() >= scene.rules.kill_row {
         character.position.y = Fixed::from_pixels(scene.rules.kill_row);
         character.in_water = true;
     }
@@ -158,8 +162,11 @@ fn sink_to_kill_line(character: &mut Character, scene: &Scene) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::character::{Facing, State};
-    use crate::land::tests::flat_floor;
+    use crate::angle::Angle;
+    use crate::character::Facing;
+    use crate::land::tests::{flat_floor, land_where};
+    use crate::land::Land;
+    use crate::rope::chain::Chain;
     use crate::rules::Rules;
 
     const FLOOR: i32 = 11206655;
@@ -170,12 +177,123 @@ mod tests {
 
     fn fly_over_floor(character: &mut Character, frame: i32) {
         let (land, rules) = (flat_floor(), Rules::default());
+        fly_alone(character, &Scene { frame, land: &land, rules: &rules });
+    }
+
+    fn fly_alone(character: &mut Character, scene: &Scene) {
         let list_position = character.list_position;
         let mut bodies = Bodies::new(vec![character.clone()]);
         bodies.characters[0].list_position = list_position;
-        let scene = Scene { frame, land: &land, rules: &rules };
-        fly(&mut bodies, 0, &[Orders::default()], &scene);
+        fly(&mut bodies, 0, &[Orders::default()], scene);
         *character = bodies.characters.remove(0);
+    }
+
+    /// Below row 100 is water in these tests, and it leaves 50000 / 65536 of a character's speed.
+    const WATER_ROW: i32 = 100;
+
+    /// A falling character at 100.0 pixels from the left, and at `y`.
+    fn above_or_in_water(y: i32, velocity: Vector) -> Character {
+        let mut faller = Character::standing_at(at(6553600, y), Facing::Right);
+        (faller.state, faller.velocity) = (State::Falling, velocity);
+        faller.water_damping = Fixed::from_units(50000);
+        faller
+    }
+
+    /// One frame over a kill line in row 300.
+    fn flown_over_water(mut character: Character, land: &Land) -> Character {
+        let rules = Rules { water_row: WATER_ROW, kill_row: 300, ..Rules::default() };
+        fly_alone(&mut character, &Scene { frame: 1, land, rules: &rules });
+        character
+    }
+
+    #[test]
+    fn the_water_begins_one_row_below_its_line() {
+        let open = Land::empty(1000, 400);
+        // The last place in row 100, and the first one in row 101.
+        let (dry, wet) = (101 * 65536 - 1, 101 * 65536);
+        let faller = flown_over_water(above_or_in_water(dry, at(65536, 0)), &open);
+        assert_eq!((faller.in_water, faller.gravity_applied), (false, true));
+        assert_eq!(faller.velocity, at(65536, 15728));
+
+        let sinker = flown_over_water(above_or_in_water(wet, at(65536, 65536)), &open);
+        assert_eq!((sinker.in_water, sinker.gravity_applied), (true, false));
+        assert_eq!(sinker.velocity, at(50000, 50000 + 19660));
+        assert_eq!(sinker.position, at(6553600 + 50000, wet + 69660));
+    }
+
+    #[test]
+    fn every_pass_finds_out_anew_whether_it_is_in_water() {
+        let mut faller = above_or_in_water(90 * 65536, Vector::ZERO);
+        faller.in_water = true;
+        let faller = flown_over_water(faller, &Land::empty(1000, 400));
+        assert_eq!((faller.in_water, faller.gravity_applied), (false, true));
+        assert_eq!(faller.velocity, at(0, 15728));
+    }
+
+    /// Somebody who was thrown upward on entering the water can come out of it again (question 51).
+    #[test]
+    fn the_drowning_sink_even_above_the_water_line() {
+        let faller = above_or_in_water(90 * 65536, at(0, -100000));
+        let drowning = Character { state: State::Drowning, in_water: true, ..faller };
+        let drowning = flown_over_water(drowning, &Land::empty(1000, 400));
+        // -100000 * 50000 / 65536 is -76293.9 and rounds down.
+        assert_eq!(drowning.velocity, at(0, -76294 + 19660));
+        assert_eq!((drowning.in_water, drowning.gravity_applied), (true, false));
+    }
+
+    #[test]
+    fn the_rope_holds_under_water_too() {
+        let anchor = Vector::ZERO.offset_pixels(100, 50);
+        let mut swinger = above_or_in_water(150 * 65536, Vector::ZERO);
+        swinger.state = State::Rope;
+        swinger.rope.chain = Chain::straight(anchor, Fixed::from_pixels(100), Angle::HALF_TURN);
+        let swinger = flown_over_water(swinger, &Land::empty(1000, 400));
+        assert_eq!((swinger.in_water, swinger.gravity_applied), (false, true));
+        assert_eq!(swinger.position, at(6553600, 150 * 65536));
+    }
+
+    #[test]
+    fn a_fast_flat_character_skips_off_the_water() {
+        let open = Land::empty(1000, 400);
+        // Nobody has given the skim factor yet; 40000 is made up. 10 pixels a frame make 400000.
+        let coming_in = |y| {
+            let faller = above_or_in_water(101 * 65536 + 5, at(655360, y));
+            Character { skim_factor: Fixed::from_units(40000), ..faller }
+        };
+        let skimming = flown_over_water(coming_in(133333), &open);
+        // 655360 * 52428 / 65536, and gravity right after the turn upward.
+        assert_eq!(skimming.velocity, at(524280, -133333 + 15728));
+        assert_eq!(skimming.position, at(6553600 + 524280, WATER_ROW * 65536 - 117605));
+        assert_eq!((skimming.in_water, skimming.gravity_applied), (false, true));
+
+        // 133334 * 50000 / 65536 rounds down to 101725.
+        let sinking = at(500000, 101725 + 19660);
+        assert_eq!(flown_over_water(coming_in(133334), &open).velocity, sinking);
+
+        // Those who do not skip: one that was in the water already, one that would hit its head on
+        // row 91 up there, and one without a skim factor.
+        let sinking = at(500000, 19660);
+        let wet = Character { in_water: true, ..coming_in(0) };
+        assert_eq!(flown_over_water(wet, &open).velocity, sinking);
+        let ceiling = land_where(|_, row| row == 91);
+        assert_eq!(flown_over_water(coming_in(0), &ceiling).velocity, sinking);
+        let heavy = above_or_in_water(101 * 65536, at(655360, 0));
+        assert_eq!(flown_over_water(heavy, &open).velocity, sinking);
+    }
+
+    #[test]
+    fn the_kill_line_holds_only_those_who_come_from_the_air() {
+        let open = Land::empty(1000, 400);
+        let rules = Rules { water_row: WATER_ROW, kill_row: 110, ..Rules::default() };
+        let scene = Scene { frame: 1, land: &open, rules: &rules };
+        let mut faller = above_or_in_water(100 * 65536, at(0, 655360));
+        fly_alone(&mut faller, &scene);
+        assert_eq!((faller.position.y.units(), faller.in_water), (110 * 65536, true));
+        assert_eq!(faller.velocity, at(0, 655360 + 15728));
+
+        let mut sinker = above_or_in_water(110 * 65536 - 1, Vector::ZERO);
+        fly_alone(&mut sinker, &scene);
+        assert_eq!((sinker.position.y.units(), sinker.in_water), (110 * 65536 - 1 + 19660, true));
     }
 
     #[test]
