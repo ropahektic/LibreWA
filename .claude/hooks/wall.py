@@ -6,6 +6,8 @@ LOG = os.path.join(ROOT, ".wall", "wall.log")
 PROGRAMS = {"cargo", "git", "ls", "cat", "head", "tail", "wc", "grep", "sort", "uniq", "diff", "cut",
             "echo", "mkdir", "cp", "mv", "rm", "time", "true", "pwd", "target/release/loam", "target/release/loam.exe",
             "./target/release/loam", "./target/release/loam.exe", "printf", "test", "sed", "awk"}
+TOOLS = {"Read", "Edit", "Write", "Glob", "Grep", "Bash", "TodoWrite", "ToolSearch",
+         "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "TaskStop"}
 
 def inside(p):
     p = re.sub(r"^/([a-zA-Z])/", r"\1:/", p)
@@ -14,9 +16,7 @@ def inside(p):
     return full == ROOT or full.startswith(ROOT + os.sep)
 
 def check(tool, a):
-    if tool.startswith("mcp__"):
-        return "connected tools are not used in this project"
-    if tool in ("WebFetch", "WebSearch", "PowerShell", "Skill", "Monitor", "Workflow", "SendMessage", "SendUserFile"):
+    if tool not in TOOLS:
         return f"{tool} is not used in this project"
     for k in ("file_path", "path", "notebook_path"):
         if a.get(k) and not inside(a[k]):
