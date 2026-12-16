@@ -234,9 +234,9 @@ Characters are subject to the water step when the pixel row of y is below the wa
 - Else vx = mul(vx, water damping), vy = mul(vy, water damping) + 19660, and the "in water" flag
   becomes 1.
 A character with the "in water" flag becomes drowning in its behaviour step and sinks to the kill
-line (08, "Drowning"); milestone-1 runs stop there. (Water damping and the skim
-factor are per-character constants not yet specified; runs that reach the
-water are not expected to be exact yet.)
+line (08, "Drowning"); milestone-1 runs stop there. (The water damping is the per-character
+header value `c<k>_water_damping` (05, 08). The skim factor is a per-character constant not yet
+specified, so a skim is not expected to be exact yet.)
 
 ## Coming to rest
 

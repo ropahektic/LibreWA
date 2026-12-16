@@ -270,7 +270,9 @@ removed when it reaches the kill line. Rows show `drowning` for that whole time.
 
 1. **Into the water** (physics pass, 02). A character whose pixel row of y is below the water line
    at the start of its pass takes the water step instead of gravity, and its "in water" flag
-   becomes 1 (02, step 3). The kill-line rule of 02, step 5 sets the flag too.
+   becomes 1 (02, step 3). The kill-line rule of 02, step 5 sets the flag too. In this frame the
+   state is not drowning yet (that happens in step 2), so the move after the water step meets land
+   and characters as usual for its state, and the kill-line rule (02, step 5) runs after the move.
 2. **Becoming drowning** (behaviour step of the same frame). After the state's own rules and before
    the fall checks (03, between steps 5 and 6): if the "in water" flag is 1 and the state is not
    drowning, the state becomes drowning. Entering drowning:
