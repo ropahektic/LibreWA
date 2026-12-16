@@ -276,6 +276,41 @@ with the rope columns (1c), `health`, `power`, `in_fire_up` (2a) and the followi
 | in_select | weapon selects in this frame (as above; 03, "Input events"). For now it also counts the late selects of 03, "Late selects"; the next export moves those to a column of their own | integer | input | 03 |
 | in_heal | health gained in this frame from outside the movement (0 else); `health` on row N + 1 = `health` on row N + `in_heal` | whole points | input | 08 |
 
+### Coming with the next export (given input columns)
+
+| column | meaning | unit | file |
+|---|---|---|---|
+| in_select_late | late weapon selects in this frame (03, "Late selects"); `in_select` then counts only the selects that come first | integer | 03 |
+| in_idle_restart | 1 in a frame whose idle count is set back to 0 at its start (03, step 3, "Idle restart") | 0/1 | 03 |
+| other_kind | the j of the selected `other` weapon (below), -1 for none | integer | 05 |
+
+### Proposed: how an `other` weapon is aimed and used (header keys, not in the export yet)
+
+So that the weapons that are not the rope or the bazooka can stay `other` in the cases, a run would
+carry one set of keys for each `other` weapon used in it, `o<j>_...` (j = 0, 1, ... in the order
+they are first selected), and a given column `other_kind` (the j of the selected `other` weapon,
+-1 for none). Proposed keys (all given, from the weapon's settings, no rule behind them in the
+specs yet):
+
+| key | meaning |
+|---|---|
+| o<j>_aim_moves | 1: up and down move the aim by the usual step while aiming; 0: they do not |
+| o<j>_aim_low, o<j>_aim_high | the limits of the aim (the aim stays at a limit with the key held) |
+| o<j>_aim_given | the aim the weapon sets when selected or raised (-1: it keeps the aim) |
+| o<j>_charged | 1: the fire key charges as for the bazooka (06); 0: it fires on the press |
+| o<j>_power_step | the power added per frame while charging (873 seen), or the fixed power of a press (3276 seen) |
+| o<j>_shots | uses per selection before the shot is over (1, or more: t099 fires again) |
+| o<j>_after_shot | the rows of after_shot after a use (26, 6, 1 seen; 0: straight to standing, t081, t082) |
+| o<j>_in_air | 1: usable in a jump (t030: the press sets the power, the jump goes on) |
+
+Recorded in the 106 whole turns: 8 uses of an `other` weapon outside the rope (t004, t051, t096:
+on the press, after_shot 26; t013 charged, step 873, after_shot 6; t016 from standing, power 3276,
+after_shot 6; t081, t082: firing then standing; t099: several shots; t030 in a jump), 4 presses
+in sliding or getting_up that did nothing, and 125 aiming frames with up or down (79 moved by 512,
+46 stayed at 40960, 55296 or 32768). Eight uses are few: the keys are what these eight need, and
+more cases may need more keys or change these. The keys above describe all of these; which of the stays are
+limits and which a fixed aim is what `o<j>_aim_moves` and the limits tell apart per weapon.
+
 ### Case words
 
 From this group on, four words of the cases are new; they mean exactly what the old ones mean in

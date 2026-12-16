@@ -178,12 +178,17 @@ and the jump lands before the shot finds land; the shot is gone, nothing attache
 When the turn ends in frame N (`in_turn_end` is 1 on row N; `has_turn` is 1 on row N and 0 on row N + 1),
 "shot flying" is cleared at the very end of frame N, like the pause let-go below. The "rope
 attached" mark is cleared at the same moment only when `turn_end_hold` is 0; with any other value
-it is kept (row N + 1 shows it still set). With `turn_end_hold` 0 the turn never ends while a
-character hangs on the rope: the turn is paused first, which lets go (below). With 4 or more the
-turn may end while the character hangs: it stays in the rope state with its rope, and its state is
-not changed by the turn's end. (Only a blast removes a character from the rope with the turn;
-outside milestone 1.) Open: what `turn_end_hold` values from 1 to 3 do to the state at the turn's
-end (never seen).
+it is kept (row N + 1 shows it still set). The turn can end while the character hangs on the rope
+(given by the case; no pause and no input event comes before it). Then, at the very end of frame N:
+- `turn_end_hold` 0: a character that is moving (00) lets go and becomes tumbling, its speeds kept,
+  its angle 0 (the rolling starts in the next pass); one that is not moving becomes standing.
+- `turn_end_hold` 1 to 3: one that is not moving becomes standing; one that is moving keeps the
+  rope and its state.
+- 4 or more: it stays in the rope state with its rope; the turn's end does not change its state.
+Recorded with 0: t089 frame 15899 (rope, moving: next row tumbling, angle 0, vx -404581 and vy
+166674 being the frame's own pass, rope gone) and the skim from the rope of 02, "Water". Not
+recorded: a character not moving with 0, and every line for the values 1 to 3. (A blast also removes a character
+from the rope; outside milestone 1.)
 
 Changing the selected weapon never changes the mark or a flying shot.
 

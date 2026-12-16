@@ -74,7 +74,18 @@ exception, so do not build a rule on it. `in_select` now counts both kinds, and 
 tell them apart. The next export splits them: `in_select` will count only the selects that come
 first, and a separate given column will carry the late ones. Until then, a row whose select is a
 late one can differ from what the rule above predicts; report such rows as differences, and do not
-change the rule for them.
+change the rule for them. Seen so far (not a rule): t024 frame 36386 and t094 frame 21933 are late selects,
+right after the rope took hold from the air, and left the idle count as it was (5, 4); of 72
+recorded air attaches with a select in the frame, 70 kept the count, and the 2 that went to 0 had an
+input event in the frame (a fire, or a select that came first, with up held).
+
+**What a late select does** (`in_select_late`): nothing in its frame. The state, the idle count
+and the aim are those the frame gives without it; the weapon it chooses shows on the next row's
+`weapon` as for any select. Recorded (the 38 games of the 1g turns, every character, 2,819 late
+selects): aim kept in all 2,819; the idle count kept in 2,258; the other 561 changed with
+something else in the same frame: the end of a turn (to 0, about 390), the rope taking hold (to 1,
+169, as at every attach, 04). No state change came from a late select: the ones seen in its frames
+are a rope taking hold, the end of after-shot rows, and a jump turning into another flight state.
 
 - **Left, right, up, down held**: raise the "held this frame" flag for that key. Nothing else
   happens now.
@@ -111,7 +122,13 @@ change the rule for them.
   - Other states (walking, crouch, landing, getting_up, rope, rope_shot, rope_fall, jumping,
     falling, sliding) keep their state.
   - The aim: selecting the rope raises an aim below the rope's aim floor (`rope_aim_floor`,
-    32768) to it. Some other weapons set the aim to a value of their own; until their specs
+    32768) to it only when the character is aiming or standing when the select is applied. In
+    every other state the aim is kept. Recorded, selects of the rope that came first, with an aim
+    below the floor (the games of the 1g turns, every character): raised in aiming 15 of 15 (one
+    then moved by its up key, one walking by the end of the frame) and in standing 1 of 1; kept in
+    walking 8 of 8, jumping 2 of 2, crouch 1 of 1, landing 1 of 1, and in 2 states outside milestone
+    1. Not recorded, so open (the rule above keeps the aim): getting_up, sliding, falling, tumbling,
+    blown, stop_pause, standing_b, `idle_d`, rope_shot, rope_fall and the shot states. Some other weapons set the aim to a value of their own; until their specs
     exist that value is taken from the next row's `aim`. An up / down key in the same frame still
     moves the aim by its usual step.
 
@@ -137,6 +154,12 @@ In this order (parts for the rope are in 04):
    is standing or standing_b, the state becomes aiming (with the rope selected: see 04, "Aim"). Input events for left, right, jump,
    back jump, fire, face left / right (and up / down when weapons are enabled) set the idle count
    back to 0 when they are applied.
+   **Idle restart** (given event `in_idle_restart`, coming with the next export): in a frame
+   whose row has `in_idle_restart` 1, the idle count is set to 0 at the very start of the frame,
+   before the physics pass; step 3 then adds one as usual (the row after shows 1). What causes it
+   lies outside the rules of movement, so the cases give it. It has come only to a character that
+   has the turn, is not paused, is not moving and has an idle count of 500 or more. Recorded once
+   (t009, frame 15281); 8 other counts reached 500 without it.
 4. **Clocks**: the clock of a crouch, landing or getting_up advances by one frame (see "Clocks").
 5. **Water**: a character whose pixel row of y (after the physics pass) is at the kill line or
    below is removed (08, "Drowning"). A character with the "in water" flag becomes drowning a
@@ -154,7 +177,10 @@ In this order (parts for the rope are in 04):
 8. **State rule**:
    - crouch: if the crouch has finished ("Clocks"), take off ("Jumps").
    - landing: if finished, standing.
-   - getting_up: if finished, standing.
+   - getting_up: if finished, standing. Before that, in getting_up, the hard-landing mark is
+     cleared in the first frame in which the clock is 44136 or more (recorded once, 1 of 1, t043
+     frame 41504, in the hard variant: its 66th step of 668 makes 44088, the 67th 44756; for the
+     other variants not recorded).
    - sliding: if not moving, getting_up (normal or long variant, "Clocks").
    - blown, blown_b: vx < -26214 makes the facing -1 and vx > 26214 makes it +1 (every frame, no 10-frame
      limit; vx as it is now).
