@@ -536,7 +536,7 @@ step. They do not end the turn by themselves.
 
 - **Start.** The fire key with the thruster selected (standing or aiming): firing for 21 frames
   with no control, then the state `thruster`. Fuel at the start: the settings' fuel value times
-  65536 (`thrust_fuel_start`; 194 in the standard settings; 0 = never runs out).
+  65536 (`thrust_fuel_start`; 30 in the standard settings, 194 in the settings of the two hand-flown flights below; 0 = never runs out).
 - **Each frame:**
   1. The physics pass of 02, "Any other state" (gravity, the move, the plain rebound with the 1 px
      step over an edge, facing). Fall hurt is tracked as there.
@@ -714,6 +714,9 @@ outline. A friction share of 0 makes the friction 0: a top or bottom contact sto
 
 - Pieces made inside land (their start blocked); pieces in the water at once; a body that goes off
   in a frame with the damage pause.
+- When pieces are not made: a piece never makes pieces of its own, and pieces are made only while
+  the number of bodies in the world plus 7 is at most 700 (each piece checks it). One recorded
+  splitter-4 blast made no pieces with neither condition visible; that case is left out.
 - The big bouncer's 37 px offset is from the record; not checked on recordings.
 - The split-on-key bouncer, the fire bottle (flames), the launched walker: own specs later.
 

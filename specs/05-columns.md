@@ -482,6 +482,6 @@ keys, constant for the run:
 | key | spec term | standard value | used in |
 |---|---|---|---|
 | beam_range | the beam's range from the character, abs(dx) + abs(dy) in px (0 = any) | | 10 (Block T) |
-| thrust_fuel_start | the thruster's fuel setting (times 65536 at the start; 0 = never runs out) | 194 | 10 (Block M) |
+| thrust_fuel_start | the thruster's fuel setting (times 65536 at the start; 0 = never runs out) | 30 | 10 (Block M) |
 | thrust_speed_cap | the thruster's speed cap per axis (fx; 0 = none) | 327680 | 10 (Block M) |
 | glider_wind_share | % of the turn's wind on the glider | 100 | 10 (Block M) |

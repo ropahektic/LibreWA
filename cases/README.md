@@ -24,8 +24,12 @@ group are numbered without gaps.
   every character has settled (10, Block B).
 - `4b-twin-gun/` (`y001` to `y020`) one use of the twin gun each: both shots, then every
   character to rest (10, Block G).
-- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a, 4b) the land
-  after the last row.
+- `4e-movement/` (`m001` to `m020`) the glider: from a few rows before it opens until every
+  character is still (10, Block M).
+- `4f-pieces/` (`z001` to `z004`, more to come) the other thrown and dropped bodies of 10, Block
+  P; so far only dropped charges.
+- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a, 4b, 4e, 4f)
+  the land after the last row.
 
 ## File format
 
@@ -218,3 +222,22 @@ Columns as `4a-bouncer/` without the bouncer columns, plus:
   rest. Fire presses while firing do nothing.
 - The land changes where a shot meets something; the land after the last row is
   `land/<id>.after.pbm`.
+
+## Movement tools (`4e-movement/`)
+
+Columns as `4a-bouncer/` without the bouncer columns, plus the columns of 10, Block M, "Columns
+the cases need": header keys `thrust_fuel_start`, `thrust_speed_cap`, `glider_wind_share`; per
+character `thrust_fuel`, `thrust_side`, `thrust_up`, `spring_v`, and `spring_rest` (given).
+`state` and `weapon` take the words `glider`, `thruster` and `spring_rope`.
+
+- All 20 runs are glider runs so far. Thruster and spring-rope runs will come when there are any.
+
+## Thrown and dropped bodies (`4f-pieces/`)
+
+Columns as `4a-bouncer/`, plus the columns of 10, Block P, "Columns the cases need": `p_rest`
+(the rest clock), `rng` (the world generator, compared), and per piece `q<i>_...` with the given
+start columns. `weapon` and `p_kind` take the words of Block P.
+
+- So far four dropped charges, no pieces. Other weapons of Block P follow in this same group,
+  a few runs each.
+- Every run starts on the row of the fire press.
