@@ -4,6 +4,7 @@
 //! Rules: specs/09-turn.md, part 4; who dies first in 08.
 
 use super::bars::Bars;
+use super::lines::Lines;
 use super::panel::HealthPanel;
 use super::{Interlude, TurnRules};
 use crate::character::State;
@@ -23,6 +24,8 @@ pub enum Work {
     Damage,
     Swap,
     Death,
+    /// The game still tells of somebody who has died.
+    Line,
     /// There is nothing left to do.
     Nothing,
 }
@@ -52,6 +55,9 @@ pub struct Accounts {
     /// How many there are.
     teams: usize,
     bars: Bars,
+    /// Who was there when last looked at, by number.
+    were_there: Vec<bool>,
+    lines: Lines,
     /// For so many frames the world stays active after damage was shown.
     active_for: i32,
     /// The character that begins to die in the next frame.
@@ -73,6 +79,8 @@ impl Accounts {
             has_displayed: false,
             largest_total: largest_of(&totals),
             bars: Bars::in_order(&counts_of_teams(&totals, &nobody_is_out), rules),
+            were_there: presence_of_all(world),
+            lines: Lines::default(),
             teams,
             active_for: 0,
             next_death: None,
@@ -93,6 +101,8 @@ impl Accounts {
             has_displayed: interlude.has_displayed,
             largest_total: interlude.largest_total,
             bars: Bars::at_places(&places, rules),
+            were_there: presence_of_all(world),
+            lines: Lines::default(),
             teams: interlude.teams.len(),
             active_for: 0,
             next_death: None,
@@ -147,6 +157,13 @@ impl Accounts {
             }
         }
         self.seen_health = health;
+        let are_there = presence_of_all(world);
+        for (before, now) in self.were_there.iter().zip(&are_there) {
+            if *before && !now {
+                self.lines.add();
+            }
+        }
+        self.were_there = are_there;
         let totals = self.totals(&self.shown_health, world);
         self.largest_total = self.largest_total.max(largest_of(&totals));
     }
@@ -171,8 +188,9 @@ impl Accounts {
         }
     }
 
-    /// Takes one step: all damage at once, then one swap after the other, then one death after the other.
-    /// Each of them keeps the world busy, so that the next step has to wait until it is over.
+    /// Takes one step: all damage at once, then one swap after the other, then one death after the other, and
+    /// then what the game has to tell about the dead.
+    /// All but the last keep the world busy, so that the next step has to wait until they are over.
     pub fn settle_next(&mut self, world: &mut World, team_in_play: usize, is_out: &[bool]) -> Work {
         if self.any_open_damage(world) {
             if !self.panel.is_ready() {
@@ -189,6 +207,8 @@ impl Accounts {
         self.next_death = world.next_to_die();
         if self.next_death.is_some() {
             Work::Death
+        } else if self.lines.show() {
+            Work::Line
         } else {
             Work::Nothing
         }
@@ -241,6 +261,10 @@ fn frames_of_moving_bars(before: &[i32], after: &[i32], largest_total: i32) -> i
 
 fn largest_of(totals: &[i32]) -> i32 {
     totals.iter().copied().max().unwrap_or(0)
+}
+
+fn presence_of_all(world: &World) -> Vec<bool> {
+    (0..world.characters().count()).map(|number| world.bodies.is_present(number)).collect()
 }
 
 fn health_of_all(world: &World) -> Vec<i32> {

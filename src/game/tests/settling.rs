@@ -184,9 +184,10 @@ fn nothing_is_said_about_a_team_that_the_damage_has_wiped_out() {
     // The world is active for 72 frames, longer than the bar moves: 33 frames, for 99 of the largest 300.
     // The 12th frame after them is still, and the death begins in the next one.
     assert_eq!(frames_of_later_display([&[(4, 99)], &[]], None), 72 + 12 + 1);
-    // The player's team was hurt too, or the victim drowned: then there is a message.
+    // The player's team was hurt too, or the victim drowned: then there is a message. The one who drowned has
+    // a line of text as well, of 60 frames.
     assert_eq!(frames_of_later_display([&[(1, 10), (4, 99)], &[]], None), 100 + 1);
-    assert_eq!(frames_of_later_display([&[(4, 99)], &[]], Some(4)), 100);
+    assert_eq!(frames_of_later_display([&[(4, 99)], &[]], Some(4)), 100 + 60);
 }
 
 #[test]
@@ -358,4 +359,16 @@ fn a_whole_side_changes_places_in_one_swap_after_the_teams_inside_it() {
     assert_eq!(frames_of_display(&[(1, 30), (2, 20), (3, 20)], None), 100);
     // A team that is out of the game does not count for its side.
     assert_eq!(frames_of_display(&[(1, 30)], Some(3)), 100);
+}
+
+#[test]
+fn the_next_turn_waits_60_frames_for_the_line_about_somebody_who_has_died() {
+    let mut game = in_later_turn(&[0, 1, 1]);
+    hurt(&mut game, 1, 100);
+    let gone = until(out_of_time(game), |game| !game.world().bodies.is_present(1));
+    // The line begins in the first still frame. The one after its end is that of the sick, and then the next
+    // turn begins.
+    let still = until(gone, |game| game.world().is_settled());
+    let (frames, next) = frames_until(still, is_next_wait);
+    assert_eq!((frames, next.player()), (60 + 1, Some(2)));
 }

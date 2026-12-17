@@ -34,9 +34,9 @@ fn the_dead_and_teams_without_anybody_are_passed_over() {
         game.world.bodies.remove_character(number);
     }
     assert_eq!(players_of(game, 5), [0, 4, 2, 4, 0]);
-    let mut nobody = game_with(&[0], RULES);
-    nobody.world.bodies.remove_character(0);
-    assert_eq!(nobody.advance(&NOTHING).phase(), Phase::GameOver);
+    let mut nobody = world_of(&[0], flat_floor());
+    nobody.bodies.remove_character(0);
+    assert_eq!(Game::new(nobody, RULES).advance(&NOTHING).phase(), Phase::GameOver);
 }
 
 #[test]
