@@ -159,13 +159,18 @@ two rows, then the projectile).
   rope stays attached (`rope_on` 1) and swings on as in 04, with the speeds the shot did not
   change. Given by the case, not predicted: the next row shows `weapon` none, `weapon_raised` 0
   and `weapons_on` 0 (the weapon is put away and weapons are off for the rest of the turn), and
-  they stay so. What follows from those given values, not from a rule of its own: the fire event
-  does nothing more, not on the rope and not in rope_fall after letting go (no re-shoot of the
-  rope, 04); only letting go (the jump event) and the rope keys still act. Recorded (whole-turn runs of the 1g export before cutting, 55 uses from the
-  rope: 5 of the bazooka, 50 of other weapons): all 55 show this on the next row; all 55 keep
-  `weapon` none and `weapons_on` 0 to the end of their run (up to 252 rows); 44 of them have fire
-  events in rope_fall afterwards and none re-shoots the rope; no fire event came on the rope
-  after the use. Which other weapons may be used there: for later (a weapon spec).
+  they stay so. A fire event on the rope then uses nothing more. The roping itself is not ended
+  by the use: after letting go, the fire event in rope_fall shoots the rope again exactly as in
+  04, whatever `weapon` and `weapons_on` say (it needs only no shot flying and the shot count of
+  04, unlimited in the recorded games), and the character can hang on, let go and shoot again
+  for the rest of the turn. Recorded (whole-turn runs of the 1g export before cutting, 55 uses
+  from the rope: 5 of the bazooka, 50 of other weapons): all 55 show the values above on the next
+  row and keep `weapon` none and `weapons_on` 0 to the end of their run (up to 252 rows); 92 fire
+  events in rope_fall came after a use: 87 shot the rope (`shot_flying` 1 on the next row), 3
+  shot it and it took hold in the same frame (rope on the next row), 1 came with a shot already
+  flying, 1 in the frame the turn ended. No fire event came on the rope after a use. (The earlier
+  "no re-shoot" here was a counting error: it looked for the state rope_shot, which a shot from
+  the air does not enter.) Which other weapons may be used there: for later (a weapon spec).
 
 What happens to the character after the shot (how long after_shot lasts, the end of the turn) is
 part of 08.

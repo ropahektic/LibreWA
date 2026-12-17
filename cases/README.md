@@ -11,6 +11,8 @@ else can touch the character (another object near it, a blast, damage, water, a 
   gravity, rope power and mode, limited rope shots, map borders, water heights).
 - `2a-bazooka/` one bazooka shot each: from the fire press to the row after the blast, with every
   character in reach.
+- `2b-settle/` several characters until everything has come to rest: after a shot, or after an
+  event between characters or with the land or the water (05, 07, 08).
 - `1g-turns/` whole turns of one character (walking, jumping, rope, aiming, firing, weapon
   selects), each to one of the ends of 05, "Whole turns".
 - `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a) the land after the last row.
@@ -139,3 +141,24 @@ run (05, "How an `other` weapon is aimed and used").
   `double_back_jump`); the other groups still use the old ones (`idle_d`, `standing_b`,
   `land_chute`, `backflip`). Accept both until those groups are exported again (05, "Case words").
 - A weapon select in `in_select` comes before every other input event of its frame (03, "Input events").
+
+## Several characters to the settle (`2b-settle/`)
+
+538 runs, `b001` to `b538`, each with `land/<id>.pbm` and `land/<id>.after.pbm`. Columns as
+`2a-bazooka/` (`frame`, the projectile columns, `blast`, then one group `c<k>_` per character)
+with the whole-turn columns of `1g-turns/` in every group, plus `c<k>_in_die` and `c<k>_present`
+(08), and one group `g<k>_x`, `g<k>_y`, `g<k>_vx`, `g<k>_vy` per grave (05, "Grave columns").
+Header keys: those of `2a-bazooka/`, plus `c<k>_water_damping` and `c<k>_team` per character, the
+`o<j>_` keys of each `other` weapon of the run (05), and `g<k>_team` per grave: the team of the
+character whose death made it, as `c<k>_team`, or 0 when that character is not in the run.
+
+What the runs hold:
+- 131 runs with a shot: from the row where the projectile appears to the settle, with its blast;
+- 407 runs with an event and no shot: characters running into each other, falls, slides, water;
+- among all of them, 68 with a grave, 32 with a death and 18 with a drowning.
+Runs whose recording held something the specs do not cover were left out.
+
+- `in_idle_restart` is 0 everywhere in this group.
+- Eight runs still differ in a detail of selects or aims that we are looking into: `b020`,
+  `b096`, `b118`, `b217`, `b277`, `b378`, `b459`, `b512`. Their motion is exact. Report their
+  differences like any other, but do not change a rule to fit them.

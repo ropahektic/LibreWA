@@ -72,7 +72,8 @@ A = 32768 facing right gives a = 16384 (level, to the right); A = 49152 facing l
   air again.
 - **In rope_fall**: if the rope has attached at least once this turn, no shot is flying and the
   shots left are not 0, a new shot starts along the stored next direction ("Letting go"). The
-  state stays rope_fall. (No weapon needs to be selected.)
+  state stays rope_fall. (No weapon needs to be selected, and `weapons_on` plays no part: it
+  works the same after a weapon was used from the rope, 06.)
 - Fire in any other state (rope, rope_shot, sliding, tumbling, getting_up) does nothing to the
   rope.
 
