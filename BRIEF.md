@@ -37,6 +37,11 @@ Everything you need is in this folder, and you work only here.
   missing, write it in `QUESTIONS.md`, put a short note in `outbox/`, and go on with something
   else. Never tune a constant or special-case a run to make a case pass: the rules must hold for
   runs you have not seen as well.
+- Build the normal use of each weapon first. Once a weapon is exact in about ten runs of its
+  group, it is done: list every other run of that group with its first difference, one line
+  each, and go on to the next task without looking for the cause. Those differences usually
+  come from things not built yet. The same holds for `3a-flow`: its remaining differences are
+  listed, not chased. Every group that was exact before must stay exact.
 - Don't look for, recall or imitate the code or internals of any existing game. If you think
   you know how some other program does something, don't use it: ask for the rule.
 - Messages:

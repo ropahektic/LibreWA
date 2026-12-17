@@ -20,8 +20,10 @@ group are numbered without gaps.
   shot, or after an event between characters or with the land or the water (05, 07, 08).
 - `3a-flow/` (`f001` to `f051`) whole turns with the turn flow: from the end of one turn to the
   end of the next (05, "Whole turns with the turn flow"; 09).
-- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a) the land after the
-  last row.
+- `4a-bouncer/` (`x001` to `x028`, more to come) one bouncer thrown each, to its blast and until
+  every character has settled (10, Block B).
+- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a) the land after
+  the last row.
 
 ## File format
 
@@ -177,3 +179,20 @@ whole map, and every character and grave of the map is a body. Columns as `2b-se
 turn-flow columns and input columns of 05, "Whole turns with the turn flow"; header keys as
 `2b-settle/` plus the settings and start values listed there. Run them with `flow`: the header,
 row 0 and the input columns are all a program gets. If a start value a rule needs is missing, ask.
+
+## Bouncer throws (`4a-bouncer/`)
+
+Columns as `2a-launcher/` and `2b-settle/` (header keys, the projectile columns, one `c<k>_` group
+per character, `g<k>_` groups for graves), plus the columns of 10, Block B, "Columns the cases
+need": `p_kind` (`bouncer`, or `none` on rows without a body), `p_floor_bounce`, `p_resting`,
+`p_list_index`, `p_contacts`, and per character `c<k>_fuse_setting` (0 .. 4, the seconds minus 1)
+and `c<k>_bounce_high`.
+
+- Every run starts on the row of the fire press. All throws so far are from the ground; throws
+  from the rope will be added when there are any.
+- `blast` is 1 on the row after the blast's frame; the run then goes on until every character has
+  settled, as in `2b-settle/`. A bouncer that reaches the water sinks and is removed without a
+  blast (one run, `x020`).
+- A character that is gone (drowned, or its death blast) has `present` 0 and all its other
+  columns 0 from the next row on, as in 05.
+- The land after the last row is `land/<id>.after.pbm`, compared as in `2a-launcher/`.

@@ -426,7 +426,7 @@ Internal by nature (kept by the rules of 09, not shown by the game; they are giv
 because the rules read them): `activity_count`, `activity`, `start_wait_clock`, `next_side`,
 `s<a>_last_team`, `hurt_most_team`, `hurt_most_amount`, `self_hurt`, `largest_team_total`,
 `first_display_done`, `other_places`, `g<k>_place`.
-Every other key and column describes what a player or an observer can see or tell.
+Every other key and column describes what anyone watching the game can see or tell.
 
 ### Columns
 
@@ -472,3 +472,15 @@ Open, not yet start values (a run that depends on one may be refused):
 - runs that reach the game's round time are left out, so none goes past the end of the round time;
 - the wait 09 part 4 leaves unexplained (160 frames after a death, or after a display that
   follows one): a program cannot predict it yet.
+
+## Weapon runs (milestone 4, groups 4a onward)
+
+The columns of each weapon group are listed in 10 under "Columns the cases need". New header
+keys, constant for the run:
+
+| key | spec term | standard value | used in |
+|---|---|---|---|
+| beam_range | the beam's range from the character, abs(dx) + abs(dy) in px (0 = any) | | 10 (Block T) |
+| thrust_fuel_start | the thruster's fuel setting (times 65536 at the start; 0 = never runs out) | 194 | 10 (Block M) |
+| thrust_speed_cap | the thruster's speed cap per axis (fx; 0 = none) | 327680 | 10 (Block M) |
+| glider_wind_share | % of the turn's wind on the glider | 100 | 10 (Block M) |

@@ -1,0 +1,1357 @@
+# 10 Weapons as building blocks (milestone 4)
+
+This file builds the weapons from a few blocks instead of describing each weapon on its own. Each
+block says how the weapon is used, how its body flies, what a contact does to it, what sets it off,
+what comes out, and what it does to the turn. Every weapon then has one record (end of the file)
+whose values pick and tune the blocks. Where a rule is the same as for the launcher (06), the blast
+(07) or the characters (02, 08), this file names the place instead of repeating it.
+
+Weapon names here are our own. Every record value is that of the standard settings. Rules
+marked "not checked on recordings" are not yet confirmed by cases and may change.
+
+## The weapons, most used first
+
+The weapons the recorded rope games use, most used first. "Block" is where the rules are; "own
+spec later" means the weapon has behaviour of its own that no block covers.
+
+| rank | weapon (our name) | block |
+|---|---|---|
+| 1 | rope | 04 (done) |
+| 2 | twin gun (two straight shots a turn) | own spec later |
+| 3 | pick character (turn tool) | 09 (not a body) |
+| 4 | jump-to (puts the character on a chosen spot) | own spec later |
+| 5 | arrow | own spec later |
+| 6 | bouncer | block B, this file |
+| 7 | beam (a placed piece of land) | own spec later |
+| 8 | thruster | own spec later |
+| 9 | light gravity | 09 part 2b (done: the gravity rule) |
+| 10 | dropped charge (dropped, fuse, no bounce setting) | block B with its record (part 2) |
+| 11 | swing (close hit, angled) | own spec later |
+| 12 | launcher | 06, 07 (done) |
+| 13 | uppercut (close hit) | own spec later |
+| 14 | trap (lies still, goes off when someone comes near) | own spec later |
+| 15 | chop (close hit) | own spec later |
+| 16 | big bouncer (bouncer with a rest time) | block B with its record (part 2) |
+| 17 | walker (walks and jumps by itself, set off by a key) | own spec later |
+| 18 | pass (ends the turn) | 09 |
+| 19 | rapid gun | own spec later |
+| 20 | splitter-4 (bouncer that breaks into 4 pieces) | block B plus pieces (part 2) |
+| 21 | lobber (launcher that breaks into pieces) | 06 plus pieces (part 2) |
+| 22 | seeker, flying | own spec later |
+| 23 | cutter (digs sideways) | own spec later |
+| 24 | beam pack | with the beam, later |
+| 25 | fire bottle (launcher-like, leaves flames) | own spec later (flames) |
+| 26 | fire strike | own spec later |
+| 27 | splitter-5 (bouncer that breaks into 5 pieces) | block B plus pieces (part 2) |
+
+Weapons used fewer times than these (other strikes, other walkers, the split-on-key bouncer and
+the rest) are open: they come after the list above.
+
+The games that matter first (rope to a pickup, then a weapon from the rope) use, from this
+list: the launcher, the bouncer, splitter-4, splitter-5, the dropped charge, the trap, the walker,
+the big bouncer and the fire bottle, and one rarer walker.
+
+## Block B: the bouncer (thrown, bounces, goes off on its fuse)
+
+The bouncer is thrown like the launcher's projectile, but it does not go off when it touches
+something: it bounces, rolls and lies still, and goes off when its fuse runs out. Wind does not
+move it. Its fuse and its floor bounce are set before the throw.
+
+### The two settings
+
+Each character carries two settings for this kind of weapon:
+- the fuse setting: 1, 2, 3, 4 or 5 seconds, kept as s = 0 .. 4 (the seconds minus 1);
+- the bounce setting: low or high.
+
+The fuse keys 1 to 5 set the fuse setting to that many seconds; the bounce keys set low or high.
+The settings are copied into the body when it is thrown and never change it afterwards. Which
+states accept these keys, and the values at the start of a game, are not checked on recordings;
+the cases give the settings on every row (see "Columns" below).
+
+### Aiming, charging, firing
+
+As the launcher (06, "Aiming" and "Charging and firing"): the same aim range and aim steps, the
+same charge step, and full power fires by itself.
+
+### The start of the flight
+
+From the ground: as 06 "The start of the flight (from the ground)", with one change: there is no
+muzzle distance. The body starts at the character's own position (x, y); its speed is the
+launcher's: vx = mul(S, P) * 24, vy = mul(C, P) * 24.
+
+From the rope (other states outside milestone 2 as for the launcher, not recorded): as 06 "The start of the
+flight (from the rope)", with the same change: steps 1 to 3 as there, and then the start position
+is the character's own (x, y), not 14 px along the direction; the start speed is mul(ux, P) * 24,
+mul(uy, P) * 24 as there.
+
+At the start: the fuse clock = (s + 1) * 1000 (ms); the floor bounce of the body = 19660 (0.3) for
+low, 39321 (0.6) for high; the "in water" flag 0; the resting mark 0.
+
+If the start position is blocked for its outline, what happens is open (not checked on
+recordings).
+
+### The body's values
+
+| name | value | meaning |
+|---|---|---|
+| gravity | the world's gravity (15728) | the record's gravity share is 100 % |
+| wind | none | the record's wind share is 0 %: no wind, no wind test |
+| air keep | 65536 | the record's air share is 100 %: the speed is not damped in the air |
+| wall bounce | 39321 | the speed kept, reversed, at a side contact |
+| floor bounce | 19660 or 39321 | from the bounce setting (above) |
+| friction | 62914 | the record's friction share (100 %) times the world friction (96 %): ((96 * 100 / 100) * 65536) / 100, divisions toward zero |
+| stop threshold | the world's (26214) | 02 |
+| speed cap | the world's (`speed_cap`) | 02 |
+| outline | the launcher's, 7 by 5 pixels | 06, "The projectile's outline" |
+
+### The physics pass
+
+The bouncer's physics pass is the character pass of 02 ("The pass, step by step"), step for step,
+with these values:
+1. Resting skip: as 02 step 1, with the bouncer's own place in the movement order. A bouncer lying
+   still looks at the world again only once every 13 frames.
+2. Flags cleared: as 02.
+3. Water or gravity: in the water, the projectile's water step of 06 (step 1, skim included).
+   In the air, the gravity step of 02 (both speeds 0 and the outline blocked one pixel lower: no
+   gravity; otherwise vy = vy + gravity). There is no wind step and no air damping (air keep
+   65536).
+4. The move: the sweep of 02, with the bouncer's outline tested against the land and the
+   characters as in 06 ("The projectile's outline": a character that already overlaps the outline
+   at the start of a sweep is ignored for that sweep). At most two contacts. Each contact gets the
+   bouncer's response, below.
+5. Kill line, 6. speed cap, 7. support check, 8. resting mark: as 02.
+
+### The bouncer's contact response
+
+Unlike the launcher's projectile, a contact never spends the bouncer, with land or with a
+character. It gets the plain rebound of 02 with its own values and without the step over the
+edge:
+- Top or bottom face: vx = mul(vx, friction); vy = -(mul(vy, floor bounce)).
+- Left or right face: vx = -(mul(vx, wall bounce)); vy = mul(vy, friction). (No 1 px step up or
+  down is tried: that is a character's rule only.)
+- Afterwards, always: if abs(vx) + abs(vy) < stop threshold, both speeds become 0.
+
+The character it touches gets nothing from the contact (as 06): no speed, no state change.
+
+The bouncer comes to rest as a character does (02, "Coming to rest"): the speeds are 0 and the
+support check finds land one pixel below. Its fuse runs on while it rests.
+
+### The behaviour step: the fuse
+
+As 06 "The behaviour step of the projectile", steps 1 to 4, with the bouncer's fuse clock:
+1. Fuse: if the clock is not 0 and the body is not in the water, it goes down by 20; at 0 or
+   below it becomes 0. If the clock was already 0, the body is spent now.
+2. Far off the side, 3. under the kill line (removed, no blast): as 06.
+4. Spent: it goes off at its position and is removed.
+
+So a fuse clock F = (s + 1) * 1000 gives F / 20 frames of countdown and the blast in the next behaviour step.
+From the ground the body is made in the character's behaviour step, so its first behaviour step
+is in the next frame: the blast is F / 20 + 1 frames after the throw frame. From the rope it is
+made in the input part, and its first behaviour step is in the throw frame (06): the blast is
+F / 20 frames after the throw frame. (The rope case is the launcher's rule carried over; not
+checked on recordings for this body.)
+
+Nothing goes off under water: as 06. A bouncer that reaches the water stops its fuse and sinks
+to the kill line, where it is removed without a blast.
+
+### What comes out: the blast
+
+The blast of 07 with: damage D = 50, push strength S = 100, damage spread 0 %, height offset 10.
+The blast point is the body's position moved down by the height offset: by 10 * 50 / 200 = 2
+whole pixels (the division toward zero first, then times 65536), so (x, y + 131072). Everything
+else (the hole, the damage and push on each character, the rope's reach) is 07 unchanged.
+
+### In the turn
+
+As the launcher: it is used once, it ends the attack and starts the retreat time (09), and it can
+be thrown from the rope. The bouncer's flight does not stop the turn clock or the retreat; how
+the end of the turn waits for a bouncer that is still flying or lying is 09's settling rule (open
+for this body: not checked on recordings).
+
+### Random draws
+
+None changes a bouncer run, so the cases carry no generator. For later: the body draws twice in
+each behaviour step while it is moving and not in the water (as 06), and once at each bottom-face
+contact (a chance of a sideways turn that is 0 % for this weapon, so the draw never changes
+anything). The blast draws as 07.
+
+### Open (not chased)
+
+- Which other kinds of bodies (outside milestone 2) stop or bounce the bouncer. Its collision set
+  differs from the launcher's projectile in one kind of thing. Cases leave out throws that come
+  near any object, as 06 does.
+- A moving character running into a lying bouncer: assumed to pass through it (characters do not
+  test bodies of this kind); not checked on recordings.
+- A start position that is blocked.
+- Which states accept the fuse and bounce keys, and the settings at the start of a game.
+
+### Columns the cases need (group 4a-bouncer)
+
+Header keys: as the shot runs (05, "Shot runs"), nothing new.
+
+Character columns, new:
+
+| column | spec term | type | kind |
+|---|---|---|---|
+| fuse_setting | the fuse setting s (0 .. 4: seconds minus 1) | integer | given |
+| bounce_high | the bounce setting: 0 low, 1 high | 0/1 | given |
+
+The `weapon` column gains the word `bouncer`.
+
+Body columns: the projectile columns of 05 (`p_on`, `p_x`, `p_y`, `p_vx`, `p_vy`, `p_in_water`,
+`p_fuse`, `p_mid_x`, `p_mid_y`, `blast`) plus:
+
+| column | spec term | type | kind |
+|---|---|---|---|
+| p_kind | `launcher` or `bouncer` | word | carried |
+| p_floor_bounce | the body's floor bounce (19660 or 39321) | fx | carried |
+| p_resting | its resting mark (02 step 8) | 0/1 | carried |
+| p_list_index | its place in the movement order at the start of the frame (as `list_index`) | integer | carried |
+| p_contacts | contacts handled in this frame's physics pass (0, 1, 2) | integer | compared |
+
+The runs: one bouncer thrown (from the ground or from the rope), every frame to its blast and
+until every character has settled, as the shot runs. Cases with another kind of body near the
+path are left out.
+
+## Block G: shots without flight (the twin gun)
+
+The twin gun fires a straight line that reaches its end at once: no body flies. A use has two
+shots; between them the character may move, turn and aim again. Each shot that meets land or a
+character cuts a small hole and pushes and hurts the characters near the meeting point.
+
+### Using it
+
+- Aiming: as the launcher (06, "Aiming"), the full aim range, steps of 512.
+- The fire key does not charge. A press in a state that can fire (aiming, standing, walking, as
+  for the launcher) puts the character in firing at once, with the power 0.
+- Firing lasts 45 frames: a wait of 20 frames, then one of 25. The shot goes out in the
+  character's behaviour step of the last firing frame (frame E + 45 when the press is in frame E).
+  The character's `clock_kind` is `gun_wait` for the first part and `gun_fire` for the second.
+  The press sets `clock` to 20; each firing behaviour step, from the press frame on, reads it and
+  lowers it by one, so it ends frame E at 19 and frame E + 19 at 0. In frame E + 20 it reads 0:
+  the second part starts with 25, lowered at once to 24. It ends frame E + 44 at 0, and in frame
+  E + 45 it reads 0 and the shot goes out.
+- In the shot's frame the state becomes after_shot with a clock of 10, read and lowered in each
+  later behaviour step; in the step that reads 0 (11 frames on) it becomes shot_done, and one
+  frame later the use ends: 12 frames after the shot.
+- After the first shot the character goes to aiming (not standing) and keeps the weapon; after
+  the second it stands, the weapon is put away and the retreat starts (09), as after a launcher
+  shot.
+- Recorded: press to shot 45 frames in 143 of 152 uses (the others had the turn interrupted),
+  shot to the end of the use 12 frames in 140 of 145. The split 20 + 25 and 11 + 1 is not checked on
+  recordings.
+
+Between the two shots the turn behaves as after any hit on a bystander (09 part 4, "the damage
+pause"): the turn clock stays stopped from the press until the world is still and the damage has
+been dealt with, then it runs again and the character is free to walk, jump, turn and aim for the
+second shot. A shot that hurts the shooter itself ends the turn (09 part 2).
+
+### The line
+
+At the shot, with the character at (x, y), facing f and aim A:
+1. The direction angle a as for the launcher (06, "The start of the flight (from the ground)",
+   step 1); the step (dx, dy) = (sin a, cos a): one pixel along the line per step.
+2. The start is the character's own position (x, y): no muzzle distance.
+3. **Bodies.** Let (px, py) = the start's pixel, made a 16.16 value again (px * 65536, py * 65536).
+   For every character other than the shooter (and the other bodies, below), in the order of the
+   movement order: rx = its x - px * 65536, ry = its y - py * 65536, along = mul(rx, dx) +
+   mul(ry, dy), across = abs(mul(ry, dx) - mul(rx, dy)). It is a candidate when along > 655360
+   (more than 10 px ahead) and across < 1048576 (16 px). Its distance is t = along / 65536
+   (rounded down). The nearest candidate wins: one whose t is not smaller than the best so far
+   (which starts at the range, 32767) is passed over, so of equal distances the first one wins.
+4. **Land.** From the start (the full 16.16 position, not its pixel), step k = 0, 1, 2, .. up to
+   the range: if the pixel of the point is solid land (01) the land is met at t = k; otherwise
+   the point moves by (dx, dy).
+5. The land wins when it is met at a smaller t than the body; with an equal t the body wins.
+6. The meeting point is (x + dx * t, y + dy * t) (ordinary integer products). If nothing is met
+   within the range, the shot does nothing.
+
+### What the shot does at the meeting point
+
+In this order, in the same behaviour step:
+1. **The hole**: 07's hole with D = 25 at the meeting point (radius 24, the carvable rectangle
+   kept), whether land or a character was met. Under doubled damage the hole is 09's (07's
+   formula applied to m * D; not checked on recordings for this weapon).
+2. **The hit box**: every character (the shooter too) whose position is inside the square of
+   half side 25 px around the meeting point: abs(its x - mx) < 1638400 and abs(its y - my) <
+   1638400 (strict). For each, in the movement order:
+   - d = (abs(dx') + abs(dy')) / 65536 - 4, where (dx', dy') is the distance from the meeting
+     point to the character (rounded down); if d < 4 then d = 0;
+   - the damage is (50 - d) * 25 / 50 (rounded toward zero);
+   - the push is pushx = (100 * dx) / 30, pushy = (100 * dy) / 30 (integer divisions toward
+     zero, with the line's step (dx, dy)); for the shooter itself the push is reversed;
+   - the push is added to the character's speed (as 07's push), the state becomes tumbling (03),
+     and the damage is taken as a blast's damage is (07, 08 "When health is subtracted").
+   A character hit once in a frame ignores a second hit in the same frame. A character that is
+   dying, drowning or already gone is not touched.
+3. The character moves with its new speed from the next frame's physics pass on, exactly as after
+   a blast (08).
+
+The box size is the larger of 16 px and the damage (25) times the world's damage factor (1;
+2 with doubled damage, 09 part 2b). With doubled damage the box grows to 50 px, and the
+character loses m times the damage above, as for every hit (09, "Doubled damage"). Not checked
+on recordings.
+
+### Random draws
+
+None changes a twin-gun run (the aim jitter, the damage spread and the line's spread are 0 for
+this weapon), so the cases carry no generator. For later, per shot: one draw for the aim jitter,
+one for the line's spread, one for the damage spread, two more when nothing is met, and the
+hurt characters' sounds and visual effects (as 07).
+
+### Open (not chased)
+
+- Other kinds of bodies on the line or in the box (outside milestone 2; a trap counts within 8 px
+  across, not 16). Cases leave out shots near any object.
+- Hits on a character on the rope or another tool: its damage and state differ (not checked on
+  recordings); left out.
+- Friendly-fire settings other than the standard ones; the turn running out between the shots.
+
+### Columns the cases need (group 4b-twin-gun)
+
+- `weapon` gains `twin_gun`; `clock_kind` gains `gun_wait` and `gun_fire`.
+- Character column `gun_shots_left`: shots left in this use (2 at the select, then 1, then 0);
+  carried.
+- Row columns, compared on the shot's row (0 elsewhere): `shot` (1 on the row of the frame in which
+  a shot went out), `shot_met` (0 nothing, 1 land, 2 a character), `shot_x`, `shot_y` (the meeting
+  point, fx).
+- The turn-flow columns of 3a (`paused`, the clocks) for the wait between the shots.
+- Runs: one use, both shots, every frame until the second use ends and every character has
+  settled; the land compared after each shot frame, as after a blast.
+
+## Block A: the arrow
+
+The arrow flies in a straight line at a fixed speed, stops at the first thing it meets, hurts and
+pushes a character it meets, and sticks in the land as a new piece of land. A use has two shots,
+with the same freedom between them as the twin gun.
+
+### Using it
+
+- Aiming: steps of 512, the aim kept within 16384 .. 49152 (05 `o<j>_aim_low/high`); not
+  charged.
+- The press puts the character in firing; the arrow is made in the character's behaviour step of
+  the next frame (E + 1 for a press in frame E). Then after_shot for one frame and shot_done, so the
+  use ends 2 frames after the shot. Recorded: press to shot 1 frame in 14 of 15 uses, shot to the
+  end of the use 2 frames in 14 of 15.
+- Two shots a use; between them as the twin gun (Block G): the
+  character may move and aim again, after the second the retreat starts. The wait between them is
+  not checked on recordings for this weapon.
+
+### The start
+
+With the character at (x, y), facing f and aim A: the angle a and (S, C) as for the launcher (06,
+steps 1 and 2). The arrow starts at (x + 6 * S, y + 6 * C) with the speed (20 * S, 20 * C)
+(ordinary integer products): 20 px a frame along the aim, whatever the power.
+
+In the frame it is made, before it ever moves:
+1. If its turned outline (below) at the start lies on land, the arrow hits its own shooter
+   ("The hit", below) and is removed.
+2. Else, if its turned outline there covers any other body, that body is hit and the arrow is
+   removed.
+3. Else, if its single pixel is blocked, it is removed without a hit; otherwise it flies.
+
+### Its outlines
+
+- For the move, the arrow is a single pixel: its anchor pixel (pixel of x, pixel of y).
+- For the hit tests of its behaviour step it has a turned outline, one of 32, picked by the angle
+  of its flight: the angle of (vx, -vy) as a fraction of a turn (65536 a turn), divided by 2048
+  (rounded down). The 32 outlines and the angle's exact arithmetic are open (see "Open"); the
+  cases give the outline index on every row (`p_turn`).
+
+### The physics pass
+
+02's pass with the single-pixel outline, with no gravity (the record's gravity share is 0) and no
+wind, no damping, no friction and no bounce. A contact spends it as 06 "Contact" does the
+launcher's projectile: its speed is kept, the rest of the frame share is swept, and it never moves
+again. Water: the projectile's water step of 06.
+
+Gravity starts once, for good: in the behaviour step, if the arrow is more than 64 px beyond either
+side of the map (x < -64 px or x > land_width + 64 px), or if vx is 0 and it is above -2048 px
+(y < -2048 px), its gravity becomes twice the world's from then on.
+
+### The behaviour step
+
+In this order:
+1. The gravity start above.
+2. Far off the side (as 06 step 2): spent, with no hit.
+3. Under the kill line: removed, no hit.
+4. In the water: the first behaviour step in the water makes it meet nothing from then on (it
+   sinks to the kill line and is removed there).
+5. Still flying (not spent, not sunk): its turned outline at its position is tested first
+   against every body but the land, then against the land alone. Whatever it covers is hit (a
+   body first) and the arrow is removed, with the land case below. If nothing is covered but its
+   single pixel is blocked, it is removed with no hit.
+6. Spent by a contact in the physics pass: if the contact was with land, a body under its turned
+   outline is hit instead; if there is none, the arrow becomes land (below). Either way it is
+   removed.
+
+### The hit
+
+On a character (the shooter too): a push of (vx / 4, vy / 4) (integer division toward zero; the
+arrow's speed at that moment), reversed for the shooter; the push is added to its speed, the
+state becomes blown (03), and it loses 15 health, times the damage factor m of 09 ("Doubled
+damage"; not checked on recordings), taken as a blast's (07, 08). A character hit once in a frame
+ignores a second hit in that frame. Other kinds of bodies: open.
+
+### Becoming land
+
+The arrow's picture for its turn is added to the land at its pixel: every pixel of that picture
+that is not empty becomes solid land, centred on the arrow's pixel, clipped to the map. The 32
+pictures are open (see "Open"); the cases give the land after each such frame.
+
+### Random draws
+
+None changes an arrow run. For later: one draw at the fire press (as 06); the dirt, sounds and
+visual effects draw from the other generator.
+
+### Open (not chased)
+
+- The 32 turned outlines and the 32 pictures that become land are not given as rules here;
+  until that is decided, the cases give the outline index (`p_turn`),
+  which body was hit, and the land after each frame in which an arrow became land.
+- The exact arctangent behind the turn index (the cases give the index).
+- Hits on other kinds of bodies; the wait between the two shots; hits on a character on the rope.
+
+### Columns the cases need (group 4c-arrow)
+
+- `weapon` gains `arrow`; `p_kind` gains `arrow`.
+- Projectile columns of 05 plus `p_turn` (the outline index 0 .. 31, given), `p_gravity` (the
+  arrow's gravity: 0 or twice the world's, carried), `p_spent` (0/1, carried).
+- `hit_body` on the row of a hit: 0 none, k + 1 for character k, -1 another kind of body (compared).
+- `gun_shots_left` (Block G) reused for the two shots.
+- The land after each frame in which an arrow became land, given (as the land after a blast is
+  compared, but given here, because the pictures are not given as rules).
+
+## Block T: simple tools without a blast (pick character, jump-to, beam)
+
+These three use no body and make no blast. Each needs only the character, a key, and (for
+jump-to and the beam) a target point that is put down before the fire key.
+
+### The target point
+
+Jump-to and the beam use a target point: the case gives it as an input on the row where it is
+put down (`in_target_x`, `in_target_y`, whole pixels). A fire key with no target
+point put down does nothing (a sound only; the weapon is not used).
+
+### Pick character
+
+- The fire key uses it at once: `weapon_in_use` is 1 for 3 frames, the turn clock stops for those
+  frames and then runs again. The turn does not end and the attack is not used up. At the end of
+  the use the character holds the weapon the game gives (09 part 2, "The weapon at the turn
+  start"). Recorded: use length 3 frames in every pick in the traces seen.
+- After it, each "next character" event (`in_next_character`) gives the turn to the next
+  character of the same team that still has health, in the team's fixed order, wrapping from the
+  last to the first: the character that had the turn loses it (as at a turn end: no turn, weapons
+  off, `weapon` none), the new one gets it (as at a turn start: has the turn, weapons on, the
+  weapon the game gives). As many times as the turn's time allows. Recorded: the switches came 2
+  to 22 frames apart.
+- It stops working once the character with the turn moves or any other key is used.
+- The character the turn ends with becomes its team's current character: the team's next turn
+  goes to the one after it (09 part 3).
+- Not checked on recordings: whether an event before the use does anything.
+
+### Jump-to
+
+1. When the target point is put down, it is moved to a nearby place where the character's
+   outline (01) is free; the search is open (see below), the case gives the corrected point
+   (`target_x`, `target_y`, given). A point at or below the kill line, or with no free place
+   near, is refused (a sound; no target).
+2. The fire key (with a target) checks it again; refused: a sound, nothing used.
+3. Firing: the character is in firing for 21 frames (recorded once; a record value, measured by
+   the cases), then the target is checked a last time; refused: the use is given back and the
+   character goes back to aiming.
+4. Then the jump-to state, 101 frames: a progress value starts at 0 and grows by 655 a frame. In
+   the frame it passes 32768 (the 51st) the character is put at the target point (its speed
+   unchanged, 0), and the landing check of 03 runs there. In the frame it reaches 65536 (the
+   101st) the character stands.
+5. Then the use ends; the weapon is put away and the turn ends with no retreat (the retreat length
+   is set to 0 when it fires). Recorded once: press to the end of the use 122 frames (21 + 101).
+
+### The beam (short and long)
+
+1. The target point is the centre of the beam's picture (one of 19: two lengths, turned); the
+   picture is chosen before the fire key (`beam_shape`, given input, 0 .. 18).
+2. The beam fits when every non-empty pixel of its picture (top left at the target minus half the
+   picture's width and height) is inside the map, its bottom row is at or above the water line,
+   the target is within the beam range (`beam_range`, px) of the character (abs(dx) + abs(dy),
+   0 = any),
+   and none of its pixels is on land or inside any body. A fire key with a beam that does not fit
+   does nothing (a sound).
+3. Fitting: 3 frames after the press the beam's pixels become land, the use ends, the weapon is
+   put away and the retreat starts (09). Recorded: 3 frames and the retreat, every use seen.
+
+### Open (not chased)
+
+- The free-place search of jump-to (it tries a fixed list of offsets, nearest first); the cases
+  give the corrected target.
+- The 19 beam pictures are not given as rules; as for the arrow, the cases give the land
+  after the beam frame, and whether it fitted.
+- These tools from the rope or in the air.
+
+### Columns the cases need (group 4d-tools)
+
+- `weapon` gains `pick`, `jump_to`, `beam`; `state` gains `jumping_to` (the 101 frames).
+- Header key `beam_range` (px, abs(dx) + abs(dy) from the character; 0 = any).
+- Input columns `in_target_x`, `in_target_y` (pixels; 0 with no new target), `in_next_character`
+  (0/1), `beam_shape`.
+- Given columns `target_x`, `target_y` (the corrected target, 0 with none).
+- Carried column `jump_progress` (0 .. 65536+).
+- The 3a turn columns (`turn_character` and the turn flags) for the pick.
+- The land after a beam frame, given.
+
+## Block M: the movement tools (thruster, glider, spring rope)
+
+Three tools put the character in a movement state of its own. Each uses the character's physics
+pass of 02 (or of 04 for the spring rope) with a few changes, and the keys act in the behaviour
+step. They do not end the turn by themselves.
+
+### The thruster
+
+- **Start.** The fire key with the thruster selected (standing or aiming): firing for 21 frames
+  with no control, then the state `thruster`. Fuel at the start: the settings' fuel value times
+  65536 (`thrust_fuel_start`; 194 in the standard settings; 0 = never runs out).
+- **Each frame:**
+  1. The physics pass of 02, "Any other state" (gravity, the move, the plain rebound with the 1 px
+     step over an edge, facing). Fall hurt is tracked as there.
+  2. In the behaviour step, the keys (left and right together cancel): left or right adds
+     -T / 2 or +T / 2 to vx and makes it the facing; up adds -T to vy. T = gravity * 5 / 3
+     (rounded down: 26213 for the standard gravity). Down does nothing.
+  3. vx and vy are each clamped to plus or minus `thrust_speed_cap` (327680, 5 px; 0 = no clamp).
+  4. Fuel: two counters (side and up) each go up by 19660 in a frame where their key acts (at most
+     65536); the fuel goes down by (side + up) / 10 (rounded down); then each counter goes down by
+     6553 (at least 0). Fuel below 1 ends the thruster: standing.
+- **Ends.** The fire key: state falling, vx = 0, vy kept. The turn's or the retreat's end: state
+  falling, speeds kept. A blast: as 07.
+- **Kicking a resting character.** Moving into a resting character from more than 8 px below it
+  and more steeply than 45 degrees (abs(dx) < dy): that character gets vy = the thruster's vy,
+  vx = 0, state tumbling, and the thruster passes on without a contact. Other contacts with a
+  character: the plain rebound.
+- Recorded: every thruster frame of two hand-flown flights (about 3,000 frames) exact with these
+  rules, apart from frames near land changed by blasts.
+
+### The glider
+
+- **Opening.** The fire key with the glider selected, from jumping, rope_fall or falling. Or by
+  itself: at the end of a frame in which a character with the turn, holding the glider, is
+  jumping, falling, tumbling or sliding with vy > 524287 (8 px). Opening selects the weapon held
+  before the glider (it must be selected again to open it again).
+- **Each frame (state `glider`):** 02's pass with these changes in step 3 (the gravity step):
+  after vy = vy + gravity, the wind: if the outline is free one pixel downwind (to the right for
+  a wind > 0, else to the left), vx = vx + wind (the full wind: the record's wind share 100 %);
+  then vx = mul(vx, 52428), vy = mul(vy, 52428) (air keep 0.8). Contacts follow the landing group
+  of 02 (as a jump: the floor lands it, the head stops it, a side lands it when it stands and is
+  not rising faster than 1 px a frame), with the 1 px step over an edge kept.
+- **Keys**, after the frame's move (in the behaviour step): vx += (right - left) * G, vy +=
+  (down - up) * G, G = gravity / 2 (7864). Opposite keys cancel.
+- **Ends.** Not moving: standing (or the landing of 03). The turn's end: standing. The fire key:
+  falling (closed).
+- Recorded: 16 flights, 948 frames exact (one wind value).
+
+### The spring rope
+
+- **Attaching.** Walking off an edge with it selected, when the drop below (measured from the edge)
+  is at least the fall-hurt height (02) minus 6 px. The rope's end is fixed 12 px below the point
+  where the character walked off; its rest length is drop * 57344 / 65536 - 50 px. The cases give
+  the drop and rest length at the attach (`spring_rest`, given), because the drop's measurement is
+  open.
+- **Each frame (state `spring_rope`):** the rope physics of 04 ("The physics pass on the rope"),
+  with damping 65208 and ascent gate 30146. Before it, in the behaviour step:
+  1. left or right: vx += -3276 or +3276; up or down: the spring speed v -= 3276 or += 3276;
+  2. v += (rest - length) / 300, clamped to plus or minus 4 px;
+  3. the length becomes length + v when that is allowed (04, "Setting the length to L'"); if not,
+     v = v * -3 / 5;
+  4. v = mul(v, 65208).
+  In the attach frame only the spring step runs, from the spring speed the last use left.
+- **Ends.** The fire key: vy += v, then the character flies on as falling.
+- Recorded: one whole race on it, every frame exact; 37 attaches and 37 releases exact.
+
+### Open (not chased)
+
+- The thruster's end on the ground by itself; thrusting into a moving character; weapons used
+  from these states (04's rule for the launcher, Block B for the bouncer).
+- The glider with a wind to the left (only one wind recorded); the spring rope's drop measurement
+  and contacts while stretched.
+
+### Columns the cases need (group 4e-movement)
+
+- `weapon` gains `thruster`, `glider`, `spring_rope`; `state` gains `thruster`, `glider`,
+  `spring_rope`.
+- Header keys `thrust_fuel_start`, `thrust_speed_cap`, `glider_wind_share` (100).
+- Carried columns `thrust_fuel`, `thrust_side`, `thrust_up` (the two counters), `spring_v`; given
+  `spring_rest` from the attach row.
+- The rope columns of 04 while on the spring rope.
+- These runs bring back the 1g turns left out for these three tools.
+
+## Block P: pieces, and the other thrown and dropped bodies
+
+These weapons are bodies of Block B (the bouncer) or of 06 (the launcher's projectile) with other
+record values (table "Records"), plus pieces: small bodies that some of them throw out when they go
+off. Listed bounciest first.
+
+### Starting a dropped body
+
+A dropped body (the dropped charge, the urn) starts at the character's position with the speed of
+a fixed throw: angle a = 26214 (facing right) or 39322 (facing left) in 06's sense (the record's
+144 and 216 degrees, halved), power P = 3276: vx = mul(sin a, P) * 24, vy = mul(cos a, P) * 24; in
+the jumping state the character's vy is added to vy. From the rope (and the other hanging
+states) the same fixed throw is used, not the rope speed: the body starts at the character's
+position after its physics pass with (46200, -63624) facing right or (-46224, -63624) facing left,
+the values the rule above gives (recorded: 9 of 9 drops from the rope exact; changed
+2026-12-17).
+
+### The fixed-power launch
+
+The lobber is aimed and fired like the launcher (06) with the muzzle distance 14 px, but it is not
+charged: the press fires at full power (65536). Its aim range ends at 64512.
+
+### The rest time
+
+The big bouncer has a rest time: when its fuse has run out (Block B), it does not go off at once.
+A second clock (1800 ms) then goes down by 20 in each behaviour step in which the body is not
+moving (00); when it reaches 0 the body is spent in the next behaviour step.
+
+### What goes off
+
+As Block B: 07's blast with the record's D, S, spread and height offset (the blast point moved down
+by offset * D / 200 whole px). A push strength of 0 pushes nothing. Then the pieces.
+
+### Pieces
+
+Right after its blast, a body with pieces makes n of them at its own position p = (x, y) (not the
+moved blast point), one after the other:
+1. Speed: sp = speed * 65536 / 100 (rounded down), rnd = spread% * sp / 100. For each piece one
+   draw r from the main generator: s = sp + ((rnd * (r modulo 65536)) / 65536, rounded down) - rnd.
+2. Angle: base = the record's base angle in degrees (0 = straight up, 90 = left, 180 = down,
+   270 = right); if it is negative, from the body's speed when it went off: when abs(vx) < abs(vy),
+   0 for vy >= 0 and 180 otherwise; else 270 for vx >= 0 and 90 otherwise. A second draw r':
+   a = ((r' modulo 65536) - 32768) * angle_spread / 360 + base * 65536 / 360 (each division toward
+   zero).
+3. The piece starts at (x + 8 * sin a, y - 20 * cos a) with the speed (mul(sin a, s) * 24,
+   -(mul(cos a, s) * 24)) (ordinary integer products).
+4. It is a launcher-like body (06): it goes off at its first contact with land or a character,
+   full gravity, no wind, fuse 9000, and its own blast (D and S of the record, no pieces).
+
+The draws: the blast's own three draws come first, then two per piece in the order above. The main
+generator: each draw r = (r + frame) * 1664525 + 1013904223, modulo 2^32, where frame is the
+frame counter (00). Because the pieces depend on it, the cases of this group carry the generator
+(`rng` at row 0, carried) and also give each piece's start (`q<i>_start_x`, `q<i>_start_y`,
+`q<i>_start_vx`, `q<i>_start_vy`, given on the row it is made), so that a wrong draw count does not
+hide the flight rules. Recorded: every piece of three blasts (4, 5 and 5 pieces) exact with these
+rules and the generator.
+
+### The records (values; fields as in "Records")
+
+| weapon | body | start | fuse | bounce (floor) | friction share | D | S | offset | pieces n / speed / spread % / base / angle spread | piece D / S |
+|---|---|---|---|---|---|---|---|---|---|---|
+| splitter-5 | Block B | thrown, charged | setting | 60 (fixed) | 100 | 75 | 100 | 50 (18 px) | 5 / 45 / 30 / 0 / 25 | 75 / 100 |
+| splitter-4 | Block B | thrown, charged | setting | setting (30 / 60) | 100 | 18 | 0 | 0 | 4 / 27 / 30 / 0 / 40 | 18 / 100 |
+| big bouncer | Block B, rest time 1800 | thrown, charged | 3000 (fixed) | 30 (fixed) | 100 | 100 | 125 | 75 (37 px) | none | none |
+| dropped charge | Block B | dropped | 5000 (fixed) | 30 (fixed) | 0 | 75 | 100 | 50 (18 px) | none | none |
+| urn | Block B | dropped | 5000 (fixed) | 30 (fixed) | 0 | 75 | 100 | 50 (18 px) | 3 / 40 / 30 / 0 / 25 | 75 / 100, offset 50 |
+| lobber | 06, no wind | fixed power, muzzle 14 | 9000 | none (goes off on contact) | none | 15 | 0 | 0 | 5 / 20 / 30 / from its speed / 40 | 15 / 100 |
+
+All of them: gravity share 100, wind share 0, air keep 100, no sway, wall bounce 60, the bouncer's
+outline. A friction share of 0 makes the friction 0: a top or bottom contact stops vx at once.
+
+### Open (not chased)
+
+- Pieces made inside land (their start blocked); pieces in the water at once; a body that goes off
+  in a frame with the damage pause.
+- The big bouncer's 37 px offset is from the record; not checked on recordings.
+- The split-on-key bouncer, the fire bottle (flames), the launched walker: own specs later.
+
+### Columns the cases need (group 4f-pieces)
+
+- `weapon` and `p_kind` gain `splitter_5`, `splitter_4`, `big_bouncer`, `dropped_charge`, `urn`,
+  `lobber`, `piece`.
+- Per piece, numbered in the order made: `q<i>_on`, `q<i>_x`, `q<i>_y`, `q<i>_vx`, `q<i>_vy`,
+  `q<i>_fuse`, `q<i>_mid_x`, `q<i>_mid_y` (as the `p_` columns), and the given start columns above.
+- `rng` (the main generator, carried) and `p_rest` (the rest clock, carried).
+- Runs: one throw or drop to the last blast and settling, as 4a-bouncer; leave out throws near
+  objects.
+
+## Block D: placed things (the trap, the traps and kegs on the map, dropping from the rope)
+
+The dropped charge and the urn are Block P records. This block adds the trap, the traps and
+kegs that lie on the map from the start, and the drop from the rope.
+
+### Dropping from the rope
+
+Every dropped weapon (the dropped charge, the urn, the trap, the walkers) used while hanging starts
+with Block P's fixed throw from the character's position after its physics pass; the rope's speed
+plays no part. Thrown weapons (the bouncer and its kin) use Block B's rope rule instead.
+
+### The trap
+
+**Its body.** A trap is a body with the bouncer's outline (7 by 5), full gravity, no wind, air keep
+65536, wall bounce 39321 and floor bounce 39321, and these changes:
+- friction 0 until it is armed, then the world friction (62914);
+- no 1 px step over an edge until it is armed, then the step as a character's (02, the plain
+  rebound);
+- its water damping is its own: 52428 + ((x + y) / 256, taken modulo 65536) / 20, from its start
+  position (whole divisions, the first rounded toward minus infinity);
+- it meets land and characters (and kegs); thrown bodies pass through it.
+
+**Placing.** A trap dropped by a character starts with Block P's fixed throw (from the ground or
+the rope) and is "placed" (it never fails, below).
+
+**Arming.** The arm delay (4000 ms for the dropped trap) goes down by 20 in each behaviour step;
+at 0 or below the trap is armed (friction and step as above). A negative delay means: armed as
+soon as it is at rest (both speeds 0, not moving).
+
+**The scan phase.** Each trap has a phase p (0 .. 65535), set at its start to (frame mod 10) *
+6554 (taken modulo 65536). In each behaviour step: c = (163840 - abs(vy) - abs(vx)) * 4; the step
+s = 65536 if c < 65536, else div(65536, c) + 1 (00); p = p + s, and when that reaches 65536 the
+trap "ticks" and p goes down by 65536. When s is 6554 (the trap at rest), p is then pulled toward
+t = ((frame mod 10) * 6554) mod 65536: if the shortest way from p to t (a turn being 65536) is at
+most 1311, p = t; otherwise p moves 1311 toward t. So a resting trap ticks once every 10 frames.
+
+**The trigger.** An armed trap, not yet triggered, not in the water, scans in a step in which it
+ticks: the first character (in the movement order) with abs(dx) + abs(dy) <= 48, where dx and dy
+are the differences of the whole-pixel positions, triggers it. Characters on the rope, thrusting,
+flying and resting all count; bodies do not.
+
+**The fuse.** Once triggered, the fuse (3000 ms for the dropped trap; the map's setting for map
+traps, see below) goes down by 20 in each behaviour step out of the water; at 0 or below the trap
+goes off: 07's blast with D = 50 and S = 100 at (x, y + 16 px), and the trap is removed.
+Recorded: the push of a blast on a resting or rolling trap and its roll afterwards exact in 258 of
+258 frames; 22 triggers with the range 48 and the scan every 10 frames.
+
+**Blasts.** A blast pushes a trap as it pushes a character (07, with the trap's own push factor
+1.0) and an unarmed trap with a positive delay becomes armed-friction at once. A trap in the water
+sinks to the kill line and is removed without a blast.
+
+### Traps on the map
+
+The map's traps are placed before the first frame: each is dropped straight down one pixel at a
+time from its place until the next pixel would be blocked, and starts at rest. Their values come
+from the settings: arm delay (`trap_arm`, ms; 0 = armed at once), fuse (`trap_fuse`, ms; -1 =
+random), range 48, D 50. A random fuse becomes (draw modulo 3000) ms at the trigger. The cases
+give each trap's start (`m<i>_x`, `m<i>_y`) and, for a random fuse, the fuse it gets (given on the
+trigger row).
+
+### Kegs
+
+A keg is a body that blocks characters, the launcher's projectile and the bouncer, lying still
+on the land. Its outline is 21 rows of half width 10, then rows of half width 9, 8, 7, 6, 5 and 4
+(27 rows; its anchor row is the 16th from the top). Any blast that reaches it (07's reach) sets it
+off: in its next behaviour step, 07's blast with D = 50 and S = 100 at its position, four flames
+start at it with the speeds (-8, -8), (8, -8), (-8, 8) and (8, 8) px a frame (the flames: a later
+block), and it is removed. A keg in the water sinks and is removed without a blast.
+
+### Open (not chased)
+
+- Kegs pushed by blasts (they move; their body values), and the flames they leave.
+- A trap lying on a character; a trap set off by its own contact after a push; the setting that
+  makes some map traps fail; the limit on how many traps a map can hold.
+- Characters' friendly-trap settings other than the standard ones.
+
+### Columns the cases need (group 4g-placed)
+
+- `weapon` and `p_kind` gain `trap`; per trap `m<i>_on`, `m<i>_x`, `m<i>_y`, `m<i>_vx`, `m<i>_vy`
+  (carried), `m<i>_arm`, `m<i>_fuse`, `m<i>_phase`, `m<i>_triggered`, `m<i>_armed` (carried),
+  `m<i>_water_damping` (given at the start).
+- Per keg `b<i>_on`, `b<i>_x`, `b<i>_y` (carried), `b<i>_set_off` (compared).
+- Header keys `trap_arm`, `trap_fuse` (map traps), and the keg and trap lists at row 0.
+- These runs bring back the whole turns left out for traps and kegs on the map, as long as no
+  keg is pushed and no flame starts.
+
+## Block H: hand-to-hand (the uppercut, the swing, the chop)
+
+Three weapons hit only what is next to the character, through a box in front of it. None of them
+charges, none makes a blast and none takes the power.
+
+### The close hit (common to all three)
+
+A close hit has a centre (cx, cy), half widths (hw, hh), a damage, and a push (px, py). It is
+tested against every character in the movement order:
+- the character using it is never hit;
+- a character that is moving (any speed not 0, or not at rest in the sense of 02) is not hit;
+  so a character hit by the first frames of an uppercut is not hit again by its later frames;
+- it is hit when abs(cx - its x) < hw and abs(cy - its y) < hh (16.16 values, both strictly);
+- on the standard settings teammates are hit like anyone else.
+A hit adds (px, py) to the character's speed, makes it tumbling (02, "tumbling group"), and
+takes the damage as a blast's (07, 08), times the damage factor m of 09 ("Doubled damage"; not
+checked on recordings). A hit on a character on the rope: open (as in Blocks G and A).
+Thrusting characters are not hit by these three; traps are hit by the uppercut and the swing:
+open (see below). Every character inside the box is hit in the same frame.
+
+### The swing
+
+- Aiming: as the launcher (06, "Aiming"), steps of 512, but A is kept within 32768 .. 55705 and
+  then rounded down to a multiple of 512, so 32768 .. 55296 (level forward to about 39 degrees
+  above level).
+- A fire press in a state that can fire (as the launcher) hits in the character's behaviour step
+  of that same frame's next frame: press in frame E, hit in frame E + 1 (recorded 11 of 11).
+- The hit: the direction angle a from A and the facing f as for the launcher (06, step 1), S = sin
+  a, C = cos a. Centre (x + f * 26 px, y); half widths 26 px and 30 px; damage 30; push
+  ((S * 125) / 10, (C * 125) / 10), integer products divided toward zero.
+- The use ends 27 frames after the hit (recorded 8 of 11; the other 3 ended earlier when the turn
+  was cut short); then the retreat starts (09).
+
+### The uppercut
+
+- A fire press in a state that can fire starts a wind-up. In frame E + 19 (the press in frame E)
+  the character leaves the ground: vx = 0, vy = -393216 (6 px a frame up), state uppercut.
+- In the uppercut state the character moves by 02's physics pass as a jumping character does
+  (gravity, no wind), and in its behaviour step, while vy < 0 (rising):
+  - the close hit with centre (x + f * 8 px, y) (x and y after this frame's pass), half widths
+    16 px and 30 px, damage 30, push (f * ((sin a) * 75 / 10), -((cos a) * 75 / 10)) with a =
+    5461 (30 degrees as a fraction of the 65536 turn), integer products divided toward zero;
+  - a hole is cut in the land at the character's pixel column, at the pixel row of y + vy. The
+    hole's shape is not given as rules: the cases give the land after each such frame.
+- Once vy >= 0 it falls (still the uppercut state, no hits, no holes); when it comes to rest it
+  stands (03) and the use ends.
+- Recorded: the first hit in frame E + 20 in 9 of 9 uses; the end of the use 70 frames after the
+  take-off in 8 of 9 (flat ground).
+
+### The chop
+
+- A fire press in a state that can fire starts a raise and a swing. The hit comes in frame E + 51
+  (recorded 9 of 9 uses with a hit).
+- The hit: centre (x + f * 20 px, y); half widths 28 px and 30 px; push (0, 655360) (10 px a
+  frame down). Damage: half the character's health, rounded down (h - floor(h / 2) remains, so an
+  odd health keeps the larger half); a character with 1 health loses it. Recorded: losses of 50,
+  42, 37 and 100 (two characters) as these give. Several characters in the box are all hit.
+- The use ends in frame E + 94 (recorded 6 of 9; the others when the turn was cut short); then
+  the retreat starts (09).
+
+### Open (not chased)
+
+- Traps, kegs and other kinds of bodies inside a close-hit box (their pushes and whether they
+  are hit at all); thrusting characters near a close hit.
+- The uppercut's hole shape; an uppercut that meets a roof; an uppercut started in the air.
+- The wind-up and swing times of the uppercut and the chop are given as recorded frame counts,
+  not as parts; a use cut short by the turn's end.
+- The chop's damage under the doubled-damage factor.
+- Settings in which teammates are not hit.
+- A close hit on a character on the rope.
+
+### Columns the cases need (group 4h-close)
+
+- `weapon` gains `swing`, `uppercut`, `chop`; `state` gains `uppercut`; `in_fire`, `in_aim` as
+  before.
+- Per character: the usual position, speed, state and health columns; `hit_close` (0/1, compared:
+  hit by a close hit in this row's frame).
+- The uppercut's land change: as the arrow's, the land after each frame that cut a hole is given.
+
+## Block F: strikes from above, and flames
+
+### The strikes (the bomb strike and the fire strike)
+
+**Using it.** The character puts down a target point (as Block T, "The target point"; the target
+(tx, ty) in 16.16 is the pixel times 65536) and a strike direction dir (+1 = the plane flies to
+the right, -1 to the left). The direction is not the facing: the case gives it with the target
+(`in_strike_dir`). The use then ends as after any shot and the retreat starts (09).
+
+**The plane.** Let the record give count n, spacing sp (px), speed v (a drop's sideways speed is
+v / 25 px a frame; step = (v * 65536) / 25, rounded toward zero) and the world gravity g (02;
+halved under light gravity, 09).
+- The fall lead: starting at y = -13631488 (-208 px) with a fall speed 0 and lead 0, repeat: fall
+  speed += g, lead += step, y += fall speed, until y >= ty. (If ty <= -208 px the lead is 0.)
+- The reach: o = max(n * sp * 65536 / 2 + lead, floor(sp * 4 / 3) * 65536).
+- The plane's x starts at tx - dir * 67108864 (1024 px behind the target). In the frame after the
+  target is put down, and in each later frame: if the plane is not yet dropping and abs(x - tx) <=
+  o, it starts dropping; while dropping, one drop is made at (x, -13631488) with speed (dir *
+  step, 0), until n drops are made; then x += dir * sp * 65536.
+- A drop is a body made in that frame; its first physics pass is in the next frame. The drops
+  ignore one another.
+- Recorded: every drop's x and frame exact in 8 of 8 strikes.
+
+**The drops** fly as the launcher's projectile (06: contact, blast, no wind) with these values:
+
+| strike | n | sp | v | drop D | drop S | offset | fuse | on its blast |
+|---|---|---|---|---|---|---|---|---|
+| bomb strike | 5 | 32 | 100 | 30 | 115 | 50 | 9000 | nothing more |
+| fire strike | 5 | 48 | 100 | 15 | 40 | 0 | 500 | one flame start (below) |
+
+### The fire bottle
+
+Thrown as the bouncer (Block B: charged, the bouncer's start and its rope rule) and then it flies
+as the launcher's projectile (06: it goes off at the first contact, gravity share 100, no wind),
+D 15, S 75, offset 0, fuse 9000. At its blast it leaves one flame start (below).
+
+### Flames
+
+A flame is a small body with its own rules (not 02's). It has a position (x, y), a speed (vx, vy),
+a strength s (0 .. 65535), a spawn clock t, a burn rate b, a burn store a, a cool-down c, two flags
+moving and landed, the frame it was made, and a record: side d (-1, 0 or 1), damage h, burn time
+T (ms), spawn gap I (ms), children left k, and lasting (1) or not (0).
+
+**Flame starts** (records; every start is one flame made with the record):
+
+| from | where | speed | d | h | T | I | k | lasting |
+|---|---|---|---|---|---|---|---|---|
+| keg (Block D) | the keg's position | four flames: (+-8, +-8) px a frame, in the order (-,-), (+,-), (-,+), (+,+) | 0 | 1 | 5000 | 100 | 15 | 0 |
+| fire bottle | the blast point | (0, 4 px) | 0 | 1 | 4000 | 100 | 20 | 1 |
+| fire strike drop | the blast point | (0, 4 px) | 0 | 1 | 6250 | 66 | 30 | 0 |
+
+**Making a flame** (from a record): T of 0 counts as 1. Two draws of the world generator (Block P,
+"Pieces"): the first is a look only; with the second r, b = 65536000 / (T * 50) (rounded
+toward zero) + (r mod 65536) / 500 (rounded down). s = 65535, t = 0, a = 0, c = 0, moving = 1,
+landed = 0. Flames are kept in a list of at most `fire_cap` (64 in the standard settings): when it
+is full, the oldest flame (made earliest; of equal age the one that took its place in the list
+first) goes out at once, and if that is the flame making this one, it goes out at the end of its
+own step instead.
+
+**Order.** In each frame, after the bodies' physics, every flame takes one step in the order they
+were made; flames made during this frame's steps take their first step in the same frame.
+
+**A flame's step**, in this order:
+1. **Falling.** If vx and vy are both 0 and the land pixel under it (pixel of x, pixel of y + 1)
+   is solid, it does not move. Otherwise: two draws r1, r2; rx = (r1 mod 65536) - 32768, ry =
+   (r2 mod 65536) - 32768; vx = mul(vx + wind + rx, 58982), vy = mul(vy + 2 * g + ry, 58982) (02's
+   wind and gravity, 00's mul). M = max(abs vx, abs vy); the time step e = 655 if M < 3, else
+   min(655, floor(65500 * 65536 / M)). For u = 0, e, 2e, .. (the last one 65500 exactly): the
+   point (x + mul(vx, u), y + mul(vy, u)); if its pixel is solid land, vx = vy = 0, landed = 1, and
+   the sweep stops; otherwise it is the last free point. If the last free point is not the start,
+   the flame moves there ("moved"), and if the pixel under its new pixel is solid land, vx = vy =
+   0.
+2. **Cool-down.** If c > 0: c = max(c - 20, 0).
+3. **Touch.** If c = 0 and (frame + k) mod 16 is not 0: with reach R = s * 15 + 327680, the first
+   character in the movement order with abs(flame x - its x) < R and abs(flame y - its y) < R is
+   touched (on the standard settings every character, teammates too). The character takes it as a
+   hit (below), then one draw r: c = (r mod 128) + 100; a lasting flame loses `fire_hit_cost` * b
+   strength.
+4. **Children.** If t >= 0, s >= 6553 and k >= 1: t += 20; when t >= I, a child record is the
+   flame's own with its position, speed (vx * 3 / 4, vy * 3 / 4) (rounded toward zero) and k - 1.
+   With d = 0 two children are made, first with side -1 and then with side +1 (the second starts
+   from the record the first one left, below); otherwise one with side d. Then t = -1 and k = 0.
+   A child is placed before it is made: one draw r; its pixel column is the record's pixel column
+   + ((r mod 4) + 3) * side; from the record's pixel row upward, up to 7 rows are tried: the first
+   free one is its place (the record's position becomes that pixel, times 65536). If all 7 are
+   solid, the record's side flips and the child starts at the record's position as it was.
+5. **Dying down.** A flame that is not lasting and did not move in step 1 loses b strength.
+6. **Out.** If s <= 0 or its pixel row is at or below the water line (02), it is gone.
+7. Two draws (looks only).
+8. **Burning** (not lasting flames only). If landed and moving are both 1: it burns at once and
+   moving becomes 0. Otherwise a += s / 40 (rounded toward zero); when a >= 65536, a = a mod 65536
+   and it burns. A burn clears to empty every land pixel of a small round shape centred on the
+   flame's pixel, by s: s >= 49152 a 6 by 6 shape (its centre the 4th column and row), rows
+   .####. ###### ###### ###### ###### .####.; s >= 32768 a 5 by 5 (centre 3rd), rows .###. #####
+   ##### ##### .###.; s >= 16384 a 4 by 4 (centre 3rd), rows .##. #### #### .##.; else 3 by 3
+   (centre 2nd), rows .#. ### .#. (# cleared, . kept), clipped to the map.
+9. If moving and abs(vx) + abs(vy) <= 327679, moving becomes 0.
+
+**A flame's hit on a character.** The unit vector (ux, uy) of (character x - flame x, character y
+- 524288 - flame y) as in 07; uy gets 19660 more in its own sign (uy >= 0: + 19660, else -
+19660). The push (vx / 8 + ux, vy / 8 + uy) (the flame's speed, divided toward zero) is added to
+the character's speed, it becomes sliding (02) and loses h (1) health, taken as a blast's (07,
+08). A character takes at most one flame hit a frame; a second flame touching it in the same
+frame still makes its own cool-down draw. Before the flame's draw, the character makes one draw
+of its own if it had not made a hurt sound in the last 24 frames (the cases give the draws,
+`rng`).
+
+**Blasts on flames.** A blast of damage D at (bx, by) (07) reaches every flame with 0 < q <= Q,
+where q = abs(x - bx) + abs(y - by) and Q = (D + 1) * 262144: p = (D * div(Q - q, Q)) / 65536
+(rounded down); s = min(s + ((p mod 65536) * 65536) / 100, 65535); the unit vector (ux, uy) of
+(x - bx, y - by) as in 07; vx += ux * p / 2, vy += uy * p / 2 (rounded toward zero); moving = 1,
+landed = 0.
+
+**Turn end.** At each turn's end every lasting flame's s = min(s - `fire_turn_cost`, 65535).
+
+Recorded: the draw count of every frame exact over one
+whole recorded game with keg and fire-bottle flames; the fire strike's flames with 0 misses.
+
+### Open (not chased)
+
+- The character-side hurt-sound draw's exact clock; flames and characters at the map's edge; flames on
+  bodies other than characters (kegs, traps); flames under light gravity; a flame touching a
+  character on the rope (as in Blocks G, A and H).
+- Teammates under settings that spare them from flames; a flame list over `fire_cap` at a turn
+  end.
+- The fire strike's and bomb strike's drop record fields beyond those given (they are the
+  launcher's), and a strike under a roof.
+
+### Columns the cases need (group 4i-strikes-flames)
+
+- `weapon` gains `bomb_strike`, `fire_strike`, `fire_bottle`; `in_strike_dir` with
+  `in_target_x/y`.
+- Drops as the launcher's projectile, `d<i>_*`; flames `f<i>_on`, `f<i>_x`, `f<i>_y`, `f<i>_vx`,
+  `f<i>_vy`, `f<i>_s` (compared), `f<i>_t`, `f<i>_c`, `f<i>_k`, `f<i>_side`, `f<i>_moving`,
+  `f<i>_landed` (carried), `f<i>_b` (given when made); `rng` (compared, every row).
+- Header keys `fire_cap`, `fire_hit_cost`, `fire_turn_cost` (settings).
+- The land after each frame with a burn is compared (burn shapes are given above).
+
+## Block K: the burst guns (the small gun, the quick gun, the rapid gun)
+
+These fire several shots in one use, each a line like the twin gun's (Block G, "The line" and
+"What the shot does at the meeting point"), with these differences.
+
+### Values
+
+| gun | shots a use | jitter J | damage | push | hole D |
+|---|---|---|---|---|---|
+| small gun | 6 | 10 | 5 | 50 | 5 |
+| quick gun | 10 | 15 | 5 | 100 | 5 |
+| rapid gun | 20 | 25 | 5 | 100 | 5 |
+
+All three: one line a shot, the line's spread 0, the damage spread 0, range 32767.
+
+### Using it
+
+- Aiming as the launcher (06), the full aim range, steps of 512; up and down keep changing the aim
+  between the shots.
+- A fire press in a state that can fire (as the launcher) starts the burst: the first shot goes
+  out in frame E + 1 (recorded 11 of 11 uses). The rapid gun then shoots every 4 frames; the gaps
+  of the small and quick guns are not given as rules: the cases mark each shot's frame (`shot`).
+- After the last shot the use ends as recorded (rapid gun 78 frames after the first shot in 5 of
+  6, quick gun 58 in 4 of 4, small gun 154 in 1 of 1); then the retreat starts (09).
+
+### Each shot
+
+1. One draw of the world generator (Block P, "Pieces") r; j = ((r mod 65536) - 32768) * J / 360
+   (rounded toward zero).
+2. The direction angle as for the launcher (06, "The start of the flight (from the ground)", step
+   1) but with A + j in place of A (A the aim at this shot's frame); the line's step (sin a, cos
+   a).
+3. One more draw (the line's spread; with spread 0 the line is not turned) and one more (the damage
+   spread; with spread 0 the damage stays 5).
+4. The line as Block G's. If nothing is met, two more draws and nothing else happens.
+5. At the meeting point: the hole as Block G's with D = 5 (not checked on recordings); the hit box
+   of half side 16 px (the larger of 16 and 5 times the damage factor); in it every character
+   (the shooter too, the push reversed) loses (32 - d) * 5 / 32 (rounded toward zero, d as Block
+   G's), gets the push ((push * dx) / 30, (push * dy) / 30) (rounded toward zero) added to its
+   speed and becomes tumbling. A character hit once in a frame ignores a second hit in that frame.
+   Recorded: losses of 5 and 3.
+
+Characters hit by a shot fly between the shots with their own physics (02); a later shot meets
+them where they are then.
+
+### Open (not chased)
+
+- The small and quick guns' gaps between shots as a rule; a burst cut short by the turn's end;
+  the shooter moving during the burst.
+- The hole size of these guns; the push factor while the shooter is in another state.
+- Shots on a character on the rope; other kinds of bodies on the line.
+
+### Columns the cases need (group 4j-burst-guns)
+
+- `weapon` gains `small_gun`, `quick_gun`, `rapid_gun`; `gun_shots_left` as Block G (6, 10 or 20
+  at the select); `shot`, `shot_met`, `shot_x`, `shot_y` on every shot row; `rng` (compared).
+
+## Block S: the seekers (the seeking launcher shot and the flying seeker)
+
+Both are the launcher's projectile (06: it goes off at its first contact) aimed at a target point,
+with a steering step after each physics pass.
+
+### Using it
+
+- The target point is put down first (Block T, "The target point"; tx, ty as 16.16 values of the
+  pixel). Then aiming as the launcher (06).
+- The seeking shot is charged and fired exactly as the launcher (06), muzzle 14 px.
+- The flying seeker is not charged: the press fires it at the fixed power 21626 (33 hundredths of
+  65536, rounded down), muzzle 14 px, otherwise as 06.
+
+| | steering | delay (ms) | steering time (ms) | D | S | offset | fuse |
+|---|---|---|---|---|---|---|---|
+| seeking shot | pull | 500 | 3500 | 50 | 100 | 5 | 10000 |
+| flying seeker | pull and fly | 505 | 4540 | 75 | 100 | 25 | 10000 |
+
+Both: gravity share 100, no wind, air keep 65536.
+
+### The steering step (after the body's physics pass, every frame)
+
+The body keeps a steering speed (sx, sy), unset at the start, and the scale K (header key
+`seek_scale`, a whole number).
+1. If the delay is not 0: delay -= 20 (0 if it falls below 1) and nothing else this frame.
+2. If the steering time is 0: nothing.
+3. **Pull** (both). If the steering speed is unset it becomes the body's speed now. (dx, dy)
+   = (tx - x, ty - y); L = 07's T(dx * dx + dy * dy). If L < 65536 or K = 0 the pull does nothing
+   (the body's speed is not touched). Else: the unit (ux, uy) = (div(dx, L), div(dy, L));
+   Q = K * 65536; e = Q - L, kept within Q / 4 (rounded toward zero) and Q; k = e / K (rounded
+   toward zero); sx += 2 * mul(ux, k); sy += 2 * mul(uy, k). Then the cap C = 1048576 (16 px):
+   - if abs(sx) <= C and abs(sy) <= C: unchanged;
+   - if abs(sx) <= C but not sy: sy' = sy kept within +-C, sx = div(mul(sy', sx), sy), sy = sy';
+   - if abs(sx) > C: sx' = sx kept within +-C, sy = div(mul(sx', sy), sx), sx = sx'.
+   The body's speed becomes (sx, sy).
+4. **Flying** (the flying seeker only, after the pull):
+   - G = T-length of (tx - x, ty - y); V = T-length of (sx, sy); the heading (nx, ny) = (div(sx, V),
+     div(sy, V)), or (0, 0) if V is 0; h = angle(nx, -ny) (below).
+   - The side: for i = 5, 10, 15, 20 px: if the land pixel (pixel of x, pixel of y - i) is solid,
+     side = -1 and stop; else if (pixel of x, pixel of y + i) is solid, side = +1 and stop. If none,
+     side = 0.
+   - The look-ahead: left = min(floor(G / 65536), 300); the probe starts at (x, y) and moves by
+     (sin h * 10, -(cos h * 10)) (ordinary integer products) each step. At each probe point: if its
+     pixel is solid land, the seeker turns: with "away" = (side 0: tx - x > 0 and sx > 0; side +1:
+     sx > 0; side -1: sx < 0), h += (-left * 65536 if away else left * 65536) / 700 (rounded
+     toward zero), V = 786432 (12 px), and the look-ahead stops. Otherwise the probe moves, left
+     -= 20, and the look-ahead stops when left <= 0.
+   - The new speed: sx = mul(V, sin h), sy = -mul(V, cos h), each kept within +-C; the body's
+     speed becomes (sx, sy).
+5. steering time -= 20 (0 if it falls below 1).
+
+**angle(x, y)** (a fraction of the 65536 turn, from +y toward +x, so sin = x and cos = y):
+- If abs(x) + abs(y) < 6: 0.
+- p(v): w = mul(v, v); q = mul(1365, w) - 5579; q = mul(q, w) + 11805; q = mul(q, w) - 21646;
+  q = mul(q, w) + 65527; p = div(mul(q, v), 411774).
+- f(v) = 16384 - p(div(65536, v)) if v > 65536; -16384 - p(div(65536, v)) if v < -65536; else
+  p(v); taken modulo 65536.
+- g(r) = ((0 if x >= 0 else -32768) + 16384 - r) modulo 65536.
+- y >= 0: f(div(x, y)) if abs(y) >= abs(x), else g(f(div(y, x))).
+- y < 0: (f(div(x, y)) + 32768) modulo 65536 if abs(y) >= abs(x), else g(f(div(y, x))).
+
+Recorded: steering and flight exact for every frame of the seeking shots and flying seekers in
+the recorded games.
+
+### Open (not chased)
+
+- A target point off the map or under the land; the fuse running out in flight; the seekers in
+  the water; launched from the rope.
+
+### Columns the cases need (group 4k-seekers)
+
+- `weapon` gains `seeking_shot`, `flying_seeker`; `in_target_x/y`; the projectile's columns of 06
+  plus `p_delay`, `p_steer_time`, `p_sx`, `p_sy` (carried); header key `seek_scale`.
+
+## Block W: the walkers (the walker, the rarer walker, the herd, the flying walker)
+
+A walker is dropped like the dropped charge (Block P, "Starting a dropped body", the rope rule of
+Block D included), flies as a body until it rests on a floor, then walks a step every frame in the
+direction it was dropped (dir = the character's facing at the drop) until its fuse runs out or
+something sets it off.
+
+### The body in flight
+
+The bouncer's outline (7 by 5), full gravity, no wind, air keep 65536, wall bounce 39321, floor
+bounce 0, friction 0, the plain rebound of Block B. It is at rest when both speeds are 0 and its
+last contact in the pass was with its bottom face (a stop against a wall in the air is not rest:
+it falls on). A contact with a character standing one pixel below it stops it (it stands on the
+character). Each contact makes one draw of the world generator; a contact on a side face may turn
+it by a sixteenth of a turn (the look only).
+
+### The walking step (each frame it is at rest, after its physics pass)
+
+The walk test "free(x, y)": its outline at (x, y) meets no land and no character (a character it
+already overlaps does not count). "Free of land" tests the land only.
+
+1. dx = floor(step * 131072 / 100) * dir (step from the record).
+2. The step from (x, y) to x + dx, with the climb limit c (4 px):
+   - if (x + dx, y) is not free: try y - 1 px, y - 2 px, .. up to c px up; the first free one is
+     the new spot ("moved"); if none, "blocked";
+   - if free: look for a floor: up to c times, if (x + dx, y + 1 px) is not free the spot (x + dx,
+     y) is "moved"; else y += 1 px and look again; if no floor within c px: "edge" (x + dx kept, y
+     unchanged).
+3. If moved or edge: the body goes there if free(new spot).
+4. The rules, with the record's edge (angle, strength) and wall (angle, strength):
+   - edge: edge angle < 0: it goes off. Edge angle > 0 (and wall angle not 1): it jumps with the
+     edge values; nothing more this frame. Edge angle 0: a "jump wish" if wall angle >= 0.
+   - blocked: if wall angle >= 0 dir = -dir; a jump wish.
+   - water: if the new spot's pixel row is at or below the water line, y = the water line - 1 px;
+     a jump wish.
+   - wall angle > 0: a jump wish also when the step changed y by 4 px or more, or when (x + dir *
+     60 px, y - 8 px) or (x + dir * 30 px, y) is not free; any jump wish is cancelled when (x, y -
+     48 px) is not free.
+5. The body goes to the final spot if it is free of land.
+6. A jump wish: wall angle < 0: it goes off; wall angle > 0: it jumps with the wall values; wall
+   angle 0: nothing.
+A walker that leaves the floor (edge) flies from the next frame.
+
+**A jump** (angle q in degrees, strength k): one draw r; m = ((r mod 65536) + 163840) * k * 2 /
+100 (rounded toward zero); a = (q * 65536) / 360 (rounded toward zero); the speed becomes
+(mul(sin a, m) * dir, -mul(cos a, m)).
+
+**The owner's jump.** While a walker is out, a jump by the character that dropped it makes the
+walker jump with angle 40 and strength 25 (not checked on recordings as a rule).
+
+### Going off
+
+At the end of its fuse, or when a rule above sets it off: 07's blast with the record's D, S and
+offset at its position, and it is removed. The walker and the flying walker also go off when the
+fire key is pressed again while they are out.
+
+### The records
+
+| | step | edge angle / strength | wall angle / strength | fuse | D | S | offset | other |
+|---|---|---|---|---|---|---|---|---|
+| walker | 100 | 0 / 0 | 25 / 100 | 20000 | 75 | 100 | 50 | fire key sets it off |
+| rarer walker | 33 | 45 / 25 | 0 / 100 | 5000 | 75 | 100 | 50 | |
+| herd walker | 100 | 45 / 25 | -1 (off when blocked) / 100 | 10000 | 75 | 100 | 50 | a herd |
+| flying walker | 100 | 0 / 0 | 25 / 100 | 20000 | 75 | 100 | 50 | flies (below) |
+
+**The herd.** The number of herd walkers is chosen before the use (`in_herd`, given). The first is
+dropped at the fire press; each next one 25 frames later (24 when the first was dropped in the
+air: from the rope or a jump), from where the character is then and with its facing then.
+
+**The flying walker.** It walks as the walker; the fire key makes it take off (speed 0, heading
+0, straight up) and from then on it flies: its speed is (sin h, -cos h) * 8 px a frame (4 px in
+the water), and left and right change h by 1456 a frame each. It goes off at its first contact
+with anything. A further fire press lets it go: it falls as a body with a third of its speed.
+Recorded: walk, take-off, flight, release and the contact blast exact in the recorded uses.
+The water flyer is the same with 4 px a frame in the water as its main medium (open).
+
+Recorded: the walker, the rarer walker and the herd (walk, jumps with their draws, flights and
+blasts) exact in every frame of the recorded uses.
+
+### Open (not chased)
+
+- The owner's jump rule; a walker pushed by a blast while it walks; walkers meeting moving
+  characters (the exchange of speeds); the water flyer; the fire key on the herd walkers.
+- The flying walker's take-off and release details beyond the above.
+- The poison walker (it leaves a cloud): a later block.
+
+### Columns the cases need (group 4l-walkers)
+
+- `weapon` gains `walker`, `rarer_walker`, `herd_walker`, `flying_walker`; `in_herd`.
+- Per walker `w<i>_on`, `w<i>_x`, `w<i>_y`, `w<i>_vx`, `w<i>_vy`, `w<i>_dir`, `w<i>_fuse`,
+  `w<i>_resting`, `w<i>_flying`, `w<i>_heading` (carried); `rng` (compared).
+
+## Block X: the digging tools (the cutter and the drill)
+
+Both run for a fixed time (5000 ms) after the fire press, carve the land as the character moves,
+and hurt characters next to the tool with a close hit (Block H, "The close hit"). The carved
+shapes are not given as rules: the cases give the land after each frame that carves.
+
+### The cutter
+
+- Aim: up and down move A by 8192 a press, and A is kept to one of 24576 (down), 32768 (level)
+  and 40960 (up).
+- The fire press (in a state that can fire) starts it in frame E + 1 (recorded 5 of 5). At the
+  start x is cut to its whole pixel (x rounded down to a multiple of 65536), the base b = x, the
+  progress p = 0, the whole count n = 0, the time 5000.
+- The slope: a = (((2 * A - 65536) / 3) + 16384) rounded down to a multiple of 256 (the divisions
+  toward zero); ay = cos a; the y step e = (4 * mul(mul(ay, 589824), 3932)) / 5 (rounded toward zero).
+- Each frame in the cutter state, in the character's behaviour step (x0, y0 its position):
+  1. p += 3932; if floor(p / 65536) is not n: b = x0, n = floor(p / 65536).
+  2. The new spot (x', y') = ((p mod 65536) * f * 9 + b, y0 + e).
+  3. The close hit: centre (x' + f * 12 px, y'), half widths 12 px and 25 px, damage 15, push
+     (f * ((sin 2730) * 30 / 10), -((cos 2730) * 30 / 10)) (2730 = 15 degrees; integer
+     products divided toward zero).
+  4. The land is carved at (x', y') (one of six shapes by facing and by ay < -6553, between, or
+     > 6553: given by the cases).
+  5. The character moves to (x', y') if its outline there meets no land; if it does not fit, it
+     stops (stands, 03). If it would also fit 6 px lower (y' + 6 px), it goes back to (x0, y0)
+     and stops. Otherwise: if y' + 5 px fits it moves to y' + 3 px (or stays at y' + 5 px if +3
+     does not fit); else if y' + 4 px fits, to y' + 2 px (or y' + 4 px); else if y' + 3 px fits,
+     to y' + 1 px (or y' + 3 px).
+  6. time -= 20; at 0 or below it stops.
+- When it stops: if its outline fits 6 px lower, it moves down one pixel at a time while it fits.
+  Then the use ends as recorded and the retreat starts (09).
+- Recorded: 1637 of 1637 cutter frames exact.
+
+### The drill
+
+- The fire press (in a state that can fire) starts it in frame E + 1. At the start, a character
+  at rest gets vy = 1 (so it falls as it drills). The time is 5000.
+- The character moves by 02's physics pass as a standing or falling character (no walking).
+- Each frame in its behaviour step: time -= 20; one draw r. It bites when floor(r / 65536) mod 16
+  < 5, and always in its first frame. A bite: a draw r2: bx = x + ((r2 mod 65536) - 32768) * 3 -
+  f * 131072; a draw r3: by = y + (r3 mod 65536); the land is carved at (pixel of bx, pixel of
+  by) (shape given by the cases); a draw r4: sign = -1 if (r4 / 256) is odd, else +1; the close
+  hit: centre (bx, by), half widths 16 px and 16 px, damage 15, push (sign * ((sin 10922) * 30 /
+  10), -((cos 10922) * 30 / 10)) (10922 = 60 degrees, rounded toward zero).
+- When the time is out it stands (03), the use ends and the retreat starts (09).
+- Recorded: 125 of 125 drill frames exact (bites and draws), 64 physics frames.
+
+### Open (not chased)
+
+- The carved shapes; the cutter meeting a character in its way; the drill's push with the
+  setting that adds the character's speed; the drill over water.
+- The use's end after the tool stops (recorded gaps differ).
+
+### Columns the cases need (group 4m-diggers)
+
+- `weapon` gains `cutter`, `drill`; per character `tool_time`, `cut_progress`, `cut_base`,
+  `cut_count` (carried); `hit_close`; `rng` (compared); the land after each carving frame.
+
+## Block C: boxes and sickness
+
+### Boxes lying on the land
+
+A box lies still on the land. Its outline is 29 rows (rows -19 to +9 from its pixel row): the
+top and bottom rows cover columns -11 to +10 from its pixel column, every other row -12 to +11.
+Every box in the cases is given at row 0 (`k<i>_x`, `k<i>_y`) with what it holds (`k<i>_holds`,
+given).
+
+**Picking it up.** Only the character whose turn it is, while it is under control (09), picks up
+boxes:
+- **Near:** in its behaviour step, after the frame's move, every box with abs(box x - x) <
+  2097152 and abs(box y - y) < 2097152 (32 px, both strictly) is picked up. Its motion is not
+  touched.
+- **Touch in flight:** in the physics pass of a flying character (02) the box's outline is solid
+  to the sweep. A contact with it picks the box up and counts as one of the frame's two contacts;
+  there is no rebound: the character's speed is kept and the rest of the frame's move goes on
+  from the contact point (02's contact position, so the path is off the straight line by up to a
+  pixel).
+- A character that is not under control (knocked, sliding, any state outside its turn's control)
+  meets a box as land: the plain rebound of 02.
+A picked-up box is removed at once. What it gives (a weapon to the team, health, a tool) is
+given by the case on the row of the pickup (`k<i>_got`).
+
+**What a box holds** (when the settings draw it): one draw r of the world generator at the moment
+of the pickup; u = floor(r / 256) mod 65536; the list of (thing, weight) pairs from the settings
+is walked in order and the first thing whose running total of weights times 65536 / the sum of
+all weights is above u is taken. The list is a start value of the run (header key
+`box_weights`).
+
+Recorded: near pickups and touch pickups in flight exact (position, speed and the pickup frame).
+
+### Sickness
+
+What makes a character sick here is a cloud. A cloud has a position (x, y), a speed (vx, vy), an
+age g (starts 0) and an age rate q.
+- **Made:** one draw r: q = (r mod 65536) / 200 + 983 (rounded down).
+- **Each frame**, in the order the clouds were made: x += vx; then vy += -9830 and y += vy
+  (header `cloud_rise_first` = 1) or y += vy and then vy += -9830 (= 0); two draws r1, r2; vx +=
+  ((r1 mod 65536) - 32768 + wind) / 2; vy += ((r2 mod 65536) - 32768) / 2 (both rounded toward
+  zero; wind as 02); vx = mul(vx, 62259); g += q; vy = mul(vy, 62259). The cloud is gone when g
+  >= 65536.
+- **Making sick:** in frames with frame mod 11 = 0, every character with abs(dx) + abs(dy) <=
+  floor(22 * g / 65536) + 13 (whole pixels) becomes sick with the cloud's dose (5 in the
+  standard settings). A character that was not sick before makes one draw.
+- A sick character loses its dose at each turn's end (09, "The sickness step").
+Recorded: every cloud frame exact (position, draws, the sick characters).
+
+### Open (not chased)
+
+- Boxes falling in at a turn's start (their slowed fall); boxes hit by blasts (they
+  go off); boxes pushed; a box picked up by a character on the rope.
+- What each kind of box gives (health, weapons, tools) and the settings' lists; boxes whose
+  contents are fixed at their drop.
+- When the poison walker starts its clouds and how many it makes (a later block); a health box
+  curing sickness.
+
+### Columns the cases need (group 4n-boxes-sickness)
+
+- Per box `k<i>_on`, `k<i>_x`, `k<i>_y`, `k<i>_holds` (given), `k<i>_got` (compared on the pickup
+  row); per cloud `cl<i>_on`, `cl<i>_x`, `cl<i>_y`, `cl<i>_vx`, `cl<i>_vy`, `cl<i>_age`, `cl<i>_rate`
+  (carried); per character `sick` (0/1) and `sick_dose`; `rng` (compared).
+- Header keys `box_weights`, `cloud_rise_first`.
+
+## Records
+
+One record per weapon, our own field names. Only the blocks written so far are filled in.
+
+| field | meaning | launcher | bouncer | twin gun | arrow |
+|---|---|---|---|---|---|
+| use | how the fire key acts | charged | charged | on the press, 45 frames firing | on the press, shot 1 frame later |
+| muzzle | start distance from the character along the throw (px) | 14 | 0 | 0 | 6 |
+| gravity share | % of the world's gravity | 100 | 100 | none | 0 (200 off the map) |
+| wind share | % of the turn's wind | 100 | 0 | none | 0 |
+| air keep | % of the speed kept each frame in the air | 100 | 100 | none | 100 |
+| sway | random push in flight | 0 | 0 | none | 0 |
+| goes off on contact | with land and characters | yes | no | none (no body) | stops, hits, no blast |
+| floor bounce | % kept, reversed, at a top or bottom contact | none | the setting: 30 or 60 | none | none |
+| wall bounce | % kept, reversed, at a side contact | none | 60 | none | none |
+| friction share | % of the world friction | none | 100 | none | none |
+| sideways-turn chance | % chance per bottom contact | none | 0 | none | none |
+| fuse | ms; "setting" = the character's fuse setting | 9000 | setting | none | none |
+| rest time | ms after the fuse, counted only while lying still | 0 | 0 | none | none |
+| blast damage | D of 07 | 50 | 50 | none (hit box: 25) | none (hit: 15) |
+| push strength | S of 07 | 100 | 100 | none (hit push: 100) | none (hit push: speed / 4) |
+| damage spread | % (07) | 0 | 0 | 0 | 0 |
+| height offset | the blast point moves down offset * D / 200 whole px | 0 | 10 (2 px) | none | none |
+| pieces | how many come out of the blast | 0 | 0 | 0 | 0 |
+| ends the attack | starts the retreat (09) | yes | yes | after the second shot | after the second shot |
+| from the rope | can be used while hanging (04) | yes | yes | no | no |
+| shots per use | | 1 | 1 | 2 | 2 |
+| line range | steps of 1 px | none | none | 32767 | none |
+| line reach across | px (a trap: 8) | none | none | 16 | none |
+| line minimum distance | px ahead before a body counts | none | none | 10 | none |
+| hit box | half side px: larger of 16 and damage times the damage factor | none | none | 25 | none (turned outline) |
+| hit damage | at the centre of the box | none | none | 25 | 15 |
+| hit push | % (push = push% * step / 30) | none | none | 100 | speed / 4 |
+| hit state | the state a hit sets | none | none | tumbling | blown |
+| hole | D of 07's hole at the meeting point | at the blast | at the blast | 25 | none (becomes land) |
+| aim jitter | random turn of the aim per shot | 0 | 0 | 0 | 0 |
+| start speed | px per frame along the aim | 24 x power | 24 x power | none | 20 |
