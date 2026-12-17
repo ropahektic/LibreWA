@@ -6,7 +6,7 @@ use crate::angle::Angle;
 use crate::character::{Character, Facing};
 use crate::land::tests::{flat_floor, land_where};
 use crate::land::Land;
-use crate::other_weapon::{AimStep, OtherWeapon};
+use crate::other_weapon::{AimInUse, AimStep, OtherWeapon};
 use crate::rules::{Rules, TurnEndHold};
 use crate::vector::Vector;
 
@@ -38,6 +38,8 @@ const QUICK_WEAPON: OtherWeapon = OtherWeapon {
     power: Fixed::from_units(3276),
     rows_after_shot: 3,
     works_in_jump: true,
+    aim_in_use: AimInUse::UntilShot,
+    select_clamps: false,
 };
 
 fn keys(controls: Controls) -> TeamInput {

@@ -113,9 +113,14 @@ impl State {
         }
     }
 
-    /// A shot is getting ready, and the player can still aim it.
+    /// A shot is getting ready, and has not left yet.
     pub fn is_preparing_shot(self) -> bool {
         matches!(self, State::Charging | State::Firing)
+    }
+
+    /// Using a weapon on the ground. The rope is none.
+    pub fn is_using_weapon(self) -> bool {
+        self.is_shooting() && self != State::RopeShot
     }
 
     /// Standing still for a shot, from the key that begins it until it is over.

@@ -2,7 +2,7 @@
 
 use crate::words::{read, Words};
 use loam::aim::GroundAim;
-use loam::other_weapon::AimStep;
+use loam::other_weapon::{AimInUse, AimStep};
 use loam::{Character, Fixed, Land, OtherWeapon, Roof, RopeRules, Rules, TurnEndHold, World};
 use std::fs;
 use std::path::Path;
@@ -209,6 +209,9 @@ impl<'a> Settings<'a> {
     fn other_weapon(&self, number: usize) -> Result<OtherWeapon, String> {
         let value = |name: &str| self.number(&format!("o{number}_{name}"));
         let aim = |name: &str| value(name).map(GroundAim::from_units);
+        // These two came later, so older cases leave them out.
+        let later_value =
+            |name: &str, default| self.number_or(&format!("o{number}_{name}"), default);
         Ok(OtherWeapon {
             lowest_aim: aim("aim_low")?,
             highest_aim: aim("aim_high")?,
@@ -223,6 +226,12 @@ impl<'a> Settings<'a> {
             power: value("power").map(Fixed::from_units)?,
             rows_after_shot: value("after_shot")?,
             works_in_jump: value("in_air")? != 0,
+            aim_in_use: match later_value("aim_in_use", -1)? {
+                -1 => AimInUse::UntilShot,
+                0 => AimInUse::Never,
+                _ => AimInUse::Always,
+            },
+            select_clamps: later_value("select_clamp", 0)? > 0,
         })
     }
 
@@ -506,6 +515,8 @@ mod tests {
                 power: Fixed::from_units(873),
                 rows_after_shot: 6,
                 works_in_jump: false,
+                aim_in_use: AimInUse::UntilShot,
+                select_clamps: false,
             },
             OtherWeapon {
                 lowest_aim: GroundAim::from_units(24576),
@@ -515,6 +526,8 @@ mod tests {
                 power: Fixed::from_units(3276),
                 rows_after_shot: 26,
                 works_in_jump: true,
+                aim_in_use: AimInUse::UntilShot,
+                select_clamps: false,
             },
         ];
         let weapons = |lines: &[&str]| Settings::parse(lines).other_weapons();
@@ -538,8 +551,19 @@ mod tests {
             power: Fixed::ZERO,
             rows_after_shot: -1,
             works_in_jump: false,
+            aim_in_use: AimInUse::UntilShot,
+            select_clamps: false,
         };
         assert_eq!(weapons(&unknown), Ok(vec![anything]));
+        // Two more keys that not every case has.
+        for (value, aim_in_use, select_clamps) in
+            [(0, AimInUse::Never, false), (1, AimInUse::Always, true)]
+        {
+            let more = [format!("# o0_aim_in_use {value}"), format!("# o0_select_clamp {value}")];
+            let lines = [&charged[..], &[&more[0], &more[1]]].concat();
+            let expected = OtherWeapon { aim_in_use, select_clamps, ..expected[0] };
+            assert_eq!(weapons(&lines), Ok(vec![expected]));
+        }
         // A missing key, and a missing weapon.
         assert!(weapons(&charged[..6]).is_err());
         assert!(weapons(&pressed).is_err());

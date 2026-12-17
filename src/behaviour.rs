@@ -185,10 +185,10 @@ fn is_shot_flying(character: &Character, situation: &Situation) -> bool {
     situation.recorded_shot.unwrap_or(character.rope.shot_flying)
 }
 
-/// Up and down aim the weapon, also while it charges.
+/// Up and down aim the weapon, also during its use.
 fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rules: &Rules) {
-    let preparing_shot = character.state.is_preparing_shot();
-    let may_aim = if preparing_shot {
+    let is_using_weapon = character.state.is_using_weapon();
+    let may_aim = if is_using_weapon {
         // The game around the character may have taken the weapon away.
         character.weapon_in_use
     } else {
@@ -203,7 +203,7 @@ fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rul
         Weapon::Described(weapon) => return weapon.move_aim(character, key),
         Weapon::None | Weapon::JumpWeapon | Weapon::Other => return,
     };
-    if !preparing_shot && character.state != State::Aiming {
+    if !is_using_weapon && character.state != State::Aiming {
         raise_weapon(character, situation, rules);
     }
     character.aim = character.aim.moved(key, GroundAim::NOTCH).settled(floor);
@@ -229,7 +229,7 @@ fn follow_direction_keys(
         return pull(character, controls, bystanders, scene);
     }
     if let (None, Some(step), true) =
-        (controls.direction(), controls.vertical(), character.state.is_preparing_shot())
+        (controls.direction(), controls.vertical(), character.state.is_using_weapon())
     {
         return move_aim(character, step, situation, scene.rules);
     }

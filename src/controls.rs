@@ -238,6 +238,9 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
     if weapon == Weapon::Rope && looks_ahead {
         character.aim = character.aim.max(rules.rope.aim_floor);
     }
+    if let Weapon::Described(weapon) = weapon {
+        character.aim = weapon.aim_at_select(character.aim);
+    }
     match character.state {
         State::Standing | State::StandingAfterTurn if raised_when_idle => {
             raise_weapon(character, situation, rules);

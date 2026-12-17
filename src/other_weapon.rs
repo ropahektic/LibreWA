@@ -67,9 +67,40 @@ pub struct OtherWeapon {
     pub rows_after_shot: i32,
     /// It can be used in a jump.
     pub works_in_jump: bool,
+    pub aim_in_use: AimInUse,
+    /// Whoever selects it gets an aim within its range at once, whatever it is doing. Otherwise only
+    /// raising the weapon changes the aim.
+    pub select_clamps: bool,
+}
+
+/// How long up and down still move the aim once the weapon is in use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AimInUse {
+    Never,
+    /// Until the shot has left. This goes for weapons of which nobody has said how it is.
+    UntilShot,
+    /// Until the character is free again, as with the bazooka.
+    Always,
 }
 
 impl OtherWeapon {
+    fn is_aimed_in_use(&self, state: State) -> bool {
+        match self.aim_in_use {
+            AimInUse::Never => false,
+            AimInUse::UntilShot => state.is_preparing_shot(),
+            AimInUse::Always => true,
+        }
+    }
+
+    /// The aim that a select leaves to somebody with this one. It is not rounded: only raising does that.
+    pub fn aim_at_select(&self, aim: GroundAim) -> GroundAim {
+        if self.select_clamps {
+            aim.max(self.lowest_aim).min(self.highest_aim)
+        } else {
+            aim
+        }
+    }
+
     /// What becomes of this aim when the weapon is raised or has been moved.
     pub fn settle(&self, aim: GroundAim) -> GroundAim {
         match self.aim_step {
@@ -81,7 +112,11 @@ impl OtherWeapon {
 
     /// A frame with up or down held, for somebody who may aim.
     pub fn move_aim(&self, character: &mut Character, key: Vertical) {
-        let is_raised = character.state == State::Aiming || character.state.is_preparing_shot();
+        let is_using_it = character.state.is_using_weapon();
+        if is_using_it && !self.is_aimed_in_use(character.state) {
+            return;
+        }
+        let is_raised = character.state == State::Aiming || is_using_it;
         let units = match self.aim_step {
             AimStep::NoAim => return,
             AimStep::Still => 0,
@@ -113,7 +148,7 @@ impl OtherWeapon {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::character::{Character, ClockKind, Facing, State};
+    use crate::character::{Character, Clock, ClockKind, Facing, State};
     use crate::controls::{Controls, Orders, Selection, Situation, Weapon};
     use crate::land::tests::flat_floor;
     use crate::rules::Rules;
@@ -134,6 +169,8 @@ mod tests {
         power: Fixed::ZERO,
         rows_after_shot: 26,
         works_in_jump: false,
+        aim_in_use: AimInUse::UntilShot,
+        select_clamps: false,
     };
     const LEVEL_ONLY: OtherWeapon = OtherWeapon {
         lowest_aim: GroundAim::from_units(40960),
@@ -245,6 +282,49 @@ mod tests {
         }
         // Whoever does something else does not aim yet.
         assert_eq!(aim_after(State::Walking, 57344, AIMED), 57344);
+    }
+
+    #[test]
+    fn a_weapon_may_bring_the_aim_into_its_range_at_every_select() {
+        // Recorded: b277, and a select in aiming, which rounds as well.
+        let clamping =
+            OtherWeapon { highest_aim: GroundAim::from_units(55705), select_clamps: true, ..AIMED };
+        let aim_after = |state, aim, weapon| {
+            let mut world = somebody(state, aim);
+            world.character_mut(0).clock = Some(Clock::start(ClockKind::GetUp));
+            let world = {
+                let weapon = Weapon::Described(weapon);
+                let selection = Some(Selection { weapon, raised_when_idle: true, aim: None });
+                play(world, Situation { selection, ..holding(AIMED) }, NOTHING, 1)
+            };
+            (world.character(0).state, world.character(0).aim.units())
+        };
+        assert_eq!(aim_after(State::GettingUp, 60928, clamping), (State::GettingUp, 55705));
+        assert_eq!(aim_after(State::GettingUp, 20001, clamping), (State::GettingUp, 32768));
+        assert_eq!(aim_after(State::GettingUp, 40001, clamping), (State::GettingUp, 40001));
+        assert_eq!(aim_after(State::Aiming, 57344, clamping), (State::Aiming, 55296));
+        assert_eq!(aim_after(State::Standing, 55808, clamping), (State::Aiming, 55296));
+        assert_eq!(aim_after(State::GettingUp, 60928, AIMED), (State::GettingUp, 60928));
+    }
+
+    #[test]
+    fn up_and_down_move_the_aim_during_a_use_for_as_long_as_the_weapon_allows() {
+        use AimInUse::*;
+        let aims = |aim_in_use| {
+            let weapon = OtherWeapon { aim_in_use, rows_after_shot: 1, ..AIMED };
+            let mut world = play(somebody(State::Aiming, 40960), holding(weapon), PRESS, 1);
+            [State::Firing, State::AfterShot, State::ShotDone].map(|state| {
+                assert_eq!(world.character(0).state, state);
+                world = play(world.clone(), holding(weapon), UP, 1);
+                world.character(0).aim.units() - 40960
+            })
+        };
+        assert_eq!([Never, UntilShot, Always].map(aims), [[0; 3], [512; 3], [512, 1024, 1536]]);
+
+        // Not beyond its range.
+        let weapon = OtherWeapon { aim_in_use: Always, ..AIMED };
+        let fired = play(somebody(State::Aiming, 55296), holding(weapon), PRESS, 1);
+        assert_eq!(play(fired, holding(weapon), UP, 10).character(0).aim.units(), 55296);
     }
 
     /// Somebody in `state` takes `weapon` in hand and presses keys in the same frame.

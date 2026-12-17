@@ -141,7 +141,7 @@ mod tests {
     use crate::character::Facing;
     use crate::controls::Orders;
     use crate::land::tests::{flat_floor, land_where};
-    use crate::other_weapon::AimStep;
+    use crate::other_weapon::{AimInUse, AimStep};
     use crate::rules::Rules;
     use crate::world::World;
 
@@ -261,6 +261,30 @@ mod tests {
             shooter.power,
         );
         assert_eq!(world.projectiles().next(), Some(&expected));
+    }
+
+    #[test]
+    fn the_aim_moves_on_after_the_shot_until_the_character_stands_again() {
+        for (key, step) in [
+            (Controls { up: true, ..Controls::default() }, 512),
+            (Controls { down: true, ..Controls::default() }, -512),
+        ] {
+            let aim_of = |world: &World| world.character(0).aim.units();
+            let mut world = play(play(on_floor(), press(), 1), release(), 1);
+            world = play(world, Controls::default(), 1);
+            for state in [State::AfterShot, State::ShotDone] {
+                let before = aim_of(&world);
+                assert_eq!(world.character(0).state, state);
+                // A key to the side stops that.
+                let aside = play(world.clone(), Controls { right: true, ..key }, 1);
+                assert_eq!(aim_of(&aside), before);
+                world = play(world, key, 1);
+                assert_eq!(aim_of(&world), before + step);
+            }
+            // The power is still that of the shot, and the weapon was not raised anew.
+            let shooter = world.character(0);
+            assert_eq!((shooter.state, shooter.power.units()), (State::Standing, 873));
+        }
     }
 
     #[test]
@@ -411,6 +435,8 @@ mod tests {
         power: Fixed::from_units(3276),
         rows_after_shot: 6,
         works_in_jump: false,
+        aim_in_use: AimInUse::UntilShot,
+        select_clamps: false,
     };
 
     fn use_on_rope(world: World, weapon: Weapon) -> World {
