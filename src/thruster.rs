@@ -6,7 +6,6 @@ use crate::character::{Character, State};
 use crate::controls::{Controls, Vertical};
 use crate::fixed::Fixed;
 use crate::rules::Rules;
-use crate::unrecorded::LEAST_THRUST_FUEL;
 use crate::vector::Vector;
 
 /// Frames of firing before the engine runs, less the one in which it starts.
@@ -77,7 +76,7 @@ fn burn_fuel(character: &mut Character, to_side: bool, up: bool) {
     for counter in [&mut engine.side, &mut engine.up] {
         *counter = (*counter - COUNTER_LOSS).max(Fixed::ZERO);
     }
-    if engine.fuel < LEAST_THRUST_FUEL {
+    if engine.fuel <= Fixed::ZERO {
         character.stand();
     }
 }
@@ -210,6 +209,11 @@ mod tests {
         assert_eq!(world.character(0).state, State::Falling);
         steer(&mut empty, &UP, &Rules::default());
         assert_eq!(empty.state, State::Standing);
+        // The last unit still drives it.
+        let mut nearly_empty = flyer(Vector::ZERO);
+        nearly_empty.thruster.fuel = Fixed::from_units(1967);
+        steer(&mut nearly_empty, &UP, &Rules::default());
+        assert_eq!(nearly_empty.state, State::Thrusting);
 
         let mut endless = Rules::default();
         endless.thruster.fuel = 0;

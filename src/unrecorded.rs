@@ -99,10 +99,6 @@ pub(crate) fn free_place_near(point: Vector, land: &Land) -> Option<Vector> {
     (!land.blocks(point)).then_some(point)
 }
 
-/// The thruster runs for as long as it has this much fuel. The spec says "below 1" and means one of two
-/// things: one unit, as here, or 1.0, which would be ten frames of one key earlier.
-pub(crate) const LEAST_THRUST_FUEL: Fixed = Fixed::from_units(1);
-
 /// What becomes of somebody on the spring rope when the turn ends. Nobody says; here the rope lets go, as it
 /// does for somebody with a thruster.
 pub(crate) fn leave_spring_rope_after_turn(character: &mut Character, rules: &Rules) {
