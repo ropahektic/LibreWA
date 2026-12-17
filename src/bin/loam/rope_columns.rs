@@ -36,6 +36,7 @@ impl Row<'_> {
             pushing: self.flag("push")?,
             attached_this_turn: self.flag("rope_attached")?,
             shots_left: self.number("shots_left")?,
+            ..RopeGear::default()
         })
     }
 

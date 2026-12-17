@@ -41,33 +41,36 @@ pub fn pull(
     };
     let obstacles = Obstacles::from(character.position, scene.land, bystanders);
     match controls.vertical() {
-        Some(Vertical::Up) => reel(character, length - REEL, &obstacles),
+        Some(Vertical::Up) => {
+            reel(character, length - REEL, &obstacles);
+        }
         Some(Vertical::Down) if length < scene.rules.rope.reach => {
-            reel(character, length + REEL, &obstacles)
+            reel(character, length + REEL, &obstacles);
         }
         _ => {}
     }
 }
 
-/// Changes the rope's length if there is room for the character at its new end. The swing keeps
-/// its momentum: a shorter rope is a faster one.
-fn reel(character: &mut Character, length: Fixed, obstacles: &Obstacles) {
+/// Changes the rope's length if there is room for the character at its new end, and tells whether it did. The
+/// swing keeps its momentum: a shorter rope is a faster one.
+pub(super) fn reel(character: &mut Character, length: Fixed, obstacles: &Obstacles) -> bool {
     let Some(chain) = &character.rope.chain else {
-        return;
+        return false;
     };
     if length < SHORTEST_ROPE {
-        return;
+        return false;
     }
     let Some((resized, end)) = chain.resized(length) else {
-        return;
+        return false;
     };
     if obstacles.block(end) {
-        return;
+        return false;
     }
     character.velocity = character.velocity.scaled_by(chain.length.divided_by(length));
     character.position = end;
     character.resting = false;
     character.rope.chain = Some(resized);
+    true
 }
 
 /// The jump key on the rope: falls on at the speed of the swing, ready to shoot again in the

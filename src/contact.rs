@@ -45,7 +45,7 @@ pub struct Around<'a> {
 pub fn respond(character: &mut Character, face: Face, around: &mut Around) {
     lose_grip(character);
     match character.state {
-        State::Jumping | State::Falling => end_jump(character, face, around),
+        State::Jumping | State::Falling | State::Gliding => end_jump(character, face, around),
         State::Sliding | State::Tumbling | State::Blown | State::Skimmed => {
             crash(character, face, around)
         }

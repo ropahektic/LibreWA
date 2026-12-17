@@ -14,6 +14,7 @@ use crate::controls::Weapon;
 use crate::fixed::Fixed;
 use crate::other_weapon::{AimPauses, OtherWeapon};
 use crate::rope::RopeGear;
+use crate::thruster::Thruster;
 use crate::unrecorded::THROW_SETTINGS_AT_START;
 use crate::vector::Vector;
 use crate::walking::Walk;
@@ -129,6 +130,7 @@ pub struct Character {
     pub beam_picture: usize,
     /// How far a jump to another place has got, up to 1.0.
     pub jump_progress: Fixed,
+    pub thruster: Thruster,
     /// How long it has been dying.
     pub frames_dying: i32,
     /// Busy with a weapon: not idle, and free neither to aim nor to shoot the rope from the ground.
@@ -177,6 +179,7 @@ impl Character {
             target: None,
             beam_picture: 0,
             jump_progress: Fixed::ZERO,
+            thruster: Thruster::default(),
             frames_dying: 0,
             weapon_in_use: false,
             rope: RopeGear::default(),
@@ -359,6 +362,9 @@ impl Character {
             State::Firing => self.wait_before_shot = 1,
             State::Dying => self.frames_dying = 0,
             _ => {}
+        }
+        if self.state == State::SpringRope && state != State::SpringRope {
+            self.rope.chain = None;
         }
         self.changed_group |= state.group() != self.state.group();
         self.state = state;

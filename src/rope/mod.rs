@@ -2,6 +2,7 @@
 //!
 //! - [`shot`]: firing, and the shot until it sticks or misses.
 //! - [`chain`]: the shape of a rope that hangs from land.
+//! - [`spring`]: the rope that stretches.
 //! - [`swing`]: the flight part of a frame for a character on the rope.
 //! - [`keys`]: what the direction keys do on the rope, and letting go.
 //!
@@ -10,12 +11,14 @@
 pub mod chain;
 pub mod keys;
 pub mod shot;
+pub mod spring;
 pub mod swing;
 
 use crate::angle::Angle;
 use crate::rules::Rules;
 use chain::Chain;
 use shot::Shot;
+use spring::Spring;
 
 /// Everything a character carries that has to do with the rope only, whether it uses it or not.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,6 +37,7 @@ pub struct RopeGear {
     pub attached_this_turn: bool,
     /// How often the rope may still stick. A negative number means as often as you like.
     pub shots_left: i32,
+    pub spring: Spring,
 }
 
 impl RopeGear {

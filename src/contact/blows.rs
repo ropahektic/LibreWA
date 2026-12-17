@@ -12,7 +12,7 @@ use crate::obstacles::Obstacle;
 use crate::sweep::Face;
 use crate::vector::Vector;
 
-/// A jumper that hits somebody's feet from at least this far below throws that character up.
+/// A jumper or a thruster that hits somebody's feet from further below than this throws that character up.
 const HEAD_BUTT_DEPTH: Fixed = Fixed::from_pixels(8);
 
 /// How somebody is set going.
@@ -71,7 +71,9 @@ fn set_going(mover: &mut Character, struck: usize, face: Face, around: &mut Arou
             turn_with_motion(mover, around.scene);
             blow
         }
-        State::Jumping if is_right_below(mover, around.obstacles.place_of(struck)) => {
+        State::Jumping | State::Thrusting
+            if is_right_below(mover, around.obstacles.place_of(struck)) =>
+        {
             Blow::HeadButt { speed: mover.velocity.y }
         }
         _ => return false,

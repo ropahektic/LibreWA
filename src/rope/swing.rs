@@ -5,8 +5,9 @@
 
 use super::chain::{Chain, Pivot};
 use super::shot::figure_angle;
+use super::spring;
 use crate::angle::{Angle, FULL_TURN_LENGTH};
-use crate::character::Character;
+use crate::character::{Character, State};
 use crate::fixed::Fixed;
 use crate::obstacles::{Bystander, Obstacles};
 use crate::vector::Vector;
@@ -41,7 +42,11 @@ pub fn swing(
 ) {
     character.velocity.y += scene.rules.gravity;
     character.gravity_applied = true;
-    character.velocity = character.velocity.scaled_by(scene.rules.rope.damping);
+    let (damping, ascent_gate) = match character.state {
+        State::SpringRope => (spring::DAMPING, spring::ASCENT_GATE),
+        _ => (scene.rules.rope.damping, ASCENT_GATE),
+    };
+    character.velocity = character.velocity.scaled_by(damping);
 
     for _ in 0..MAX_PASSES_PER_FRAME {
         let obstacles = Obstacles::from(character.position, scene.land, bystanders);
@@ -50,7 +55,7 @@ pub fn swing(
         }
     }
     character.rotation = figure_angle(chain);
-    slow_steep_ascent(character, chain.end_angle());
+    slow_steep_ascent(character, chain.end_angle(), ascent_gate);
 }
 
 /// What one pass would do if nothing got in the way: turn the free part of the rope round its pivot.
@@ -194,12 +199,12 @@ fn bounce(character: &mut Character, scene: &Scene) {
 
 /// Takes a twentieth of its speed from a character that swings up over its pivot, so that full circles
 /// are hard.
-fn slow_steep_ascent(character: &mut Character, rope: Angle) {
+fn slow_steep_ascent(character: &mut Character, rope: Angle, gate: Angle) {
     let rope = rope.within_one_turn();
     let turning = speed_along_arc(character.velocity, rope);
     let (from_top, away_from_top) =
         if rope > Angle::HALF_TURN { (Angle::FULL_TURN - rope, -turning) } else { (rope, turning) };
-    if from_top < ASCENT_GATE && away_from_top < Fixed::ZERO {
+    if from_top < gate && away_from_top < Fixed::ZERO {
         let Vector { x, y } = character.velocity;
         character.velocity = Vector::new(x.fraction_of(19, 20), y.fraction_of(19, 20));
     }
@@ -208,7 +213,7 @@ fn slow_steep_ascent(character: &mut Character, rope: Angle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::character::{Facing, State};
+    use crate::character::Facing;
     use crate::land::tests::land_where;
     use crate::land::Land;
     use crate::rules::Rules;
@@ -334,7 +339,7 @@ mod tests {
     fn only_rising_to_the_top_costs_extra_speed() {
         let speed_after = |rope, speed| {
             let (mut character, _) = swinger(Angle::HALF_TURN, vector(speed, 0));
-            slow_steep_ascent(&mut character, Angle::from_units(rope));
+            slow_steep_ascent(&mut character, Angle::from_units(rope), ASCENT_GATE);
             character.velocity.x.units()
         };
         // Right of the top, left is up; left of it, right is.

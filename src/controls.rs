@@ -9,12 +9,15 @@ pub(crate) use select::receive_weapon;
 use crate::aim::GroundAim;
 use crate::arrow;
 use crate::character::{Character, Facing, JumpKind, State};
+use crate::glider;
 use crate::launcher::{press_trigger, release_trigger};
 use crate::other_weapon::OtherWeapon;
 use crate::projectile::Projectile;
 use crate::rope::keys::let_go;
 use crate::rope::shot::fire;
+use crate::rope::spring;
 use crate::rules::Rules;
+use crate::thruster;
 use crate::twin_gun;
 use crate::vector::Vector;
 use crate::weapon_record::{self, Throw, WeaponRecord};
@@ -101,6 +104,12 @@ pub enum Weapon {
     JumpTo,
     /// Makes a piece of land.
     Beam,
+    /// An engine that carries the character through the air.
+    Thruster,
+    /// It opens in the air and lets the character down slowly.
+    Glider,
+    /// A rope that catches whoever walks off a high edge with it in hand.
+    SpringRope,
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
     /// Any other weapon, as far as somebody describes it.
@@ -239,18 +248,21 @@ pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Fi
             press_back_jump(character, controls);
         }
     }
-    if controls.fire && situation.recorded_shot.is_none() {
+    let flight = if controls.fire { change_flight(character, situation, rules) } else { None };
+    let fires = controls.fire && flight.is_none();
+    if fires && situation.recorded_shot.is_none() {
         fire(character, orders, rules);
     }
-    let used_weapon = controls.fire && can_use_at_once(character, situation);
+    let used_weapon = fires && can_use_at_once(character, situation);
     if used_weapon && situation.weapon == Weapon::JumpWeapon {
         character.use_weapon_in_jump();
     }
-    let projectile = controls.fire.then(|| press_trigger(character, controls, situation));
+    let projectile = fires.then(|| press_trigger(character, controls, situation));
     if controls.fire_release {
         release_trigger(character);
     }
-    Fired { projectile: projectile.flatten(), used_weapon }
+    let opened_glider = flight == Some(State::Gliding);
+    Fired { projectile: projectile.flatten(), used_weapon, opened_glider }
 }
 
 /// What the fire key did in the frame in which it went down.
@@ -259,6 +271,20 @@ pub struct Fired {
     pub projectile: Option<Projectile>,
     /// A weapon was used, and its use is already over.
     pub used_weapon: bool,
+    pub opened_glider: bool,
+}
+
+/// The fire key ends every flight with a tool, and begins that with the glider. Returns the state that this
+/// has led to.
+fn change_flight(character: &mut Character, situation: &Situation, rules: &Rules) -> Option<State> {
+    match character.state {
+        State::Thrusting => thruster::switch_off(character),
+        State::Gliding => glider::close(character),
+        State::SpringRope => spring::let_go(character, rules),
+        _ if glider::can_open(character, situation) => glider::open(character),
+        _ => return None,
+    }
+    Some(character.state)
 }
 
 /// Whether fire uses the weapon in hand without any of the shot states: from the rope, and for some

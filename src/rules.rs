@@ -4,6 +4,7 @@
 
 use crate::aim::GroundAim;
 use crate::fixed::Fixed;
+use crate::thruster::ThrusterRules;
 use crate::tools::BeamPicture;
 
 /// The settings that shape movement. [`Rules::default`] is an endless map with the standard
@@ -43,6 +44,9 @@ pub struct Rules {
     /// How far from a character the middle of its beam may be, in pixels across and down together. 0
     /// means anywhere.
     pub beam_range: i32,
+    pub thruster: ThrusterRules,
+    /// How much of the wind a glider gets, in percent.
+    pub glider_wind_share: i32,
     /// The shapes of all beams, by their numbers.
     pub beam_pictures: Vec<BeamPicture>,
     /// The sides of the map. Only the rope cares about them.
@@ -120,6 +124,8 @@ impl Default for Rules {
             fast_contact_tumbles: true,
             walks_need_a_pause: false,
             beam_range: 0,
+            thruster: ThrusterRules::default(),
+            glider_wind_share: 100,
             beam_pictures: Vec::new(),
             map_left: Fixed::from_pixels(-16384),
             map_right: Fixed::from_pixels(16384),

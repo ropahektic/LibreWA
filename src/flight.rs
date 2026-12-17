@@ -9,6 +9,7 @@ use crate::character::{Character, State};
 use crate::contact::{self, Around, Blow};
 use crate::controls::Orders;
 use crate::fixed::Fixed;
+use crate::glider;
 use crate::obstacles::{Bystander, Obstacle, Obstacles};
 use crate::rope::keys::lose_hold;
 use crate::rope::swing::swing;
@@ -107,6 +108,9 @@ fn fall(character: &mut Character, obstacles: &Obstacles, scene: &Scene) {
     character.gravity_applied = !held_by_ground;
     if !held_by_ground {
         character.velocity.y += scene.rules.gravity;
+        if character.state == State::Gliding {
+            glider::feel_air(character, obstacles, scene.rules);
+        }
     }
 }
 

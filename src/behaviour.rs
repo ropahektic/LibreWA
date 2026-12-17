@@ -7,14 +7,17 @@ use crate::character::{Character, State};
 use crate::contact::direction_of_motion;
 use crate::controls::{receive_weapon, Orders, Situation, TurnStart, Vertical, Weapon};
 use crate::fixed::Fixed;
+use crate::glider;
 use crate::jumping::take_off;
 use crate::launcher::{self, Shot};
 use crate::obstacles::Bystander;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
+use crate::rope::spring;
 use crate::rules::{Rules, TurnEndHold};
+use crate::thruster;
 use crate::tools;
-use crate::unrecorded::{rope_outlasts_pause, rope_outlasts_turn};
+use crate::unrecorded::{leave_spring_rope_after_turn, rope_outlasts_pause, rope_outlasts_turn};
 use crate::walking::walk;
 use crate::world::Scene;
 
@@ -34,6 +37,8 @@ pub enum Deed {
     Shoots(Shot),
     /// It lays the beam that it has in hand.
     LaysBeam,
+    /// Its glider opens without any key.
+    OpensGlider,
     /// It goes off, and is gone.
     Dies,
     /// It is gone in the water, without a blast or a grave.
@@ -71,6 +76,10 @@ pub fn act(
         character.start_dying();
     }
     character.finish_weapon_use();
+    if glider::opens_by_itself(character, &orders.situation) {
+        glider::open(character);
+        return Some(Deed::OpensGlider);
+    }
     deed
 }
 
@@ -92,13 +101,7 @@ fn take_time(character: &mut Character, scene: &Scene) -> Option<Deed> {
             launcher::charge(character);
             None
         }
-        State::Firing
-            if character.shot_weapon == Weapon::JumpTo && character.wait_before_shot == 0 =>
-        {
-            tools::begin_jump(character, scene.land, scene.rules);
-            None
-        }
-        State::Firing => launcher::fire(character).map(Deed::Shoots),
+        State::Firing => finish_firing(character, scene),
         State::JumpingTo => {
             tools::jump_on(character);
             None
@@ -131,6 +134,21 @@ fn take_time(character: &mut Character, scene: &Scene) -> Option<Deed> {
     }
 }
 
+/// Some tools take the character elsewhere at the end of firing, where others send something off.
+fn finish_firing(character: &mut Character, scene: &Scene) -> Option<Deed> {
+    match character.shot_weapon {
+        Weapon::JumpTo if character.wait_before_shot == 0 => {
+            tools::begin_jump(character, scene.land, scene.rules);
+            None
+        }
+        Weapon::Thruster if character.wait_before_shot == 0 => {
+            thruster::start(character, scene.rules);
+            None
+        }
+        _ => launcher::fire(character).map(Deed::Shoots),
+    }
+}
+
 /// What the game around the character has in store for it at the end of the frame.
 pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &Rules) {
     let hold = rules.rope.turn_end_hold;
@@ -144,6 +162,10 @@ pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &R
     {
         fall_off(character, rules);
     }
+    // A retreat ends with a pause.
+    if situation.turn_pauses && character.state == State::Thrusting {
+        character.enter(State::Falling);
+    }
     if situation.turn_ends {
         character.end_shot();
         if hold == TurnEndHold::Nobody {
@@ -151,6 +173,9 @@ pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &R
         }
         match character.state {
             State::Rope => end_turn_on_rope(character, rules),
+            State::Thrusting => character.enter(State::Falling),
+            State::SpringRope => leave_spring_rope_after_turn(character, rules),
+            State::Gliding => character.stand(),
             // Whatever it had in hand is put away.
             state if state == State::Aiming || state.is_shooting() => character.stand(),
             _ => {}
@@ -248,8 +273,12 @@ fn follow_direction_keys(
     scene: &Scene,
 ) {
     let Orders { controls, situation } = orders;
-    if character.state == State::Rope {
-        return pull(character, controls, bystanders, scene);
+    match character.state {
+        State::Rope => return pull(character, controls, bystanders, scene),
+        State::SpringRope => return spring::pull(character, controls, bystanders, scene),
+        State::Thrusting => return thruster::steer(character, controls, scene.rules),
+        State::Gliding => return glider::steer(character, controls, scene.rules),
+        _ => {}
     }
     if let (None, Some(step), true) =
         (controls.direction(), controls.vertical(), character.state.is_using_weapon())
@@ -303,7 +332,7 @@ fn react_to_moving_or_stopping(character: &mut Character) {
     use State::*;
     let moving = character.is_moving();
     match character.state {
-        Jumping | Falling | Tumbling | Blown | Skimmed | RopeFall if !moving => {
+        Jumping | Falling | Tumbling | Blown | Skimmed | RopeFall | Gliding if !moving => {
             character.stand();
             if !character.rope.shot_flying {
                 character.rope.attached_this_turn = false;

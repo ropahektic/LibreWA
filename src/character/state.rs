@@ -44,6 +44,12 @@ pub enum State {
     ShotDone,
     /// On the way to a place that the player has put down.
     JumpingTo,
+    /// In the air with a running thruster.
+    Thrusting,
+    /// In the air with an open glider.
+    Gliding,
+    /// Hanging on the spring rope.
+    SpringRope,
     /// Thrown by a blast.
     Blown,
     /// Thrown back by the water after skipping off it. In all else this is like [`State::Blown`].
@@ -57,7 +63,7 @@ pub enum State {
 }
 
 impl State {
-    const NAMES: [(State, &'static str); 25] = [
+    const NAMES: [(State, &'static str); 28] = [
         (State::Standing, "standing"),
         (State::Waiting, "waiting"),
         (State::Aiming, "aiming"),
@@ -78,6 +84,9 @@ impl State {
         (State::AfterShot, "after_shot"),
         (State::ShotDone, "shot_done"),
         (State::JumpingTo, "jumping_to"),
+        (State::Thrusting, "thruster"),
+        (State::Gliding, "glider"),
+        (State::SpringRope, "spring_rope"),
         (State::Blown, "blown"),
         (State::Skimmed, "skimmed"),
         (State::Dying, "dying"),
@@ -110,7 +119,8 @@ impl State {
             RopeShot | Charging | Firing | AfterShot | ShotDone | JumpingTo => Group::Flying,
             Jumping => Group::Jumping,
             Rope | RopeFall => Group::Roping,
-            Other => Group::Other,
+            // The specs say that these may have one of their own.
+            Thrusting | Gliding | SpringRope | Other => Group::Other,
         }
     }
 

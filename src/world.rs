@@ -51,6 +51,8 @@ pub struct World {
     /// Who used a weapon in the latest frame without any shot states, from the rope or a jump. This
     /// too is only for those who watch.
     pub used_at_once: Vec<usize>,
+    /// Whose glider has opened in the latest frame, for the same people.
+    pub gliders_opened: Vec<usize>,
     /// What everybody has lost in the latest frame, one by one and in the order in which it happened.
     /// For those who watch, like the two above.
     pub losses: Vec<Loss>,
@@ -86,6 +88,7 @@ impl World {
             impacts: Vec::new(),
             struck: Vec::new(),
             used_at_once: Vec::new(),
+            gliders_opened: Vec::new(),
             losses: Vec::new(),
         }
     }
@@ -204,6 +207,7 @@ impl World {
         // Obeying may change them, as whoever takes another weapon in hand acts with that one.
         let mut orders = orders.to_vec();
         self.used_at_once.clear();
+        self.gliders_opened.clear();
         for number in self.bodies.acting() {
             self.obey(number, &mut orders[number]);
         }
@@ -246,6 +250,9 @@ impl World {
         self.bodies.regroup(number);
         if let Some(projectile) = fired.projectile {
             self.bodies.add_projectile(projectile);
+        }
+        if fired.opened_glider {
+            self.gliders_opened.push(number);
         }
         if fired.used_weapon {
             self.used_at_once.push(number);
@@ -295,6 +302,7 @@ impl World {
                 let character = &mut self.bodies.characters[number];
                 tools::lay_beam(character, &mut self.land, &self.rules);
             }
+            Some(Deed::OpensGlider) => self.gliders_opened.push(number),
             Some(Deed::Dies) => self.end_life(number),
             Some(Deed::Sinks) => self.bodies.remove_character(number),
             None => {}

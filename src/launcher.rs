@@ -9,6 +9,7 @@ use crate::character::{Character, Facing, State};
 use crate::controls::{Controls, Situation, Weapon};
 use crate::fixed::Fixed;
 use crate::projectile::Projectile;
+use crate::thruster;
 use crate::tools;
 use crate::twin_gun;
 use crate::vector::Vector;
@@ -79,7 +80,8 @@ pub fn press_trigger(
 fn can_begin(character: &Character, weapon: Weapon) -> bool {
     let has_shot = match weapon {
         Weapon::Thrown(_) | Weapon::Described(_) => true,
-        Weapon::PickCharacter | Weapon::JumpTo | Weapon::Beam => true,
+        Weapon::PickCharacter | Weapon::JumpTo | Weapon::Beam | Weapon::Thruster => true,
+        Weapon::Glider | Weapon::SpringRope => false,
         Weapon::TwinGun | Weapon::Arrow => character.shots_left > 0,
         Weapon::None | Weapon::Rope | Weapon::JumpWeapon | Weapon::Other => false,
     };
@@ -103,6 +105,7 @@ fn begin_shot(character: &mut Character, weapon: Weapon) {
     match weapon {
         Weapon::TwinGun => character.wait_before_shot = twin_gun::WAIT_BEFORE_SHOT,
         Weapon::JumpTo => character.wait_before_shot = tools::WAIT_BEFORE_JUMP,
+        Weapon::Thruster => character.wait_before_shot = thruster::WAIT_BEFORE_START,
         _ => {}
     }
 }
@@ -165,7 +168,14 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
             character.wait_after_shot = 0;
             None
         }
-        Weapon::None | Weapon::Rope | Weapon::JumpWeapon | Weapon::JumpTo | Weapon::Other => None,
+        Weapon::None
+        | Weapon::Rope
+        | Weapon::JumpWeapon
+        | Weapon::JumpTo
+        | Weapon::Thruster
+        | Weapon::Glider
+        | Weapon::SpringRope
+        | Weapon::Other => None,
     }
 }
 

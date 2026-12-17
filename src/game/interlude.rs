@@ -79,6 +79,7 @@ impl Game {
             team: interlude.latest_team.unwrap_or(usize::MAX),
             clock: interlude.clock,
             weapon: None,
+            weapon_before: None,
             shot: None,
             is_between_shots: false,
             is_skipping: false,

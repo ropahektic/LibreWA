@@ -126,3 +126,34 @@ fn the_retreat_begins_in_the_frame_in_which_the_beam_becomes_land() {
     assert_eq!(game.phase(), Phase::Retreat { frames_left: 150 });
     assert!(game.world().land.is_solid(150, 100));
 }
+
+#[test]
+fn an_open_glider_gives_back_the_weapon_that_was_held_before_it() {
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::Rope)).advance(&select(Weapon::Glider));
+    let in_the_air = |game: &Game| player(game).state == State::Jumping;
+    let jumping = until(game.advance(&keys(JUMP)), in_the_air);
+    assert_eq!(jumping.weapon(), Weapon::Glider);
+    let opened = jumping.advance(&keys(FIRE));
+    assert_eq!((player(&opened).state, opened.weapon()), (State::Gliding, Weapon::Rope));
+    // It does not end the turn, and the clock runs on.
+    let clock = opened.clock();
+    let gliding = opened.advance(&NOTHING);
+    assert_eq!((gliding.phase(), gliding.clock()), (Phase::Running, clock - 1));
+    // The next press closes it, and for another opening it has to be selected again.
+    let closed = gliding.advance(&keys(FIRE));
+    assert_eq!(player(&closed).state, State::Falling);
+    let again = closed.advance(&select(Weapon::Glider)).advance(&keys(FIRE));
+    assert_eq!(player(&again).state, State::Gliding);
+}
+
+#[test]
+fn a_flight_with_the_thruster_does_not_end_the_turn() {
+    let game = pressed(&[0, 1], Weapon::Thruster);
+    let flying = until(game, |game| player(game).state == State::Thrusting);
+    let up = play(flying, keys(Controls { up: true, ..Controls::NONE }), 30);
+    assert_eq!((up.phase(), player(&up).state), (Phase::Running, State::Thrusting));
+    let off = up.advance(&keys(FIRE));
+    assert_eq!((off.phase(), player(&off).state), (Phase::Running, State::Falling));
+    let down = until(off, |game| player(game).state == State::Aiming);
+    assert_eq!((down.phase(), down.weapon()), (Phase::Running, Weapon::Thruster));
+}

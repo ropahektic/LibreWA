@@ -179,6 +179,8 @@ struct Flow {
     /// Frames left of the turn.
     clock: i32,
     weapon: Option<Selection>,
+    /// What the player had in hand before it took the weapon that it has now.
+    weapon_before: Option<Selection>,
     shot: Option<Shot>,
     /// The weapon has more shots, and what the latest one has done is not dealt with yet. The clock waits
     /// for that.
@@ -216,6 +218,7 @@ impl Game {
             team: 0,
             clock: 0,
             weapon: None,
+            weapon_before: None,
             shot: None,
             is_between_shots: false,
             is_skipping: false,
@@ -406,6 +409,9 @@ impl Flow {
         }
         let selection = orders[player].situation.selection;
         if selection.is_some() {
+            if selection.map(|taken| taken.weapon) != self.weapon.map(|held| held.weapon) {
+                self.weapon_before = self.weapon;
+            }
             self.weapon = selection;
             self.careers[player].last_weapon = selection;
         }
@@ -422,6 +428,7 @@ impl Flow {
         self.accounts.watch(world);
         self.accounts.move_bars(world);
         self.follow_first_states(world);
+        self.take_back_weapon_for_glider(world, orders);
         let used = self.finished_use(world);
         let has_skipped = self.is_skipping;
         self.is_skipping |= used.is_none() && self.begins_to_skip(world, input);
@@ -467,6 +474,15 @@ impl Flow {
         let share = if marks.halved_gravity { 2 } else { 1 };
         world.rules.gravity = self.full_gravity.fraction_of(1, share);
         world.rules.damage_factor = if marks.doubled_damage { 2 } else { 1 };
+    }
+
+    /// An open glider leaves the hand free for what was in it before.
+    fn take_back_weapon_for_glider(&mut self, world: &World, orders: &mut [Orders]) {
+        let opened = |player: &usize| world.gliders_opened.contains(player);
+        if let Some(player) = self.active_player().filter(opened) {
+            self.weapon = self.weapon_before.take();
+            orders[player].situation.late_weapon = self.weapon_in_hand();
+        }
     }
 
     /// The use that is over in this frame, if it is one that counts.
@@ -560,7 +576,7 @@ impl Flow {
         if let Some(player) = self.player {
             orders[player].situation.turn_ends = true;
         }
-        (self.weapon, self.shot) = (None, None);
+        (self.weapon, self.weapon_before, self.shot) = (None, None, None);
         (self.is_skipping, self.is_picking, self.is_between_shots) = (false, false, false);
         self.phase = Phase::BetweenTurns;
 

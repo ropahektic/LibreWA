@@ -5,6 +5,7 @@ use crate::rope_columns::rope_value;
 use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
 use loam::other_weapon::AimPauses;
+use loam::thruster::Thruster;
 use loam::walking::Walk;
 use loam::{
     Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, OtherWeapon,
@@ -178,6 +179,7 @@ impl<'a> Row<'a> {
             target: None,
             beam_picture: 0,
             jump_progress: Fixed::ZERO,
+            thruster: Thruster::default(),
             frames_dying: 0,
             weapon_in_use: self.weapon_in_use()?,
             rope: self.rope_gear()?,
