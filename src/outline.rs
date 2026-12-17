@@ -16,6 +16,7 @@ pub struct Outline {
 pub const CHARACTER: Outline =
     Outline { top: -9, half_widths: &[3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 2, 2, 2] };
 pub const PROJECTILE: Outline = Outline { top: -2, half_widths: &[3; 5] };
+pub const PIXEL: Outline = Outline { top: 0, half_widths: &[0] };
 /// A grave has the shape of a projectile.
 pub const GRAVE: Outline = PROJECTILE;
 

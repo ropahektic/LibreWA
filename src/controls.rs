@@ -7,6 +7,7 @@ mod select;
 pub(crate) use select::receive_weapon;
 
 use crate::aim::GroundAim;
+use crate::arrow;
 use crate::character::{Character, Facing, JumpKind, State};
 use crate::launcher::{press_trigger, release_trigger};
 use crate::other_weapon::OtherWeapon;
@@ -86,6 +87,7 @@ pub enum Weapon {
     /// A weapon that sends off a body, with the record of that body.
     Thrown(&'static WeaponRecord),
     TwinGun,
+    Arrow,
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
     /// Any other weapon, as far as somebody describes it.
@@ -103,6 +105,7 @@ impl Weapon {
         match self {
             Weapon::Thrown(record) => Some((GroundAim::STRAIGHT_DOWN, record.highest_aim)),
             Weapon::TwinGun => Some((GroundAim::STRAIGHT_DOWN, GroundAim::STRAIGHT_UP)),
+            Weapon::Arrow => Some((arrow::LOWEST_AIM, arrow::HIGHEST_AIM)),
             _ => None,
         }
     }
@@ -112,6 +115,7 @@ impl Weapon {
     pub(crate) fn shots_per_use(self) -> i32 {
         match self {
             Weapon::TwinGun => twin_gun::SHOTS_PER_USE,
+            Weapon::Arrow => arrow::SHOTS_PER_USE,
             _ => 0,
         }
     }

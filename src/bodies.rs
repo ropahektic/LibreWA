@@ -3,6 +3,7 @@
 //!
 //! Rules: specs/08-bodies-after-the-shot.md.
 
+use crate::arrow::Arrow;
 use crate::character::{Character, Group};
 use crate::grave::Grave;
 use crate::obstacles::Bystander;
@@ -15,6 +16,7 @@ pub enum Body {
     /// The character with this number.
     Character(usize),
     Projectile(Projectile),
+    Arrow(Arrow),
     Grave(Grave),
     /// Something of which nothing is known but that it takes a place. It lies still and stays.
     Unknown,
@@ -144,6 +146,7 @@ impl Bodies {
         let known = self.order.iter().filter_map(|body| match body {
             Body::Character(number) => Some(self.characters[*number].place_in_order),
             Body::Grave(grave) => Some(grave.place_in_order),
+            Body::Arrow(arrow) => Some(arrow.place_in_order),
             Body::Projectile(projectile) => Some(projectile.place_in_order),
             _ => None,
         });
@@ -165,6 +168,7 @@ impl Bodies {
             match body {
                 Body::Character(number) => self.characters[*number].place_in_order = place,
                 Body::Grave(grave) => grave.place_in_order = place,
+                Body::Arrow(arrow) => arrow.place_in_order = place,
                 _ => {}
             }
         }
@@ -217,6 +221,18 @@ impl Bodies {
         }
     }
 
+    pub fn arrows(&self) -> impl Iterator<Item = &Arrow> {
+        self.order.iter().filter_map(|body| match body {
+            Body::Arrow(arrow) => Some(arrow),
+            _ => None,
+        })
+    }
+
+    /// Something that was shot or thrown has not done its work yet.
+    pub(crate) fn has_shot_under_way(&self) -> bool {
+        self.order.iter().any(|body| matches!(body, Body::Projectile(_) | Body::Arrow(_)))
+    }
+
     pub fn graves(&self) -> impl Iterator<Item = &Grave> {
         self.order.iter().filter_map(|body| match body {
             Body::Grave(grave) => Some(grave),
@@ -242,6 +258,11 @@ impl Bodies {
         let place_in_order = self.next_place();
         self.order.push(Body::Grave(Grave { team, place_in_order, ..grave }));
         self.graves_made += 1;
+    }
+
+    pub(crate) fn add_arrow(&mut self, arrow: Arrow) {
+        let place_in_order = self.next_place();
+        self.order.push(Body::Arrow(Arrow { place_in_order, ..arrow }));
     }
 
     pub(crate) fn add_projectile(&mut self, projectile: Projectile) {
@@ -293,6 +314,12 @@ impl Bodies {
             Body::Character(number) => Some(*number),
             _ => None,
         })
+    }
+
+    /// All characters in the world, whatever they do, in the order in which they move.
+    pub(crate) fn everybody(&self) -> Vec<Bystander> {
+        let place_of = |number| Bystander { number, position: self.characters[number].position };
+        self.moving_characters().map(place_of).collect()
     }
 
     /// Where the characters in the world are, for a projectile to run into.

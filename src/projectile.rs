@@ -18,10 +18,10 @@ use crate::world::Scene;
 const MILLISECONDS_PER_FRAME: i32 = 20;
 
 /// How much speed is left after each frame in the water: 52428.
-const WATER_DAMPING: Fixed = Fixed::ratio(8, 10);
+pub(crate) const WATER_DAMPING: Fixed = Fixed::ratio(8, 10);
 
 /// As far from the middle of the map as this, in pixels, nobody waits for a projectile any more.
-const LOST_DISTANCE: i32 = 12500;
+pub(crate) const LOST_DISTANCE: i32 = 12500;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Projectile {

@@ -2,6 +2,7 @@
 //!
 //! Rules: specs/08-bodies-after-the-shot.md.
 
+use crate::arrow::{Arrow, ArrowFate};
 use crate::behaviour::{self, Deed};
 use crate::blast::Blast;
 use crate::bodies::{Bodies, Body};
@@ -14,7 +15,7 @@ use crate::projectile::{Fate, Projectile};
 use crate::random::Random;
 use crate::rules::Rules;
 use crate::twin_gun::{self, first_in_line, Impact};
-use crate::unrecorded::FRAME_OF_DEATH_DRAW;
+use crate::unrecorded::{leave_arrow_in_land, FRAME_OF_DEATH_DRAW};
 use crate::vector::Vector;
 
 /// What using a weapon, a shot that leaves somebody on the ground, and a blast draw from the random numbers.
@@ -44,6 +45,8 @@ pub struct World {
     pub blasts: Vec<Blast>,
     /// Where the shots of the twin gun ended in the latest frame, for the same people.
     pub impacts: Vec<Impact>,
+    /// Whom a line or an arrow has hit in the latest frame. Nobody is hit twice.
+    pub struck: Vec<usize>,
     /// Who used a weapon in the latest frame without any shot states, from the rope or a jump. This
     /// too is only for those who watch.
     pub used_at_once: Vec<usize>,
@@ -80,6 +83,7 @@ impl World {
             unrest: 0,
             blasts: Vec::new(),
             impacts: Vec::new(),
+            struck: Vec::new(),
             used_at_once: Vec::new(),
             losses: Vec::new(),
         }
@@ -160,6 +164,10 @@ impl World {
                 Body::Projectile(_) => self.bodies.character_positions(),
                 _ => Vec::new(),
             };
+            let characters = match self.bodies.order[index] {
+                Body::Arrow(_) => self.bodies.everybody(),
+                _ => Vec::new(),
+            };
             let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules };
             match &mut self.bodies.order[index] {
                 &mut Body::Character(number) => {
@@ -174,6 +182,7 @@ impl World {
                     projectile.fly(&obstacles, &scene);
                     self.random.skip(projectile.draws_in_flight(), self.frame);
                 }
+                Body::Arrow(arrow) => arrow.fly(&characters, &scene),
                 Body::Grave(grave) => grave.fly(&scene),
                 Body::Unknown | Body::Empty => {}
             }
@@ -228,7 +237,8 @@ impl World {
         let fired = controls::obey(character, orders, &self.rules);
         let uses_weapon =
             fired.used_weapon || !was_using_weapon && character.state.is_using_weapon();
-        if uses_weapon && matches!(orders.situation.weapon, Weapon::Thrown(_)) {
+        let is_shot = matches!(orders.situation.weapon, Weapon::Thrown(_) | Weapon::Arrow);
+        if uses_weapon && is_shot {
             self.random.skip(DRAWS_OF_PRESS, self.frame);
         }
         self.bodies.regroup(number);
@@ -261,6 +271,7 @@ impl World {
                 self.bodies.add_projectile(projectile);
             }
             Some(Deed::Shoots(Shot::Line(direction))) => self.shoot_line(number, direction),
+            Some(Deed::Shoots(Shot::Arrow(direction))) => self.shoot_arrow(number, direction),
             Some(Deed::Dies) => self.end_life(number),
             Some(Deed::Sinks) => self.bodies.remove_character(number),
             None => {}
@@ -277,14 +288,45 @@ impl World {
         twin_gun::dig_hole(impact.place, self.rules.damage_factor, &mut self.land);
         for number in self.bodies.moving_characters().collect::<Vec<_>>() {
             let character = &mut self.bodies.characters[number];
+            if self.struck.contains(&number) {
+                continue;
+            }
             let is_shooter = number == shooter;
-            let damage =
+            let struck =
                 twin_gun::strike(character, is_shooter, impact.place, direction, &self.rules);
+            let Some(damage) = struck else {
+                continue;
+            };
+            self.struck.push(number);
             self.random.skip(draws_of_hit(damage), self.frame);
             self.note_losses(number);
             self.bodies.regroup(number);
         }
         self.impacts.push(impact);
+    }
+
+    fn shoot_arrow(&mut self, shooter: usize, direction: Vector) {
+        let arrow = Arrow::shot(shooter, self.character(shooter).position, direction);
+        match arrow.leave_bow(&self.bodies.everybody(), &self.land) {
+            ArrowFate::FliesOn => self.bodies.add_arrow(arrow),
+            fate => self.end_arrow(&arrow, fate),
+        }
+    }
+
+    /// Does what an arrow does that flies no further.
+    fn end_arrow(&mut self, arrow: &Arrow, fate: ArrowFate) {
+        match fate {
+            ArrowFate::Hits(number) if !self.struck.contains(&number) => {
+                let character = &mut self.bodies.characters[number];
+                if arrow.hit(character, number == arrow.shooter, &self.rules) {
+                    self.struck.push(number);
+                }
+                self.note_losses(number);
+                self.bodies.regroup(number);
+            }
+            ArrowFate::Sticks => leave_arrow_in_land(arrow.position, &mut self.land),
+            ArrowFate::Hits(_) | ArrowFate::Vanishes | ArrowFate::FliesOn => {}
+        }
     }
 
     /// The character goes off and leaves a grave. The blast may set others going, who then come
@@ -319,7 +361,19 @@ impl World {
     fn run_projectiles(&mut self) {
         self.blasts.clear();
         self.impacts.clear();
+        self.struck.clear();
         for index in 0..self.bodies.order.len() {
+            let everybody = self.bodies.everybody();
+            if let Body::Arrow(arrow) = &mut self.bodies.order[index] {
+                self.unrest = stirred(self.unrest);
+                let fate = arrow.act(&everybody, &self.land, &self.rules);
+                if fate != ArrowFate::FliesOn {
+                    let arrow = arrow.clone();
+                    self.bodies.order[index] = Body::Empty;
+                    self.end_arrow(&arrow, fate);
+                }
+                continue;
+            }
             let Body::Projectile(projectile) = &mut self.bodies.order[index] else {
                 continue;
             };

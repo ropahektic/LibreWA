@@ -586,7 +586,7 @@ impl Flow {
                 self.phase = Phase::RetreatOver;
                 self.order_pause(orders);
             }
-            Phase::RetreatOver if world.projectiles().next().is_none() => {
+            Phase::RetreatOver if !world.bodies.has_shot_under_way() => {
                 self.end_turn(world, orders);
             }
             _ => {}

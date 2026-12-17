@@ -5,7 +5,10 @@
 
 use crate::controls::{Controls, Selection, Weapon};
 use crate::game::Sequel;
+use crate::land::Land;
+use crate::outline::{Outline, PIXEL};
 use crate::rules::TurnEndHold;
+use crate::vector::Vector;
 use crate::weapon_record::ThrowSettings;
 
 /// Whether the rope still holds when the turn becomes paused. Recorded are [`TurnEndHold::Nobody`], which
@@ -73,3 +76,15 @@ pub(crate) const FRAME_OF_DEATH_DRAW: i32 = 21;
 /// Whether the panel with the health of the teams is in view in a game that is taken up between two turns.
 /// Mostly it is not, as it leaves soon after the first key of a turn.
 pub(crate) const PANEL_IS_IN_VIEW_MIDWAY: bool = false;
+
+/// The shape that an arrow has for its hits, which turns with the flight. There are 32 of them, and the
+/// spec does not give them yet. Until it does, an arrow is as small there as in its flight.
+pub(crate) fn turned_arrow(_velocity: Vector) -> &'static Outline {
+    &PIXEL
+}
+
+/// What an arrow adds to the land where it stays. The 32 pictures for that are not given either, and here
+/// it is the one pixel that it was in.
+pub(crate) fn leave_arrow_in_land(place: Vector, land: &mut Land) {
+    land.fill(place.x.pixel(), place.y.pixel());
+}

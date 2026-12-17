@@ -116,19 +116,19 @@ pub fn dig_hole(place: Vector, factor: i32, land: &mut Land) {
 }
 
 /// Hurts this character and pushes it along the line, if it is in the square around the `impact`. A
-/// shooter is pushed back. Returns the damage before the factor.
+/// shooter is pushed back. Returns the damage before the factor, or `None` if it is out of reach.
 pub fn strike(
     character: &mut Character,
     is_shooter: bool,
     impact: Vector,
     direction: Vector,
     rules: &Rules,
-) -> i32 {
+) -> Option<i32> {
     let is_out_of_reach = matches!(character.state, State::Dying | State::Drowning);
     let Vector { x, y } = character.position - impact;
     let reach = Fixed::from_pixels(SMALLEST_REACH.max(DAMAGE * rules.damage_factor));
     if is_out_of_reach || x.abs() >= reach || y.abs() >= reach {
-        return 0;
+        return None;
     }
     let damage = damage_at((x.abs() + y.abs()).pixel());
     let push = |part: Fixed| part.fraction_of(PUSH, PUSH_PARTS);
@@ -140,7 +140,7 @@ pub fn strike(
     }
     character.tumble();
     character.lose_health(damage * rules.damage_factor);
-    damage
+    Some(damage)
 }
 
 /// The damage so many whole pixels away, both ways added up. With doubled damage the corners of the square

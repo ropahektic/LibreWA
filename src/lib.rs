@@ -23,6 +23,7 @@
 //! - [`pieces`]: what some thrown bodies throw out when they go off.
 //! - [`random`]: the random numbers of a game, which are the same whenever it is played again.
 //! - [`twin_gun`]: a line that is at its end at once, and what it does there.
+//! - [`arrow`]: what flies straight and stays where it hits.
 //! - [`other_weapon`]: how all other weapons are aimed and used, as far as a case describes them.
 //! - [`grave`]: what is left of a character that has died.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
@@ -33,6 +34,7 @@
 
 pub mod aim;
 pub mod angle;
+pub mod arrow;
 pub mod behaviour;
 pub mod blast;
 pub mod bodies;

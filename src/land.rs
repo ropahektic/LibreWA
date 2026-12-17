@@ -95,6 +95,15 @@ impl Land {
         }
     }
 
+    /// Makes one pixel solid, if it is on the map. What has been taken away before can be filled again.
+    pub fn fill(&mut self, column: i32, row: i32) {
+        if self.is_on_map(column, row) {
+            if let Some(index) = self.stored_index(column, row) {
+                self.solid[index] = true;
+            }
+        }
+    }
+
     fn remove_from_row(&mut self, row: i32, columns: Range<i32>) {
         if !self.carvable_rows.contains(&row) {
             return;

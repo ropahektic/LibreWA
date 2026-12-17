@@ -31,6 +31,8 @@ pub enum Shot {
     Body(Projectile),
     /// A shot of the twin gun, which goes one pixel this way in each of its steps.
     Line(Vector),
+    /// An arrow, which flies in this direction. Its length is 1.
+    Arrow(Vector),
 }
 
 /// The fire key goes down. On the ground that begins a shot, on the rope it is one already.
@@ -76,7 +78,7 @@ pub fn press_trigger(
 fn can_begin(character: &Character, weapon: Weapon) -> bool {
     let has_shot = match weapon {
         Weapon::Thrown(_) | Weapon::Described(_) => true,
-        Weapon::TwinGun => character.shots_left > 0,
+        Weapon::TwinGun | Weapon::Arrow => character.shots_left > 0,
         Weapon::None | Weapon::Rope | Weapon::JumpWeapon | Weapon::Other => false,
     };
     has_shot && !character.weapon_in_use
@@ -142,6 +144,11 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
             character.wait_after_shot = twin_gun::WAIT_AFTER_SHOT;
             character.shots_left -= 1;
             Some(Shot::Line(direction))
+        }
+        Weapon::Arrow => {
+            character.wait_after_shot = 0;
+            character.shots_left -= 1;
+            Some(Shot::Arrow(direction))
         }
         Weapon::Described(weapon) => {
             if weapon.rows_after_shot <= 0 {
