@@ -86,10 +86,11 @@ impl Blast {
         land.remove_disc(self.center.x.pixel(), self.center.y.pixel(), self.hole_radius());
     }
 
-    /// Hurts and pushes one character, however much land there is in between.
-    pub fn hit(&self, character: &mut Character, rules: &Rules) {
+    /// Hurts and pushes one character, however much land there is in between. Returns the damage before the
+    /// factor.
+    pub fn hit(&self, character: &mut Character, rules: &Rules) -> i32 {
         if matches!(character.state, State::Dying | State::Drowning) {
-            return;
+            return 0;
         }
         let (damage, push) = self.effect_at(character.position, Fixed::ONE);
         character.velocity = character.velocity + push;
@@ -99,6 +100,7 @@ impl Blast {
         if damage > 0 {
             self.hurt(character, damage, rules);
         }
+        damage
     }
 
     /// Pushes a grave up or down, half as hard as it would push a character there.

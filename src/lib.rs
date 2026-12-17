@@ -20,6 +20,8 @@
 //!   character obeys the player and changes state.
 //! - [`aim`], [`launcher`], [`projectile`], [`blast`]: aiming, a shot from the key to the hole it makes.
 //! - [`weapon_record`]: the values that tell one thrown weapon from another.
+//! - [`pieces`]: what some thrown bodies throw out when they go off.
+//! - [`random`]: the random numbers of a game, which are the same whenever it is played again.
 //! - [`other_weapon`]: how all other weapons are aimed and used, as far as a case describes them.
 //! - [`grave`]: what is left of a character that has died.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
@@ -47,7 +49,9 @@ pub mod maps;
 pub mod obstacles;
 pub mod other_weapon;
 pub mod outline;
+pub mod pieces;
 pub mod projectile;
+pub mod random;
 pub mod rope;
 pub mod rules;
 pub mod session;

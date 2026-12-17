@@ -24,6 +24,7 @@ impl Row<'_> {
             spent: false,
             place_in_order: self.projectile_place()?.unwrap_or(0),
             contacts: 0,
+            landings: 0,
         }))
     }
 

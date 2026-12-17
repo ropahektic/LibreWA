@@ -12,6 +12,7 @@ use crate::vector::Vector;
 mod death;
 mod frame;
 mod settling;
+mod thrown;
 mod water;
 
 fn world_with(land: Land, character: Character) -> World {

@@ -169,12 +169,7 @@ impl Accounts {
 
     /// Takes one step: all damage at once, then one swap after the other, then one death after the other.
     /// Each of them keeps the world busy, so that the next step has to wait until it is over.
-    pub fn settle_next(
-        &mut self,
-        world: &mut World,
-        team_in_play: usize,
-        is_out: &[bool],
-    ) -> Work {
+    pub fn settle_next(&mut self, world: &mut World, team_in_play: usize, is_out: &[bool]) -> Work {
         if self.any_open_damage(world) {
             if !self.panel.is_ready() {
                 return Work::PanelComes;

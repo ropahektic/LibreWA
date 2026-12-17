@@ -6,7 +6,7 @@
 use crate::angle::FULL_TURN_LENGTH;
 use crate::bodies::Bodies;
 use crate::character::{Character, State};
-use crate::contact::{self, Around};
+use crate::contact::{self, Around, Blow};
 use crate::controls::Orders;
 use crate::fixed::Fixed;
 use crate::obstacles::{Bystander, Obstacle, Obstacles};
@@ -23,14 +23,15 @@ const WAKE_INTERVAL: i32 = 13;
 const BALL_CIRCUMFERENCE: Fixed = Fixed::from_pixels(16).scaled_by(FULL_TURN_LENGTH);
 
 /// Moves the character with this number through one frame. It may run into others and set them
-/// going. Of the `orders` only those who have the turn matter here.
-pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) {
+/// going. Of the `orders` only those who have the turn matter here. Returns how many it has knocked.
+pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) -> i32 {
     let bystanders = bodies.bystanders(number);
     let character = &mut bodies.characters[number];
     let stays_at_rest = character.resting && !character.is_moving();
     if stays_at_rest && !is_wake_up_frame(character.place_in_order, scene) {
-        return;
+        return 0;
     }
+    let mut knocks = 0;
     character.resting = false;
     character.gravity_applied = false;
     let was_in_water = std::mem::take(&mut character.in_water);
@@ -42,7 +43,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
         roll(character);
     } else if is_below_water_line(character, scene) && !skim(character, &bystanders, scene) {
         sink(character);
-        travel(bodies, number, orders, scene);
+        knocks = travel(bodies, number, orders, scene);
         roll(&mut bodies.characters[number]);
     } else if let Some(mut chain) = character.rope.chain.take() {
         swing(character, &mut chain, &bystanders, scene);
@@ -50,7 +51,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
     } else {
         fall(character, &Obstacles::from(character.position, scene.land, &bystanders), scene);
         bodies.regroup(number);
-        travel(bodies, number, orders, scene);
+        knocks = travel(bodies, number, orders, scene);
         roll(&mut bodies.characters[number]);
     }
 
@@ -64,6 +65,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
         character.gravity_applied = false;
     }
     character.resting = !character.is_moving();
+    knocks
 }
 
 /// Whether the body at this place in the movement order is looked at in this frame even if it rests.
@@ -110,10 +112,10 @@ fn fall(character: &mut Character, obstacles: &Obstacles, scene: &Scene) {
 
 /// Covers the frame's distance. After a contact, the rest of the frame goes on at the new speed.
 /// Setting somebody going does not count as one, however many it happens to: they are out of the
-/// way from then on, so this comes to an end.
-fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) {
+/// way from then on, so this comes to an end. Returns how many were knocked.
+fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) -> i32 {
     let mut time_left = Fixed::ONE;
-    let mut contacts = 0;
+    let (mut contacts, mut knocks) = (0, 0);
     while contacts < MAX_CONTACTS_PER_FRAME {
         let bystanders = bodies.bystanders(number);
         let character = &mut bodies.characters[number];
@@ -123,7 +125,7 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
         let Some((face, obstacle)) =
             move_until_contact(position, velocity, &mut time_left, obstacle_at)
         else {
-            return;
+            break;
         };
         let mut around = Around { obstacles, scene, blows: Vec::new() };
         let counts = match obstacle {
@@ -137,10 +139,12 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
         let blows = around.blows;
         bodies.regroup(number);
         for (struck, blow) in blows {
+            knocks += i32::from(matches!(blow, Blow::Knock { .. }));
             blow.hit(&mut bodies.characters[struck], orders[struck].situation.has_turn);
             bodies.regroup(struck);
         }
     }
+    knocks
 }
 
 /// Turns the figure like a ball that rolls along at the character's speed. A body that mostly rises

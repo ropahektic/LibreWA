@@ -14,7 +14,7 @@ use crate::projectile::Projectile;
 use crate::rope::keys::let_go;
 use crate::rope::shot::fire;
 use crate::rules::Rules;
-use crate::weapon_record::{self, WeaponRecord};
+use crate::weapon_record::{self, Throw, WeaponRecord};
 use select::select_weapon;
 
 /// The input events of one character in one frame.
@@ -228,6 +228,7 @@ fn can_use_at_once(character: &Character, situation: &Situation) -> bool {
         && match (character.state, situation.weapon) {
             (State::Rope, Weapon::Thrown(_) | Weapon::Described(_)) => true,
             (State::Jumping, Weapon::JumpWeapon) => true,
+            (State::Jumping, Weapon::Thrown(record)) => record.throw == Throw::Dropped,
             (State::Jumping, Weapon::Described(weapon)) => weapon.works_in_jump,
             _ => false,
         }

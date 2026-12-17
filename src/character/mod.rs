@@ -17,7 +17,7 @@ use crate::rope::RopeGear;
 use crate::unrecorded::THROW_SETTINGS_AT_START;
 use crate::vector::Vector;
 use crate::walking::Walk;
-use crate::weapon_record::{ThrowSettings, LAUNCHER};
+use crate::weapon_record::{ThrowSettings, WeaponRecord, LAUNCHER};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Facing {
@@ -287,10 +287,10 @@ impl Character {
         self.clock = Some(Clock::start(clock));
     }
 
-    /// Starts aiming a thrown weapon, if the character does not aim yet. All of them are aimed alike.
-    pub fn raise_thrown(&mut self) {
+    /// Starts aiming a thrown weapon, if the character does not aim yet.
+    pub fn raise_thrown(&mut self, record: &WeaponRecord) {
         if self.state != State::Aiming {
-            self.aim = self.aim.on_notch();
+            self.aim = self.aim.settled_within(GroundAim::STRAIGHT_DOWN, record.highest_aim);
             self.enter(State::Aiming);
         }
     }

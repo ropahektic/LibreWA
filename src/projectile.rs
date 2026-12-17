@@ -44,6 +44,8 @@ pub struct Projectile {
     pub place_in_order: i32,
     /// How often it ran into something in the latest frame. Only for those who watch.
     pub contacts: usize,
+    /// How often it came down on something in the latest frame.
+    pub landings: i32,
 }
 
 /// What becomes of a projectile at the end of a frame.
@@ -74,12 +76,13 @@ impl Projectile {
             spent: false,
             place_in_order: 0,
             contacts: 0,
+            landings: 0,
         }
     }
 
     /// Moves through one frame, past or into land and the characters at `obstacles`.
     pub fn fly(&mut self, obstacles: &[Vector], scene: &Scene) {
-        self.contacts = 0;
+        (self.contacts, self.landings) = (0, 0);
         if self.resting && !is_wake_up_frame(self.place_in_order, scene) {
             return;
         }
@@ -165,7 +168,10 @@ impl Projectile {
                 // This takes none of its speed: for the rest of the frame it still pushes on, and where it
                 // ends up is where it goes off.
                 OnContact::GoesOff => self.spent = true,
-                OnContact::Bounces(bounce) => self.bounce_off(face, bounce, scene.rules),
+                OnContact::Bounces(bounce) => {
+                    self.landings += i32::from(face == Face::Bottom);
+                    self.bounce_off(face, bounce, scene.rules);
+                }
             }
         }
     }
@@ -186,6 +192,22 @@ impl Projectile {
 
     fn is_blocked(&self, place: Vector, obstacles: &[Vector], scene: &Scene) -> bool {
         is_blocked(place, &obstacles_apart_from(self.position, obstacles), scene.land)
+    }
+
+    /// The random numbers it draws while it flies. They decide nothing for the bodies there are so far, and
+    /// only move on the sequence.
+    pub fn draws_in_flight(&self) -> i32 {
+        self.landings
+    }
+
+    /// The same for the second half of the frame, before it goes off.
+    pub fn draws_of_step(&self) -> i32 {
+        let is_moving = !self.velocity.is_zero();
+        if is_moving && !self.in_water {
+            2
+        } else {
+            0
+        }
     }
 
     /// Tells what comes of the projectile. Nothing goes off under water.

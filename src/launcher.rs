@@ -4,21 +4,25 @@
 //! Rules: specs/06-projectile.md; thrown weapons in 10, other weapons in 05.
 
 use crate::angle::Angle;
-use crate::character::{Character, State};
+use crate::character::{Character, Facing, State};
 use crate::controls::{Controls, Situation, Weapon};
 use crate::fixed::Fixed;
 use crate::other_weapon::OtherWeapon;
 use crate::projectile::Projectile;
 use crate::vector::Vector;
-use crate::weapon_record::WeaponRecord;
+use crate::weapon_record::{Throw, WeaponRecord};
 
 /// Power gained per frame: 873. At full power, 1.0, the shot goes by itself: in the 76th frame, as 75 of
 /// these steps, rounded down, fall just short of it.
 const CHARGE: Fixed = Fixed::ratio(1, 75);
 /// Pixels per frame at full power.
-const FULL_SPEED: i32 = 24;
+pub(crate) const FULL_SPEED: i32 = 24;
 /// A shot from the rope that would be weaker than this (655) is dropped.
 const WEAKEST_THROW: Fixed = Fixed::ratio(1, 100);
+/// What is dropped always leaves with this much power, and this far round from straight down to the side
+/// that the thrower faces: up and a little to that side.
+const DROPPING_POWER: Fixed = Fixed::from_units(3276);
+const DROPPING_ANGLE: Angle = Angle::from_degrees(144);
 
 /// What goes through the shot states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,13 +54,19 @@ pub fn press_trigger(
         }
         // The swing or the jump goes on as if nothing had happened, and so does its clock.
         (Rope, ShotWeapon::Thrown(record)) => {
-            character.power = power_from_rope(character);
-            Some(shot_from_rope(character, record))
+            let projectile = match record.throw {
+                Throw::Dropped => drop_body(character, record),
+                Throw::Charged | Throw::AtFullPower => shot_from_rope(character, record),
+            };
+            Some(projectile)
         }
         // The specs do not say yet which other weapons can be used on the rope, or what they do.
         (Rope, ShotWeapon::Described(weapon)) => {
             character.power = weapon.power;
             None
+        }
+        (Jumping, ShotWeapon::Thrown(record)) if record.throw == Throw::Dropped => {
+            Some(drop_body(character, record))
         }
         (Jumping, ShotWeapon::Described(weapon)) if weapon.works_in_jump => {
             character.power = weapon.power;
@@ -69,15 +79,15 @@ pub fn press_trigger(
 fn begin_shot(character: &mut Character, shot_weapon: ShotWeapon) {
     character.shot_weapon = shot_weapon;
     match shot_weapon {
-        ShotWeapon::Thrown(_) => character.raise_thrown(),
+        ShotWeapon::Thrown(record) => character.raise_thrown(record),
         ShotWeapon::Described(weapon) => character.raise_described(&weapon),
     }
-    match shot_weapon {
-        ShotWeapon::Described(weapon) if !weapon.is_charged => {
+    match power_of_press(shot_weapon) {
+        Some(power) => {
             character.enter(State::Firing);
-            character.power = weapon.power;
+            character.power = power;
         }
-        _ => character.enter(State::Charging),
+        None => character.enter(State::Charging),
     }
 }
 
@@ -118,16 +128,49 @@ pub fn fire(character: &mut Character) -> Option<Projectile> {
     character.wait_after_shot = record.wait_after_shot;
     let direction = character.aim.direction(character.facing);
     character.enter(State::AfterShot);
-    Some(shot(character, record, unit_vector(direction), character.power))
+    Some(match record.throw {
+        Throw::Dropped => drop_body(character, record),
+        Throw::Charged | Throw::AtFullPower => {
+            shot(character, record, unit_vector(direction), character.power)
+        }
+    })
+}
+
+/// All the power of a weapon that the press alone sends off. `None` for one that is charged.
+fn power_of_press(shot_weapon: ShotWeapon) -> Option<Fixed> {
+    match shot_weapon {
+        ShotWeapon::Thrown(record) => match record.throw {
+            Throw::Charged => None,
+            Throw::AtFullPower => Some(Fixed::ONE),
+            Throw::Dropped => Some(DROPPING_POWER),
+        },
+        ShotWeapon::Described(weapon) => (!weapon.is_charged).then_some(weapon.power),
+    }
 }
 
 fn power_from_rope(character: &Character) -> Fixed {
     character.velocity.coarse_length().fraction_of(1, FULL_SPEED)
 }
 
+/// The character lets go of something, with a toss that is always the same. Only the speed of a jump adds
+/// to it, and never that of a rope.
+fn drop_body(character: &mut Character, record: &'static WeaponRecord) -> Projectile {
+    character.power = DROPPING_POWER;
+    let direction = match character.facing {
+        Facing::Right => DROPPING_ANGLE,
+        Facing::Left => -DROPPING_ANGLE,
+    };
+    let mut body = shot(character, record, unit_vector(direction), DROPPING_POWER);
+    if character.state == State::Jumping {
+        body.velocity.y += character.velocity.y;
+    }
+    body
+}
+
 /// A shot from the rope needs no aim: it goes the way the character swings, and as fast.
-fn shot_from_rope(character: &Character, record: &'static WeaponRecord) -> Projectile {
+fn shot_from_rope(character: &mut Character, record: &'static WeaponRecord) -> Projectile {
     let power = power_from_rope(character);
+    character.power = power;
     let direction = if power < WEAKEST_THROW {
         unit_vector(Angle::ZERO)
     } else {
@@ -156,7 +199,7 @@ fn unit_vector(direction: Angle) -> Vector {
 mod tests {
     use super::*;
     use crate::aim::GroundAim;
-    use crate::character::Facing;
+
     use crate::controls::Orders;
     use crate::land::tests::{flat_floor, land_where};
     use crate::other_weapon::AimStep;

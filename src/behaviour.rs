@@ -170,7 +170,7 @@ fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Ru
 pub(crate) fn raise_weapon(character: &mut Character, situation: &Situation, rules: &Rules) {
     let from_rest = matches!(character.state, State::Standing | State::Waiting | State::StopPause);
     match situation.weapon {
-        Weapon::Thrown(_) => character.raise_thrown(),
+        Weapon::Thrown(record) => character.raise_thrown(record),
         Weapon::Rope if from_rest => {
             character.aim = character.aim.settled(rules.rope.aim_floor);
             character.enter(State::Aiming);
@@ -196,16 +196,16 @@ fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rul
     if !may_aim {
         return;
     }
-    let floor = match situation.weapon {
-        Weapon::Rope => rules.rope.aim_floor,
-        Weapon::Thrown(_) => GroundAim::STRAIGHT_DOWN,
+    let (lowest, highest) = match situation.weapon {
+        Weapon::Rope => (rules.rope.aim_floor, GroundAim::STRAIGHT_UP),
+        Weapon::Thrown(record) => (GroundAim::STRAIGHT_DOWN, record.highest_aim),
         Weapon::Described(weapon) => return weapon.move_aim(character, key),
         Weapon::None | Weapon::JumpWeapon | Weapon::Other => return,
     };
     if !is_using_weapon && character.state != State::Aiming {
         raise_weapon(character, situation, rules);
     }
-    character.aim = character.aim.moved(key, GroundAim::NOTCH).settled(floor);
+    character.aim = character.aim.moved(key, GroundAim::NOTCH).settled_within(lowest, highest);
 }
 
 fn lose_control_when_falling_fast(character: &mut Character, scene: &Scene) {

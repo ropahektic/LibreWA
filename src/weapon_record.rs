@@ -1,15 +1,20 @@
 //! What tells one thrown weapon from another: a record of plain values for each. How a body flies,
 //! bounces and goes off is the same for all of them.
 //!
-//! Rules: specs/10-weapons.md, "Records".
+//! Rules: specs/10-weapons.md, "Records", "The wait in after_shot, for every weapon" and "Block P".
 
+use crate::aim::GroundAim;
 use crate::fixed::Fixed;
+use crate::pieces::{self, Pieces};
 
 /// All shares are in percent, all times in milliseconds.
 #[derive(Debug, PartialEq, Eq)]
 pub struct WeaponRecord {
     /// What the columns of cases call it.
     pub name: &'static str,
+    pub throw: Throw,
+    /// How high it can be aimed.
+    pub highest_aim: GroundAim,
     /// How far from the character it starts, in pixels along the throw.
     pub muzzle: i32,
     /// How many frames more than one the thrower stays as it is after the shot.
@@ -30,6 +35,20 @@ pub struct WeaponRecord {
     pub strength: i32,
     /// How far below the body the blast is, in half percents of the damage taken as pixels.
     pub height_offset: i32,
+    /// What its blast throws out.
+    pub pieces: Option<&'static Pieces>,
+}
+
+/// What the fire key does with it on the ground.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Throw {
+    /// The longer the key is held, the faster the throw.
+    Charged,
+    /// The press alone throws it, as fast as anything can be thrown.
+    AtFullPower,
+    /// The press alone lets it fall beside the thrower, always in the same way and wherever the thrower
+    /// aims. This works in a jump too.
+    Dropped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +101,8 @@ const OFFSET_OF_WHOLE_DAMAGE: i32 = 200;
 
 pub const LAUNCHER: &WeaponRecord = &WeaponRecord {
     name: "launcher",
+    throw: Throw::Charged,
+    highest_aim: GroundAim::STRAIGHT_UP,
     muzzle: 14,
     wait_after_shot: 0,
     gravity_share: 100,
@@ -93,29 +114,92 @@ pub const LAUNCHER: &WeaponRecord = &WeaponRecord {
     damage: 50,
     strength: 100,
     height_offset: 0,
+    pieces: None,
 };
 
 pub const BOUNCER: &WeaponRecord = &WeaponRecord {
     name: "bouncer",
+    throw: Throw::Charged,
+    highest_aim: GroundAim::STRAIGHT_UP,
     muzzle: 0,
     wait_after_shot: 5,
     gravity_share: 100,
     wind_share: 0,
     air_keep: 100,
-    on_contact: OnContact::Bounces(Bounce {
-        floor: FloorBounce::Setting { low: 30, high: 60 },
-        wall: 60,
-        friction_share: 100,
-    }),
+    on_contact: bounces(FloorBounce::Setting { low: 30, high: 60 }),
     fuse: Fuse::Setting,
     rest_time: 0,
     damage: 50,
     strength: 100,
     height_offset: 10,
+    pieces: None,
+};
+
+pub const SPLITTER_5: &WeaponRecord = &WeaponRecord {
+    name: "splitter_5",
+    on_contact: bounces(FloorBounce::Always(60)),
+    damage: 75,
+    height_offset: 50,
+    pieces: Some(pieces::OF_SPLITTER_5),
+    ..*BOUNCER
+};
+
+pub const SPLITTER_4: &WeaponRecord = &WeaponRecord {
+    name: "splitter_4",
+    damage: 18,
+    strength: 0,
+    height_offset: 0,
+    pieces: Some(pieces::OF_SPLITTER_4),
+    ..*BOUNCER
+};
+
+pub const BIG_BOUNCER: &WeaponRecord = &WeaponRecord {
+    name: "big_bouncer",
+    on_contact: bounces(FloorBounce::Always(30)),
+    fuse: Fuse::Always(3000),
+    rest_time: 1800,
+    damage: 100,
+    strength: 125,
+    height_offset: 75,
+    ..*BOUNCER
+};
+
+pub const DROPPED_CHARGE: &WeaponRecord = &WeaponRecord {
+    name: "dropped_charge",
+    throw: Throw::Dropped,
+    on_contact: OnContact::Bounces(Bounce {
+        floor: FloorBounce::Always(30),
+        wall: 60,
+        friction_share: 0,
+    }),
+    fuse: Fuse::Always(5000),
+    damage: 75,
+    height_offset: 50,
+    ..*BOUNCER
+};
+
+pub const URN: &WeaponRecord =
+    &WeaponRecord { name: "urn", pieces: Some(pieces::OF_URN), ..*DROPPED_CHARGE };
+
+pub const LOBBER: &WeaponRecord = &WeaponRecord {
+    name: "lobber",
+    throw: Throw::AtFullPower,
+    highest_aim: GroundAim::from_units(64512),
+    wind_share: 0,
+    damage: 15,
+    strength: 0,
+    pieces: Some(pieces::OF_LOBBER),
+    ..*LAUNCHER
 };
 
 /// Every thrown weapon there is.
-pub const THROWN_WEAPONS: [&WeaponRecord; 2] = [LAUNCHER, BOUNCER];
+pub const THROWN_WEAPONS: [&WeaponRecord; 8] =
+    [LAUNCHER, BOUNCER, SPLITTER_5, SPLITTER_4, BIG_BOUNCER, DROPPED_CHARGE, URN, LOBBER];
+
+/// As most bodies do, which only differ in what floors give back.
+const fn bounces(floor: FloorBounce) -> OnContact {
+    OnContact::Bounces(Bounce { floor, wall: 60, friction_share: 100 })
+}
 
 impl WeaponRecord {
     /// The thrown weapon of this name.
@@ -162,31 +246,57 @@ mod tests {
         ThrowSettings { fuse_seconds, bounces_high }
     }
 
+    /// Those that take what the thrower has set.
+    fn fuses(record: &WeaponRecord) -> [i32; 2] {
+        [settings(1, false), settings(5, true)].map(|chosen| record.fuse_at_start(chosen))
+    }
+
+    fn floor_bounces(record: &WeaponRecord) -> [i32; 2] {
+        [settings(1, false), settings(5, true)].map(|chosen| record.floor_bounce(chosen).units())
+    }
+
     #[test]
     fn the_bouncer_takes_its_fuse_and_its_floor_bounce_from_the_settings() {
         for seconds in 1..=5 {
             assert_eq!(BOUNCER.fuse_at_start(settings(seconds, false)), seconds * 1000);
         }
-        assert_eq!(BOUNCER.floor_bounce(settings(1, false)).units(), 19660);
-        assert_eq!(BOUNCER.floor_bounce(settings(1, true)).units(), 39321);
+        assert_eq!(floor_bounces(BOUNCER), [19660, 39321]);
     }
 
     #[test]
     fn the_launcher_does_not_care_about_the_settings() {
-        for chosen in [settings(1, false), settings(5, true)] {
-            assert_eq!(LAUNCHER.fuse_at_start(chosen), 9000);
-            assert_eq!(LAUNCHER.floor_bounce(chosen), Fixed::ZERO);
+        assert_eq!((fuses(LAUNCHER), floor_bounces(LAUNCHER)), ([9000; 2], [0; 2]));
+    }
+
+    #[test]
+    fn the_splitters_take_their_fuse_from_the_settings_and_one_of_them_its_floor_bounce() {
+        assert_eq!((fuses(SPLITTER_5), floor_bounces(SPLITTER_5)), ([1000, 5000], [39321; 2]));
+        assert_eq!((fuses(SPLITTER_4), floor_bounces(SPLITTER_4)), ([1000, 5000], [19660, 39321]));
+    }
+
+    #[test]
+    fn the_big_bouncer_and_what_is_dropped_leave_nothing_to_set() {
+        assert_eq!((fuses(BIG_BOUNCER), floor_bounces(BIG_BOUNCER)), ([3000; 2], [19660; 2]));
+        for record in [DROPPED_CHARGE, URN] {
+            assert_eq!((fuses(record), floor_bounces(record)), ([5000; 2], [19660; 2]));
         }
     }
 
     #[test]
     fn a_blast_is_moved_down_by_whole_pixels() {
-        let depth = |height_offset, damage| {
-            WeaponRecord { height_offset, damage, ..*LAUNCHER }.blast_depth()
-        };
-        assert_eq!((LAUNCHER.blast_depth(), BOUNCER.blast_depth()), (0, 2));
-        // 18.75 and 37.5, as specs/10 gives them for other weapons.
-        assert_eq!((depth(50, 75), depth(75, 100)), (18, 37));
+        let depths = THROWN_WEAPONS.map(|record| (record.name, record.blast_depth()));
+        let expected = [
+            ("launcher", 0),
+            ("bouncer", 2),
+            // 18.75 and 37.5.
+            ("splitter_5", 18),
+            ("splitter_4", 0),
+            ("big_bouncer", 37),
+            ("dropped_charge", 18),
+            ("urn", 18),
+            ("lobber", 0),
+        ];
+        assert_eq!(depths, expected);
     }
 
     #[test]

@@ -36,8 +36,12 @@ pub(super) fn select_weapon(character: &mut Character, situation: &mut Situation
         _ => {}
     }
     // Also for somebody who was aiming before.
-    if let (Weapon::Described(weapon), State::Aiming) = (weapon, character.state) {
-        character.aim = weapon.settle(character.aim);
+    if character.state == State::Aiming {
+        character.aim = match weapon {
+            Weapon::Described(weapon) => weapon.settle(character.aim),
+            Weapon::Thrown(record) => character.aim.min(record.highest_aim),
+            _ => character.aim,
+        };
     }
     if let Some(aim) = aim {
         character.aim = aim;

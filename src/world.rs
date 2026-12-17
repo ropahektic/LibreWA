@@ -10,7 +10,15 @@ use crate::controls::{self, Orders};
 use crate::flight;
 use crate::land::Land;
 use crate::projectile::{Fate, Projectile};
+use crate::random::Random;
 use crate::rules::Rules;
+use crate::unrecorded::FRAME_OF_DEATH_DRAW;
+
+/// What using a weapon, a shot that leaves somebody on the ground, and a blast draw from the random numbers.
+/// Nothing in the game depends on these: they only move on what comes later.
+const DRAWS_OF_PRESS: i32 = 1;
+const DRAWS_OF_SHOT: i32 = 1;
+const DRAWS_OF_BLAST: i32 = 1;
 
 /// The world is settled once nothing has happened in it for this many frames.
 pub(crate) const FRAMES_TO_SETTLE: i32 = 12;
@@ -24,6 +32,7 @@ pub struct World {
     pub rules: Rules,
     pub land: Land,
     pub bodies: Bodies,
+    pub random: Random,
     /// How many frames the world still needs to settle if nothing happens in them. Below 0 it is a
     /// hold: as many frames that nothing can shorten.
     pub unrest: i32,
@@ -62,6 +71,7 @@ impl World {
             rules,
             land,
             bodies,
+            random: Random::default(),
             unrest: 0,
             blasts: Vec::new(),
             used_at_once: Vec::new(),
@@ -149,11 +159,15 @@ impl World {
                 &mut Body::Character(number) => {
                     let is_dying = self.bodies.characters[number].state == State::Dying;
                     if !std::mem::replace(&mut has_moved[number], true) && !is_dying {
-                        flight::fly(&mut self.bodies, number, orders, &scene);
+                        let knocks = flight::fly(&mut self.bodies, number, orders, &scene);
+                        self.random.skip(knocks, self.frame);
                         self.note_losses(number);
                     }
                 }
-                Body::Projectile(projectile) => projectile.fly(&obstacles, &scene),
+                Body::Projectile(projectile) => {
+                    projectile.fly(&obstacles, &scene);
+                    self.random.skip(projectile.draws_in_flight(), self.frame);
+                }
                 Body::Grave(grave) => grave.fly(&scene),
                 Body::Unknown | Body::Empty => {}
             }
@@ -203,7 +217,12 @@ impl World {
 
     /// One character does what its pressed keys ask for.
     fn obey(&mut self, number: usize, orders: &mut Orders) {
-        let fired = controls::obey(&mut self.bodies.characters[number], orders, &self.rules);
+        let character = &mut self.bodies.characters[number];
+        let was_using_weapon = character.state.is_using_weapon();
+        let fired = controls::obey(character, orders, &self.rules);
+        if fired.used_weapon || !was_using_weapon && character.state.is_using_weapon() {
+            self.random.skip(DRAWS_OF_PRESS, self.frame);
+        }
         self.bodies.regroup(number);
         if let Some(projectile) = fired.projectile {
             self.bodies.add_projectile(projectile);
@@ -219,6 +238,9 @@ impl World {
         let bystanders = self.bodies.bystanders(number);
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &bystanders, &scene);
+        if character.state == State::Dying && character.frames_dying == FRAME_OF_DEATH_DRAW {
+            self.random.skip(1, self.frame);
+        }
         // Whoever has just sunk out of the world is nothing to wait for any more.
         if character.is_active() && !matches!(deed, Some(Deed::Sinks)) {
             self.unrest = stirred(self.unrest);
@@ -226,7 +248,10 @@ impl World {
         self.note_losses(number);
         self.bodies.regroup(number);
         match deed {
-            Some(Deed::Shoots(projectile)) => self.bodies.add_projectile(projectile),
+            Some(Deed::Shoots(projectile)) => {
+                self.random.skip(DRAWS_OF_SHOT, self.frame);
+                self.bodies.add_projectile(projectile);
+            }
             Some(Deed::Dies) => self.end_life(number),
             Some(Deed::Sinks) => self.bodies.remove_character(number),
             None => {}
@@ -269,12 +294,20 @@ impl World {
                 continue;
             };
             self.unrest = stirred(self.unrest);
+            self.random.skip(projectile.draws_of_step(), self.frame);
             match projectile.act(&self.land, &self.rules) {
                 Fate::FliesOn => {}
                 Fate::Sinks => self.bodies.order[index] = Body::Empty,
                 Fate::GoesOff(blast) => {
+                    let Projectile { record, position, velocity, .. } = *projectile;
                     self.bodies.order[index] = Body::Empty;
                     self.set_off(blast);
+                    if let Some(pieces) = record.pieces {
+                        let random = &mut self.random;
+                        for piece in pieces.scatter(position, velocity, random, self.frame) {
+                            self.bodies.add_projectile(piece);
+                        }
+                    }
                 }
             }
         }
@@ -283,8 +316,10 @@ impl World {
     fn set_off(&mut self, blast: Blast) {
         let blast = Blast { factor: self.rules.damage_factor, ..blast };
         blast.dig(&mut self.land);
+        self.random.skip(DRAWS_OF_BLAST, self.frame);
         for number in self.bodies.acting() {
-            blast.hit(&mut self.bodies.characters[number], &self.rules);
+            let damage = blast.hit(&mut self.bodies.characters[number], &self.rules);
+            self.random.skip(draws_of_hit(damage), self.frame);
             self.note_losses(number);
             self.bodies.regroup(number);
         }
@@ -307,6 +342,15 @@ fn stirred(unrest: i32) -> i32 {
         FRAMES_TO_SETTLE
     } else {
         unrest
+    }
+}
+
+/// What a blast draws for a character that takes this much damage from it.
+fn draws_of_hit(damage: i32) -> i32 {
+    if damage > 2 {
+        5 * (2 * (25 * damage / 500) + 1)
+    } else {
+        0
     }
 }
 
