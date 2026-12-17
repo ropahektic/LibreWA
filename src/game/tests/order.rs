@@ -4,7 +4,27 @@ use super::*;
 
 #[test]
 fn teams_take_turns_and_so_do_the_characters_of_each_team() {
-    assert_eq!(players_of(game_with(&[0, 0, 1, 1, 1], RULES), 7), [0, 2, 1, 3, 0, 4, 1]);
+    // After four turns only character 4 has not had its first one, so its team plays twice in a row.
+    assert_eq!(players_of(game_with(&[0, 0, 1, 1, 1], RULES), 7), [0, 2, 1, 3, 4, 0, 2]);
+}
+
+#[test]
+fn two_teams_on_one_side_play_half_as_often_as_a_team_alone_on_its_side() {
+    let rules = TurnRules { sides: vec![0, 0, 1], ..RULES };
+    // Characters 2 and 3 play for the team that is alone. Everybody has had a turn after the fourth.
+    assert_eq!(players_of(game_with(&[0, 1, 2, 2], rules), 8), [0, 2, 1, 3, 0, 2, 1, 3]);
+}
+
+#[test]
+fn the_turns_go_round_the_sides_by_their_numbers_and_not_by_those_of_the_teams() {
+    let rules = TurnRules { sides: vec![1, 0, 1], ..RULES };
+    assert_eq!(players_of(game_with(&[0, 1, 2], rules), 7), [1, 0, 2, 1, 0, 1, 2]);
+}
+
+#[test]
+fn teams_without_a_newcomer_wait_until_everybody_has_had_a_first_turn() {
+    // Team 0 has one character and team 1 three: once 0 and 1 have played, only team 1 has newcomers.
+    assert_eq!(players_of(game_with(&[0, 1, 1, 1], RULES), 7), [0, 1, 2, 3, 0, 1, 0]);
 }
 
 #[test]

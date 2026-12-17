@@ -24,8 +24,9 @@ pub struct TurnRules {
     pub hurt_keeps_turn: bool,
     /// What the use of each weapon means for the turn, for those that have an entry.
     pub sequels: Vec<(Weapon, Sequel)>,
-    /// Teams that play together. All others play for themselves.
-    pub alliances: Vec<Vec<usize>>,
+    /// The side of each team, by the number of the team. Teams of one side play together, and the turns go
+    /// round the sides by their numbers. If it is empty, every team is a side of its own.
+    pub sides: Vec<usize>,
 }
 
 /// What comes after the use of a weapon.
@@ -59,9 +60,8 @@ impl TurnRules {
         })
     }
 
-    /// The side a team plays on, as the number of its first team.
+    /// The number of the side a team plays on.
     pub(super) fn side_of(&self, team: usize) -> usize {
-        let allies = self.alliances.iter().find(|teams| teams.contains(&team));
-        allies.and_then(|teams| teams.iter().copied().min()).unwrap_or(team)
+        self.sides.get(team).copied().unwrap_or(team)
     }
 }

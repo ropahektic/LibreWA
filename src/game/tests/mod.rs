@@ -34,7 +34,7 @@ const RULES: TurnRules = TurnRules {
     use_freezes_clock: true,
     hurt_keeps_turn: false,
     sequels: Vec::new(),
-    alliances: Vec::new(),
+    sides: Vec::new(),
 };
 
 /// Fires in the second frame after the key, and flies nowhere.

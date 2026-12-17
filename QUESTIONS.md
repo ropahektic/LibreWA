@@ -19,10 +19,6 @@ Milestone 2. The code does what is written here until it is answered:
 The turn (09). What 09 itself calls open or not recorded is in `src/unrecorded.rs`, with what the code does
 meanwhile. Beyond that:
 
-107. **The size of a loss** (09, part 4, step 1, "the team hurt most"): does a hit count with its whole damage, or only
-    with the health that was left to lose? The code counts what was left. So 50 points of damage to somebody
-    with 10 count as 10. Drowning counts as a loss of all that was left.
-
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
@@ -164,6 +160,8 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 105. **A hard landing that stops at once**: 09, part 2, "Losing control ends the turn at once". The state after the
     behaviour step counts, so whoever gets up in the same frame keeps the turn. Not recorded.
 106. **`hurt_keeps_turn` and dying or drowning**: the same place. With 1 the turn ends only when the character is gone.
+107. **The size of a loss**: 09, part 4. The health really taken off counts, and drowning counts as all that was
+    left.
 79. **A wide aim step whose key still waits**: 05, `o<j>_aim_step`. The key still puts a standing or walking
     character in aiming, with the rounding of an entry, only without the step. Not recorded.
 80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,

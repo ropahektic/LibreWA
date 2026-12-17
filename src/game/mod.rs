@@ -8,6 +8,7 @@
 //! and water that rises are not there yet: both belong before the next turn is set up.
 
 mod accounts;
+mod order;
 mod turn_rules;
 
 use crate::character::{Character, State};
@@ -16,6 +17,7 @@ use crate::fixed::Fixed;
 use crate::unrecorded::{ends_start_wait, was_last_shot, SELECTS_COUNT_IN_RETREAT};
 use crate::world::{World, FRAMES_TO_SETTLE};
 use accounts::{Accounts, Work};
+use order::SideOrder;
 pub use turn_rules::{Sequel, TurnRules, FRAMES_PER_SECOND};
 
 /// How long the world takes to settle after the end of a turn in which nothing moves any more.
@@ -132,6 +134,7 @@ struct Flow {
     /// The player has skipped the rest of its turn, which is a use that ends the turn in the next frame.
     is_skipping: bool,
     accounts: Accounts,
+    order: SideOrder,
     /// By the number of the team.
     teams: Vec<Team>,
     /// By the number of the character.
@@ -143,7 +146,7 @@ struct Flow {
 }
 
 impl Game {
-    /// A game before its first turn. The teams play in the order of their numbers.
+    /// A game before its first turn.
     pub fn new(world: World, rules: TurnRules) -> Game {
         let teams = world.characters().map(|character| character.team + 1).max().unwrap_or(0);
         let begin_career = |character: &Character| Career {
@@ -151,6 +154,7 @@ impl Game {
             ..Career::default()
         };
         let flow = Flow {
+            order: SideOrder::at_start(teams, &rules),
             rules,
             phase: Phase::BetweenTurns,
             next_turn_is_due: false,
@@ -484,16 +488,11 @@ impl Flow {
     }
 
     fn frames_after_turn(&self, world: &World) -> i32 {
-        let in_world = world.bodies.acting();
-        let waits_for_first_turn = |&number: &usize| {
-            let is_out = self.teams[world.character(number).team].is_out;
-            self.careers[number].starting_state.is_some() && !is_out
-        };
-        if in_world.iter().any(waits_for_first_turn) {
+        if !self.waiting_for_first_turn(world).is_empty() {
             return FRAMES_TO_SETTLE;
         }
         let is_waiting = |&number: &usize| world.character(number).state == State::Waiting;
-        if in_world.iter().any(is_waiting) {
+        if world.bodies.acting().iter().any(is_waiting) {
             FRAMES_AFTER_TURN_IF_WAITING
         } else {
             FRAMES_AFTER_TURN
@@ -566,14 +565,6 @@ impl Flow {
         }
     }
 
-    /// Fewer than two sides have anybody left.
-    fn is_decided(&self, world: &World) -> bool {
-        let living = |&team: &usize| self.next_of_team(team, world).is_some();
-        let mut sides = (0..self.teams.len()).filter(living).map(|team| self.rules.side_of(team));
-        let first = sides.next();
-        sides.all(|side| Some(side) == first)
-    }
-
     /// Damage to somebody else interrupts the turn, but never a use or somebody on the rope.
     fn has_to_pause(&self, world: &World) -> bool {
         let is_on_rope = self.player.is_some_and(|player| is_on_rope(world.character(player)));
@@ -603,6 +594,7 @@ impl Flow {
         let team = world.character(player).team;
         (self.player, self.team) = (Some(player), team);
         self.teams[team].last_player = Some(player);
+        self.order.note_turn(self.rules.side_of(team), team);
         self.clock = self.rules.turn_time;
         self.accounts.forget_losses();
         self.next_turn_is_due = false;
@@ -611,29 +603,6 @@ impl Flow {
         if self.careers[player].starting_state.is_none() {
             world.rules.wind = self.next_wind.take().unwrap_or(world.rules.wind);
         }
-    }
-
-    /// The teams take turns, and so do the characters of each team. Whoever is gone is passed over. `None`
-    /// if nobody is left at all.
-    fn next_player(&self, world: &World) -> Option<usize> {
-        let first = if self.player.is_some() { self.team + 1 } else { 0 };
-        let teams = (0..self.teams.len()).map(|offset| (first + offset) % self.teams.len());
-        teams.filter_map(|team| self.next_of_team(team, world)).next()
-    }
-
-    /// Nobody plays for a team that has given up.
-    fn next_of_team(&self, team: usize, world: &World) -> Option<usize> {
-        if self.teams[team].is_out {
-            return None;
-        }
-        let can_play = |&number: &usize| {
-            let character = world.character(number);
-            character.team == team && character.health > 0 && world.bodies.is_present(number)
-        };
-        let living = || (0..world.characters().count()).filter(can_play);
-        let last = self.teams[team].last_player;
-        let after_last = living().find(|&number| last.is_none_or(|last| number > last));
-        after_last.or_else(|| living().next())
     }
 
     /// The wait was over before any key came.

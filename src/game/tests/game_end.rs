@@ -32,8 +32,8 @@ fn the_retreat_ends_too_once_the_game_is_decided_and_still() {
 #[test]
 fn teams_that_play_together_win_together() {
     for allied in [true, false] {
-        let alliances = if allied { vec![vec![2, 0]] } else { Vec::new() };
-        let mut game = in_turn_with(&[0, 1, 2], TurnRules { alliances, ..RULES });
+        let sides = if allied { vec![0, 1, 0] } else { Vec::new() };
+        let mut game = in_turn_with(&[0, 1, 2], TurnRules { sides, ..RULES });
         hurt(&mut game, 1, 100);
         let later = until(game.advance(&SKIP), |game| {
             is_next_wait(game) || game.phase() == Phase::GameOver
