@@ -7,7 +7,6 @@ use crate::character::State;
 use crate::controls::{Controls, Selection, Weapon};
 use crate::game::Sequel;
 use crate::rules::TurnEndHold;
-use crate::world::FRAMES_TO_SETTLE;
 
 /// Whether the rope still holds when the turn becomes paused. Only letting go, with
 /// [`TurnEndHold::Nobody`], is recorded.
@@ -54,24 +53,29 @@ pub(crate) fn usual_sequel(weapon: Weapon) -> Sequel {
     }
 }
 
-/// Whether a weapon without a retreat pauses the turn in the frame of its use, as the end of a retreat
-/// does. The turn ends one frame later in any case. This matters to whoever is on the rope.
-pub(crate) const USE_WITHOUT_RETREAT_PAUSES: bool = true;
+/// How long the retreat after a use from the rope is. Whether the setting for that is the least length or
+/// the only one is not recorded.
+pub(crate) fn retreat_from_rope(on_the_ground: i32, setting: i32) -> i32 {
+    on_the_ground.max(setting)
+}
 
 /// Whether the player can still take another weapon in hand during the retreat.
 pub(crate) const SELECTS_COUNT_IN_RETREAT: bool = false;
 
-/// How long the world takes to settle after the end of a turn in which nothing moves any more. Which of
-/// the two shorter times goes first if both apply is not said.
-pub(crate) fn frames_after_turn(
-    somebody_never_played: bool,
-    somebody_stands_after_turn: bool,
-) -> i32 {
-    if somebody_never_played {
-        FRAMES_TO_SETTLE
-    } else if somebody_stands_after_turn {
-        36
-    } else {
-        100
-    }
+/// Whether somebody in this state will not have its first turn any more, so that no turn's end waits less
+/// for it. Dying does that. A drowning character is taken for dying, which nobody says.
+pub(crate) fn loses_first_turn(state: State) -> bool {
+    matches!(state, State::Dying | State::Drowning)
+}
+
+/// Whether the game says something about the damage when it shows it. Three recorded displays came
+/// without any message, and so without the hold. Nobody says when that happens.
+pub(crate) const DAMAGE_BRINGS_MESSAGE: bool = true;
+
+/// For how many frames the bars of the teams' health move to their new totals, at a hundredth of the
+/// largest total a frame. The largest is taken to be that of the moment before.
+pub(crate) fn frames_of_moving_bars(before: &[i32], after: &[i32]) -> i32 {
+    let largest = before.iter().copied().max().unwrap_or(0).max(1);
+    let way = before.iter().zip(after).map(|(before, after)| (before - after).abs()).max();
+    (way.unwrap_or(0) * 100 + largest - 1).div_euclid(largest)
 }

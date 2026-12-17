@@ -1,7 +1,7 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g and 2a are exact,
-and all of 2b-settle but b118, b277 and b459, which differ in the aim.
+and all of 2b-settle but b277, which waits for `o<j>_select_clamp`.
 
 ## Open
 
@@ -19,24 +19,18 @@ Milestone 2. The code does what is written here until it is answered:
 The turn (09). What 09 itself calls open or not recorded is in `src/unrecorded.rs`, with what the code does
 meanwhile. Beyond that:
 
-92. **The turn end of a weapon without a retreat** (09, part 6): "the turn ends one frame after the use", but
-    these are also recorded as retreats of one frame, and a retreat's end takes two frames, a pause and then
-    the end. The code pauses the turn in the frame of the use and ends it in the next. It matters to whoever
-    is on the rope.
-93. **The short settling times after a turn** (09, part 4): 36 while somebody is in standing_b, 12 while
-    somebody has not had a turn yet. Which one holds if both apply (the code: 12), and does somebody
-    without health that never had a turn count (the code: yes, while it is in the world)?
-94. **How fast the shown health counts down** (09, part 4): the world is active meanwhile, which may be why
-    some displays last longer than 100 frames. The code takes all of it off at once, so that only the hold
-    of 100 frames counts.
-95. **Giving up** (09, parts 1 and 6): a team that gives up loses its turn, and a surrender ends the game. Is
-    that the same thing, and what if two other sides are left? In the code the first ends the turn, and
-    whoever runs the game calls it off.
-96. **A use in rope_fall** (09, part 2): 27 of the 52 falls of `weapons_on` came in rope_fall. 06 has the fire
-    key only shoot the rope again there. Does another weapon in hand go off instead, and does the
-    least retreat after a use from the rope hold for it? The code only shoots the rope.
-97. **Objects that drop in and rising water** (09, parts 4 and 6): when they come is clear, but not what they
-    do: which objects, where and how they fall, how far and how fast the water rises. The code has neither.
+98. **When the damage display comes without a message** (09, part 4), and so without the hold of 100 frames.
+    The code always takes it as with one.
+99. **The largest team total** (09, part 4), of which a health bar moves 1/100 a frame: is it the total at the
+    start of the game, before the damage or after it? The code takes the one before the damage.
+100. **The turn of a team that surrenders** (09, part 6): does it end at once, as when its character is hurt? The
+    code does that. Skipping goes by the use without a retreat, so from the rope it leaves the time of
+    `rope_retreat_time`: is that right for a skip too?
+101. **`o<j>_select_clamp` and the game's own selects** (05; 03, "The game's own selects only take the weapon"):
+    does the select at a turn start, or a late one, put the aim into the range as well? The code does that only
+    for a select of the team.
+102. **Drowning before the first turn** (09, part 4): does it end "has not had its first turn" as dying does? The
+    code says yes.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -156,6 +150,15 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 90. **Effects and events between turns**: 09, part 6. For objects and water see 97.
 91. **A select in the frame in which the turn ends**: 09, the end of part 6. It acts, and then the end puts the
     weapon away. No row names such a weapon, so a case with one is refused.
+92. **The turn end of a weapon without a retreat**: 09, part 6. It is a retreat of one frame: the use, the pause
+    and the end come in three frames.
+93. **The short settling times after a turn**: 09, part 4. 12 goes before 36. For what is left see 102.
+94. **How fast the shown health counts down**: 09, part 4. All of it goes at once; what moves are the bars of the
+    teams. For what is left see 98 and 99.
+95. **Giving up**: 09, part 6. Skipping is a use without a retreat, and surrendering takes the team out of the
+    game. For what is left see 100.
+96. **A use in rope_fall**: 09, part 2. There is none, and the 27 were turn ends.
+97. **Objects that drop in and rising water**: 09, part 6. A later spec says what they do. The code has neither.
 79. **A wide aim step whose key still waits**: 05, `o<j>_aim_step`. The key still puts a standing or walking
     character in aiming, with the rounding of an entry, only without the step. Not recorded.
 80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,

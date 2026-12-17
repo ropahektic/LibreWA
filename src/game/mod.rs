@@ -10,16 +10,20 @@
 mod accounts;
 mod turn_rules;
 
-use crate::character::State;
+use crate::character::{Character, State};
 use crate::controls::{Controls, Orders, Selection, Situation, TurnStart, Weapon};
 use crate::fixed::Fixed;
 use crate::unrecorded::{
-    ends_start_wait, frames_after_turn, was_last_shot, SELECTS_COUNT_IN_RETREAT,
-    USE_WITHOUT_RETREAT_PAUSES,
+    ends_start_wait, loses_first_turn, was_last_shot, SELECTS_COUNT_IN_RETREAT,
 };
-use crate::world::World;
+use crate::world::{World, FRAMES_TO_SETTLE};
 use accounts::{Accounts, Work};
 pub use turn_rules::{Sequel, TurnRules, FRAMES_PER_SECOND};
+
+/// How long the world takes to settle after the end of a turn in which nothing moves any more.
+const FRAMES_AFTER_TURN: i32 = 100;
+/// The same while somebody stands in the second way.
+const FRAMES_AFTER_TURN_IF_STANDING: i32 = 36;
 
 /// What the team in play does in one frame. Looking around the map and opening the list of weapons are
 /// not part of this.
@@ -28,8 +32,8 @@ pub struct TeamInput {
     pub controls: Controls,
     /// The weapon it takes in hand.
     pub selection: Option<Selection>,
-    /// It skips the rest of its turn, or gives up.
-    pub ends_turn: bool,
+    /// It skips the rest of its turn. For a team that gives up there is [`Game::surrender`].
+    pub skips_turn: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,10 +76,10 @@ struct Shot {
     has_left: bool,
 }
 
-/// The use of a weapon that has just ended.
+/// The use of a weapon that has just ended, and what comes after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Use {
-    weapon: Weapon,
+    sequel: Sequel,
     from_rope: bool,
 }
 
@@ -84,6 +88,8 @@ struct Use {
 struct Team {
     /// The character that played its last turn.
     last_player: Option<usize>,
+    /// It has surrendered or left.
+    is_out: bool,
     /// What it has done to the world for its latest turn.
     marks: Marks,
 }
@@ -134,7 +140,6 @@ struct Flow {
     full_gravity: Fixed,
     next_wind: Option<Fixed>,
     weapon_instead: Option<Selection>,
-    is_called_off: bool,
 }
 
 impl Game {
@@ -157,7 +162,6 @@ impl Game {
             full_gravity: world.rules.gravity,
             next_wind: None,
             weapon_instead: None,
-            is_called_off: false,
         };
         Game { world, flow }
     }
@@ -234,9 +238,10 @@ impl Game {
         }
     }
 
-    /// Ends the game although more than one side is left, as when somebody surrenders.
-    pub fn call_off(&mut self) {
-        self.flow.is_called_off = true;
+    /// Takes a team out of the game, because it gives up or leaves. It gets no more turns and counts for
+    /// no side. What becomes of its characters no spec says: they stay where they are.
+    pub fn surrender(&mut self, team: usize) {
+        self.flow.teams[team].is_out = true;
     }
 }
 
@@ -264,7 +269,7 @@ impl Flow {
             return orders;
         };
         let starts = matches!(self.phase, Phase::StartWait { .. })
-            && (ends_start_wait(&input.controls, input.selection.as_ref()) || input.ends_turn);
+            && (ends_start_wait(&input.controls, input.selection.as_ref()) || input.skips_turn);
         if !self.phase.is_turn() && !starts {
             return orders;
         }
@@ -332,16 +337,19 @@ impl Flow {
     /// retreat, then what needs a still world, and last a turn that starts by itself.
     fn decide(&mut self, world: &mut World, input: &TeamInput, orders: &mut [Orders]) {
         self.keep_up_effects(world);
-        let used = self.finished_use(world);
+        self.accounts.move_bars(world);
+        let used = self.finished_use(world).or_else(|| self.skip(world, input));
         self.run_clocks(world, used.is_some());
         if self.phase.is_turn() {
-            if self.loses_turn(world, input, used.is_some()) {
+            if self.loses_turn(world, used.is_some()) {
                 self.end_turn(world, orders);
             } else if let Some(used) = used {
-                self.put_weapon_away(used, world, orders);
+                self.put_weapon_away(used, world);
             } else {
                 self.finish_retreat(world, orders);
             }
+        } else if matches!(self.phase, Phase::StartWait { .. }) && self.teams[self.team].is_out {
+            self.phase = Phase::BetweenTurns;
         }
         self.accounts.forget_next_death();
         if world.is_settled() {
@@ -373,9 +381,12 @@ impl Flow {
         let weapon = self.weapon_in_hand();
         let character = world.character(player);
         if world.used_at_once.contains(&player) {
-            return Some(Use { weapon, from_rope: character.state == State::Rope });
+            return Some(Use {
+                sequel: self.rules.sequel_of(weapon),
+                from_rope: is_on_rope(character),
+            });
         }
-        if character.state.is_shooting() && character.state != State::RopeShot {
+        if character.state.is_using_weapon() {
             let shot = self.shot.get_or_insert(Shot { weapon, has_left: false });
             shot.has_left |= matches!(character.state, State::AfterShot | State::ShotDone);
         }
@@ -383,7 +394,17 @@ impl Flow {
             return None;
         }
         let Shot { weapon, has_left } = self.shot.take()?;
-        (has_left && was_last_shot(weapon)).then_some(Use { weapon, from_rope: false })
+        (has_left && was_last_shot(weapon))
+            .then(|| Use { sequel: self.rules.sequel_of(weapon), from_rope: false })
+    }
+
+    /// Skipping the turn is the use of a tool that ends the turn and does nothing else. It has to wait
+    /// until another use is over.
+    fn skip(&self, world: &World, input: &TeamInput) -> Option<Use> {
+        let player = self.player.filter(|_| self.phase == Phase::Running)?;
+        let from_rope = is_on_rope(world.character(player));
+        let skips = input.skips_turn && !self.is_busy(world);
+        skips.then_some(Use { sequel: Sequel::TurnEnds, from_rope })
     }
 
     fn run_clocks(&mut self, world: &World, use_is_over: bool) {
@@ -404,7 +425,7 @@ impl Flow {
         self.player.is_some_and(|player| world.character(player).weapon_in_use)
     }
 
-    fn loses_turn(&mut self, world: &World, input: &TeamInput, use_is_over: bool) -> bool {
+    fn loses_turn(&mut self, world: &World, use_is_over: bool) -> bool {
         let Some(player) = self.player else {
             return false;
         };
@@ -413,11 +434,11 @@ impl Flow {
             || !world.bodies.is_present(player);
         let is_hurt = character.health < self.player_health;
         self.player_health = character.health;
-        if is_lost || is_hurt && !self.rules.hurt_keeps_turn {
+        if is_lost || self.teams[self.team].is_out || is_hurt && !self.rules.hurt_keeps_turn {
             return true;
         }
         let is_free = !use_is_over && !self.is_busy(world);
-        self.phase == Phase::Running && is_free && (self.clock == 0 || input.ends_turn)
+        self.phase == Phase::Running && is_free && self.clock == 0
     }
 
     fn end_turn(&mut self, world: &mut World, orders: &mut [Orders]) {
@@ -427,30 +448,36 @@ impl Flow {
         (self.weapon, self.shot) = (None, None);
         self.phase = Phase::BetweenTurns;
 
+        world.settle_in(self.frames_after_turn(world));
+    }
+
+    fn frames_after_turn(&self, world: &World) -> i32 {
         let in_world = world.bodies.acting();
-        let somebody_never_played = in_world.iter().any(|&number| !self.careers[number].has_played);
-        let somebody_stands_after_turn = in_world
-            .iter()
-            .any(|&number| world.character(number).state == State::StandingAfterTurn);
-        world.settle_in(frames_after_turn(somebody_never_played, somebody_stands_after_turn));
+        let waits_for_first_turn = |&number: &usize| {
+            let character = world.character(number);
+            !self.careers[number].has_played
+                && !loses_first_turn(character.state)
+                && !self.teams[character.team].is_out
+        };
+        if in_world.iter().any(waits_for_first_turn) {
+            return FRAMES_TO_SETTLE;
+        }
+        let stands_after_turn =
+            |&number: &usize| world.character(number).state == State::StandingAfterTurn;
+        if in_world.iter().any(stands_after_turn) {
+            FRAMES_AFTER_TURN_IF_STANDING
+        } else {
+            FRAMES_AFTER_TURN
+        }
     }
 
     /// A use is over. If it ends the attack, the retreat begins, without waiting for what was shot.
-    fn put_weapon_away(&mut self, used: Use, world: &mut World, orders: &mut [Orders]) {
+    fn put_weapon_away(&mut self, used: Use, world: &mut World) {
         self.weapon = None;
-        match self.rules.sequel_of(used.weapon) {
-            Sequel::TurnGoesOn => return,
-            Sequel::TurnEnds => {
-                self.phase = Phase::RetreatOver;
-                if USE_WITHOUT_RETREAT_PAUSES {
-                    self.order_pause(orders);
-                }
-            }
-            Sequel::Retreat { at_least } => {
-                let frames_left = self.rules.retreat_frames(at_least, used.from_rope);
-                self.phase = Phase::Retreat { frames_left };
-            }
-        }
+        let Some(frames_left) = self.rules.retreat_frames(used.sequel, used.from_rope) else {
+            return;
+        };
+        self.phase = Phase::Retreat { frames_left };
         if let Some(player) = self.player {
             let character = world.character_mut(player);
             if character.state == State::Aiming {
@@ -507,18 +534,17 @@ impl Flow {
         }
     }
 
-    /// Fewer than two sides have anybody left, or the game was called off.
+    /// Fewer than two sides have anybody left.
     fn is_decided(&self, world: &World) -> bool {
         let living = |&team: &usize| self.next_of_team(team, world).is_some();
         let mut sides = (0..self.teams.len()).filter(living).map(|team| self.rules.side_of(team));
         let first = sides.next();
-        self.is_called_off || sides.all(|side| Some(side) == first)
+        sides.all(|side| Some(side) == first)
     }
 
     /// Damage to somebody else interrupts the turn, but never a use or somebody on the rope.
     fn has_to_pause(&self, world: &World) -> bool {
-        let is_on_rope =
-            self.player.is_some_and(|player| world.character(player).state == State::Rope);
+        let is_on_rope = self.player.is_some_and(|player| is_on_rope(world.character(player)));
         self.accounts.are_open(world) && !self.is_busy(world) && !is_on_rope
     }
 
@@ -563,7 +589,11 @@ impl Flow {
         teams.filter_map(|team| self.next_of_team(team, world)).next()
     }
 
+    /// Nobody plays for a team that has given up.
     fn next_of_team(&self, team: usize, world: &World) -> Option<usize> {
+        if self.teams[team].is_out {
+            return None;
+        }
         let can_play = |&number: &usize| {
             let character = world.character(number);
             character.team == team && character.health > 0 && world.bodies.is_present(number)
@@ -581,6 +611,10 @@ impl Flow {
             self.begin_turn(player);
         }
     }
+}
+
+fn is_on_rope(character: &Character) -> bool {
+    character.state == State::Rope
 }
 
 #[cfg(test)]

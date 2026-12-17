@@ -82,6 +82,11 @@ impl World {
         self.unrest = -frames;
     }
 
+    /// Something outside the world goes on that it has to wait for.
+    pub fn stir(&mut self) {
+        self.unrest = stirred(self.unrest);
+    }
+
     /// The character without health that is the next to die, now or once the world has settled: the
     /// leftmost one.
     pub fn next_to_die(&self) -> Option<usize> {
@@ -194,7 +199,7 @@ impl World {
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &bystanders, &scene);
         if character.is_active() {
-            stir(&mut self.unrest);
+            self.unrest = stirred(self.unrest);
         }
         self.bodies.regroup(number);
         match deed {
@@ -224,7 +229,7 @@ impl World {
                 continue;
             }
             if grave.is_moving() {
-                stir(&mut self.unrest);
+                self.unrest = stirred(self.unrest);
             }
             if !grave.act(&self.rules) {
                 *body = Body::Empty;
@@ -239,7 +244,7 @@ impl World {
             let Body::Projectile(projectile) = &mut self.bodies.list[index] else {
                 continue;
             };
-            stir(&mut self.unrest);
+            self.unrest = stirred(self.unrest);
             match projectile.act(&self.land, &self.rules) {
                 Fate::FliesOn => {}
                 Fate::Sinks => self.bodies.list[index] = Body::Empty,
@@ -265,9 +270,11 @@ impl World {
 
 /// Something happens, and the world has to settle anew, even if it had longer to go. Only a hold goes
 /// on first, until no more than that time is left of it.
-fn stir(unrest: &mut i32) {
-    if *unrest >= -FRAMES_TO_SETTLE {
-        *unrest = FRAMES_TO_SETTLE;
+fn stirred(unrest: i32) -> i32 {
+    if unrest >= -FRAMES_TO_SETTLE {
+        FRAMES_TO_SETTLE
+    } else {
+        unrest
     }
 }
 
