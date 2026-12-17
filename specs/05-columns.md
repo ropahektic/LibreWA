@@ -441,6 +441,7 @@ New compared columns (predicted from row 1 on):
 | start_wait_clock | `start_wait` times 1000, less 20 a frame since the start wait began; 0 when it is off. The game shows no such clock; it is counted from the start wait's frames | ms |
 | char_on_turn | the character `k` with the turn; -1 between turns | k |
 | activity | the activity count at the end of the frame (09 part 4) | frames |
+| bar_order | the order of the teams' health bars, top first: sides separated by `,`, the teams of a side by `/` (team numbers as `t<n>_`). A result of 09 part 4 ("the bars of the teams' health"): row 0 is its start value, every later row is compared, never an input | word |
 | c<k>_shown_health | the health the display shows, times 65536; from the display step on it counts toward `health` (09 part 4) | health times 65536 |
 
 Compared here, given in the groups before: `gravity_now`, `c<k>_in_select`, `c<k>_in_select_late`,
@@ -451,7 +452,7 @@ New input columns (given in every row):
 | column | meaning | unit |
 |---|---|---|
 | wind | the wind of the row; a new value is drawn at each turn start, and given here | fixed |
-| in_select_team | the team that makes a select of its own in this row (from its keys); 0 none. The selects of the turn start are not inputs | team |
+| in_select_team | the team that makes a weapon select of its own in this row (from its keys); 0 none. The selects of the turn start are not inputs, and neither is the select that comes with picking another character with a key (that pick is not covered yet) | team |
 | in_select_weapon | what that select picked: `launcher`, `rope`, `none` or `other j`; `-` with no select | word |
 | in_skip, in_surrender | the character with the turn fires the skip or the surrender tool in this row | 0/1 |
 

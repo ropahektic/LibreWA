@@ -327,11 +327,21 @@ on this list that is still to do, and then waits for the next still frame. The l
    one or two swaps), 85 in 3 (no message, so no hold). Dying takes 86 frames to its removal, in all
    90; the dying character keeps the world active, so the next step waits for the removal plus
    the settling. After the last death the next step came 160 frames after the removal in 43 of
-   57 (64 to 281 in the others, with other things moving); the 160 is not explained. (A team
-   left with no health has its bar taken off the display over 95 frames; the
-   recorded 160 does not match that by itself.) A drowning character
+   57 (64 to 281 in the others, with other things moving). The 60 frames beyond the 100 are the
+   line of text the death puts on the screen: see "The lines of text" below. A drowning character
    is not on this list: it dies in the water at once and is removed when it has sunk (63 to 163
    frames); its damage display followed the removal by 31 frames in 7 of 13.
+   **The lines of text.** Each death and each drowning puts one line of text in a queue (up to
+   20). The game shows them one at a time, one step a frame: 1 frame to start a line; fading in
+   by 19660 of 65536 a frame (4 frames); shown while a counter, 0 at first and +20 a frame, is at
+   most the show time; fading out by 19660 a frame (4 frames); then the line leaves the queue. The
+   show time is 1000 while the queue holds only this line, 875 while it holds two and 750 while
+   it holds three or more, counted again in every frame. So a single line takes 60 frames
+   (1 + 4 + 51 + 4), and two lines back to back about 120. After the deaths (none dying any
+   more), the next step waits until the queue is empty: it comes before the bars' drop of a
+   team left with no health and before the next turn's sequence. (The moment a death or a
+   drowning puts its line in is not checked on recordings; at the removal fits the recorded 160.
+   Some lines show three times longer; none is expected in these runs.)
 3. In a running turn (the damage pause): the pause is lifted (`paused` 0) and the turn goes on.
    Otherwise, between turns, the next turn's sequence, one step per still frame: a line about
    the turn may be shown (no hold); then the sickness step (below); then rising water and

@@ -546,7 +546,8 @@ step. They do not end the turn by themselves.
   3. vx and vy are each clamped to plus or minus `thrust_speed_cap` (327680, 5 px; 0 = no clamp).
   4. Fuel: two counters (side and up) each go up by 19660 in a frame where their key acts (at most
      65536); the fuel goes down by (side + up) / 10 (rounded down); then each counter goes down by
-     6553 (at least 0). Fuel below 1 ends the thruster: standing.
+     6553 (at least 0). Fuel below 1 ends the thruster: standing. ("1" is one unit of the 16.16
+     value, not 1.0: the thruster runs until the fuel is 0 or less.)
 - **Ends.** The fire key: state falling, vx = 0, vy kept. The turn's or the retreat's end: state
   falling, speeds kept. A blast: as 07.
 - **Kicking a resting character.** Moving into a resting character from more than 8 px below it
@@ -576,11 +577,22 @@ step. They do not end the turn by themselves.
 
 ### The spring rope
 
-- **Attaching.** Walking off an edge with it selected, when the drop below (measured from the edge)
-  is at least the fall-hurt height (02) minus 6 px. The rope's end is fixed 12 px below the point
-  where the character walked off; its rest length is drop * 57344 / 65536 - 50 px. The cases give
-  the drop and rest length at the attach (`spring_rest`, given), because the drop's measurement is
-  open.
+- **Attaching.** It is checked in the frame in which a walking character with it selected finds no
+  floor (03, walking off an edge), at the character's position (x, y) in that frame (the walk-off
+  point).
+  1. The drop: from y, step down 6 px at a time (y' = y + 6 px, y + 12 px, ...) until either y'
+     reaches the water line (then the bottom is the water line) or the character's outline (01) at
+     (x, y') touches land; in that case step back up 1 px at a time, at most 5 times, stopping at
+     the first place where the outline is free: the bottom is the last y' reached. drop = bottom - y.
+  2. The fall-hurt height h: start with h = 0 and v = 0; repeat h = h + v, v = v + gravity, until v
+     is at least 8 px (524288) minus the gravity. (For the standard gravity: the height a body
+     falls from rest before its speed reaches 8 px a frame.)
+  3. It attaches when drop >= h - 6 px; otherwise the character walks off as usual.
+  4. On attaching: the fixed end (the anchor) is the walk-off point (x, y) itself; the character is
+     put 12 px straight below it, at (x, y + 12 px), with vx = vy = 0; the rope's length is 12 px,
+     straight down. The rest length is floor(drop * 57344 / 65536) - 50 px (whole 16.16 values).
+     The swing then comes from the keys and the spring alone; it starts straight below the anchor.
+  The cases still give `spring_rest` on every row.
 - **Each frame (state `spring_rope`):** the rope physics of 04 ("The physics pass on the rope"),
   with damping 65208 and ascent gate 30146. Before it, in the behaviour step:
   1. left or right: vx += -3276 or +3276; up or down: the spring speed v -= 3276 or += 3276;
@@ -596,8 +608,8 @@ step. They do not end the turn by themselves.
 
 - The thruster's end on the ground by itself; thrusting into a moving character; weapons used
   from these states (04's rule for the launcher, Block B for the bouncer).
-- The glider with a wind to the left (only one wind recorded); the spring rope's drop measurement
-  and contacts while stretched.
+- The glider with a wind to the left (only one wind recorded); the spring rope's contacts while
+  stretched.
 
 ### Columns the cases need (group 4e-movement)
 
@@ -661,9 +673,12 @@ Right after its blast, a body with pieces makes n of them at its own position p 
 moved blast point), one after the other:
 1. Speed: sp = speed * 65536 / 100 (rounded down), rnd = spread% * sp / 100. For each piece one
    draw r from the main generator: s = sp + ((rnd * (r modulo 65536)) / 65536, rounded down) - rnd.
-2. Angle: base = the record's base angle in degrees (0 = straight up, 90 = left, 180 = down,
-   270 = right); if it is negative, from the body's speed when it went off: when abs(vx) < abs(vy),
-   0 for vy >= 0 and 180 otherwise; else 270 for vx >= 0 and 90 otherwise. A second draw r':
+2. Angle: base = the record's base angle in degrees (0 = straight up, 90 = right, 180 = down,
+   270 = left, as the formulas of step 3 give); if it is negative, from the body's speed when it
+   went off: when abs(vx) < abs(vy), 0 for vy >= 0 and 180 otherwise; else 270 for vx >= 0 and 90
+   otherwise. So with a negative base the pieces fly back against the body's motion (a body
+   falling sends them up; one moving right sends them left). The formulas are the rule; an
+   earlier text had 90 and 270 swapped. A second draw r':
    a = ((r' modulo 65536) - 32768) * angle_spread / 360 + base * 65536 / 360 (each division toward
    zero).
 3. The piece starts at (x + 8 * sin a, y - 20 * cos a) with the speed (mul(sin a, s) * 24,
@@ -671,7 +686,9 @@ moved blast point), one after the other:
 4. It is a launcher-like body (06): it goes off at its first contact with land or a character,
    full gravity, no wind, fuse 9000, and its own blast (D and S of the record, no pieces).
 
-The draws: the blast's own three draws come first, then two per piece in the order above. The main
+The draws: the blast's own three draws come first, then two per piece in the order above. (The
+three were recorded on bodies moving when they went off; whether a body lying still also takes
+three is open: the cases give each piece's start, below.) The main
 generator: each draw r = (r + frame) * 1664525 + 1013904223, modulo 2^32, where frame is the
 frame counter (00). Because the pieces depend on it, the cases of this group carry the generator
 (`rng` at row 0, carried) and also give each piece's start (`q<i>_start_x`, `q<i>_start_y`,
@@ -756,6 +773,20 @@ traps, see below) goes down by 20 in each behaviour step out of the water; at 0 
 goes off: 07's blast with D = 50 and S = 100 at (x, y + 16 px), and the trap is removed.
 Recorded: the push of a blast on a resting or rolling trap and its roll afterwards exact in 258 of
 258 frames; 22 triggers with the range 48 and the scan every 10 frames.
+
+**The order inside one behaviour step** (after the trap's physics pass): first the scan phase
+(above); then exactly one of these, the first that applies:
+1. arm delay negative: armed now if at rest (nothing else this step);
+2. arm delay positive: it goes down by 20; armed now if it reached 0 or below (nothing else);
+3. triggered: the fuse goes down by 20 (not in the water); at 0 or below the end of the fuse
+   (below);
+4. otherwise (armed, not triggered, not in the water, and the phase ticked this step): the scan;
+   a character found triggers it.
+So the step that arms does not scan, and the fuse first goes down in the step after the trigger.
+At the end of the fuse one number is drawn from the main generator (and one value taken from a
+second fixed list of the game); for a trap dropped by a character, and in the standard settings
+for every trap, it goes off whatever they are (the draw only moves the generator on). These are
+a trap's only draws: none in its other steps or contacts.
 
 **Blasts.** A blast pushes a trap as it pushes a character (07, with the trap's own push factor
 1.0) and an unarmed trap with a positive delay becomes armed-friction at once. A trap in the water

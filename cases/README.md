@@ -182,6 +182,10 @@ turn-flow columns and input columns of 05, "Whole turns with the turn flow"; hea
 `2b-settle/` plus the settings and start values listed there. Run them with `flow`: the header,
 row 0 and the input columns are all a program gets. If a start value a rule needs is missing, ask.
 
+Exported again on 2026-12-17 (same ids, same rows): `in_select_team` and `in_select_weapon` now
+name only a team's own weapon selects; `bar_order` (the bars' order) is a new column, given on
+row 0 and compared on every later row.
+
 ## Bouncer throws (`4a-bouncer/`)
 
 Columns as `2a-launcher/` and `2b-settle/` (header keys, the projectile columns, one `c<k>_` group
