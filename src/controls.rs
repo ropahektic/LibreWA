@@ -96,13 +96,22 @@ pub struct Selection {
     pub aim: Option<GroundAim>,
 }
 
+/// What ended the wait before a turn. It decides when in the frame the turn begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TurnStart {
+    /// A key of the player: the turn begins just before that key has its effect.
+    ByKey,
+    /// The wait was over: the turn begins at the end of the frame.
+    ByItself,
+}
+
 /// What the game around the character allows it to do right now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Situation {
     /// It has the turn when the frame begins.
     pub has_turn: bool,
-    /// Its turn begins in this frame, before it takes a weapon in hand.
-    pub turn_starts: bool,
+    /// Its turn begins in this frame.
+    pub turn_starts: Option<TurnStart>,
     pub turn_paused: bool,
     /// The weapon in hand when the frame begins.
     pub weapon: Weapon,
@@ -140,8 +149,13 @@ pub struct Orders {
 /// direction keys have their effect later in the frame, in [`crate::behaviour`]. From a select on, the
 /// `orders` tell of the new weapon.
 ///
-/// Returns the projectile that the fire key sent off, if it did.
-pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Option<Projectile> {
+/// Returns what the fire key did at once. A shot from the ground takes longer.
+pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Fired {
+    if orders.situation.turn_starts == Some(TurnStart::ByKey) {
+        character.begin_turn();
+        orders.situation.has_turn = true;
+        orders.situation.weapons_enabled = true;
+    }
     // A select is input too, and comes before all the rest, so that every other event finds the new
     // weapon. What the turn logic selects after the step is no input ("Late selects" in spec 03).
     select_weapon(character, &mut orders.situation, rules);
@@ -173,15 +187,35 @@ pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Op
     if controls.fire && situation.recorded_shot.is_none() {
         fire(character, orders, rules);
     }
-    let has_jump_weapon = situation.weapon == Weapon::JumpWeapon && situation.weapons_enabled;
-    if controls.fire && has_jump_weapon && character.state == State::Jumping {
+    let used_weapon = controls.fire && can_use_at_once(character, situation);
+    if used_weapon && situation.weapon == Weapon::JumpWeapon {
         character.use_weapon_in_jump();
     }
     let projectile = controls.fire.then(|| press_trigger(character, controls, situation));
     if controls.fire_release {
         release_trigger(character);
     }
-    projectile.flatten()
+    Fired { projectile: projectile.flatten(), used_weapon }
+}
+
+/// What the fire key did in the frame in which it went down.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fired {
+    pub projectile: Option<Projectile>,
+    /// A weapon was used, and its use is already over.
+    pub used_weapon: bool,
+}
+
+/// Whether fire uses the weapon in hand without any of the shot states: from the rope, and for some
+/// weapons from a jump.
+fn can_use_at_once(character: &Character, situation: &Situation) -> bool {
+    situation.weapons_enabled
+        && match (character.state, situation.weapon) {
+            (State::Rope, Weapon::Bazooka | Weapon::Described(_)) => true,
+            (State::Jumping, Weapon::JumpWeapon) => true,
+            (State::Jumping, Weapon::Described(weapon)) => weapon.works_in_jump,
+            _ => false,
+        }
 }
 
 /// Takes another weapon in hand, if the player asks for one. Whoever stands around raises it or
@@ -191,11 +225,9 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
     let Some(Selection { weapon, raised_when_idle, aim }) = situation.selection else {
         return;
     };
-    if !(situation.has_turn || situation.turn_starts) || situation.turn_ends {
+    if !situation.has_turn || situation.turn_ends {
         return;
     }
-    // If the turn starts only now, idle frames count from this one on.
-    situation.has_turn = true;
     situation.weapon = weapon;
     situation.weapon_raised_when_idle = raised_when_idle;
     character.idle_frames = 0;
@@ -378,14 +410,14 @@ mod tests {
         use State::*;
         for state in [Standing, Aiming, Walking] {
             let kept = if state == Walking { Standing } else { state };
-            assert_eq!(after(state, false, false, false), (kept, 1999, 24576));
+            assert_eq!(after(state, false, None, false), (kept, 1999, 24576));
         }
         for state in [Standing, Aiming] {
-            assert_eq!(after(state, true, false, false), (Aiming, 1, 32768));
-            assert_eq!(after(state, false, true, false), (Aiming, 1, 32768));
+            assert_eq!(after(state, true, None, false), (Aiming, 1, 32768));
+            assert_eq!(after(state, false, Some(TurnStart::ByKey), false), (Aiming, 1, 32768));
         }
         // The last frame of a turn counts as idle, as any other.
-        assert_eq!(after(Standing, true, false, true), (Standing, 2000, 24576));
+        assert_eq!(after(Standing, true, None, true), (Standing, 2000, 24576));
 
         // The weapon stays the old one for the rest of the frame too.
         let situation = Situation { has_turn: false, weapon: Weapon::Bazooka, ..in_turn(ROPE) };

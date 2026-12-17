@@ -193,6 +193,14 @@ impl Character {
         self.enter(State::Standing);
     }
 
+    /// Its turn begins: whatever it has been doing nothing for does not count.
+    pub fn begin_turn(&mut self) {
+        self.idle_frames = 0;
+        if self.state == State::StandingAfterTurn {
+            self.stand();
+        }
+    }
+
     /// Stands up early at the end of a shot. The weapon counts as in use until the frame is over.
     pub fn stand_before_shot_is_over(&mut self) {
         let weapon_in_use = self.weapon_in_use;

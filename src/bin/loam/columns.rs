@@ -8,7 +8,7 @@ use loam::other_weapon::AimPauses;
 use loam::walking::Walk;
 use loam::{
     Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, OtherWeapon,
-    Selection, Situation, State, Vector, Weapon,
+    Selection, Situation, State, TurnStart, Vector, Weapon,
 };
 
 const CLOCK_WORDS: [(ClockKind, &str); 9] = [
@@ -235,6 +235,18 @@ impl<'a> Row<'a> {
         Ok(Some(Selection { weapon, raised_when_idle: next_row.flag("weapon_raised")?, aim }))
     }
 
+    /// Whether the turn begins in this frame, and what began it. A late select comes only with a wait
+    /// that was over by itself; otherwise any key of the frame was the one that ended the wait.
+    fn turn_start(&self, next_row: &Row, controls: &Controls) -> Result<Option<TurnStart>, String> {
+        if self.flag("has_turn")? || !next_row.flag("has_turn")? {
+            return Ok(None);
+        }
+        let selects = self.number_or("in_select", 0)? > 0;
+        let selects_late = self.number_or("in_select_late", 0)? > 0;
+        let by_key = !selects_late && (selects || *controls != Controls::NONE);
+        Ok(Some(if by_key { TurnStart::ByKey } else { TurnStart::ByItself }))
+    }
+
     /// The row's inputs and the facts the case gives for its frame.
     ///
     /// Runs without rope columns stop before the turn changes, and only tell whether a shot flies.
@@ -247,23 +259,24 @@ impl<'a> Row<'a> {
         let rope_run = self.describes_rope();
         let armed_row = self.armed_row(row_before, others)?;
         let count = |column| self.number(column).map(|count| count.max(0) as u32);
+        let controls = Controls {
+            left: self.flag("in_left")?,
+            right: self.flag("in_right")?,
+            up: self.flag("in_up")?,
+            down: self.flag("in_down")?,
+            face_left: self.flag("in_face_left")?,
+            face_right: self.flag("in_face_right")?,
+            no_turn: self.flag("in_no_turn")?,
+            fire: self.flag("in_fire")?,
+            fire_release: self.number_or("in_fire_up", 0)? > 0,
+            jumps: count("in_jump")?,
+            back_jumps: count("in_backjump")?,
+        };
         Ok(Orders {
-            controls: Controls {
-                left: self.flag("in_left")?,
-                right: self.flag("in_right")?,
-                up: self.flag("in_up")?,
-                down: self.flag("in_down")?,
-                face_left: self.flag("in_face_left")?,
-                face_right: self.flag("in_face_right")?,
-                no_turn: self.flag("in_no_turn")?,
-                fire: self.flag("in_fire")?,
-                fire_release: self.number_or("in_fire_up", 0)? > 0,
-                jumps: count("in_jump")?,
-                back_jumps: count("in_backjump")?,
-            },
+            controls,
             situation: Situation {
                 has_turn: self.flag("has_turn")?,
-                turn_starts: !self.flag("has_turn")? && next_row.flag("has_turn")?,
+                turn_starts: self.turn_start(next_row, &controls)?,
                 turn_paused: self.flag("paused")?,
                 turn_ends: rope_run && self.flag("in_turn_end")?,
                 starts_dying: self.number_or("in_die", 0)? > 0,

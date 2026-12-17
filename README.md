@@ -25,6 +25,11 @@ A `World` and one `Orders` per character go in, and the next `World` comes out. 
 2. `after_orders`: the characters obey the keys that act at once, such as jump and fire. Projectiles
    go off. Then every character does what its state calls for: walk, aim, charge, get up, die.
 
+A `World` knows nothing of turns. A `Game` (`src/game/`) stands around it: it tells every character in
+each frame what it may do, and decides from what came of it when a turn starts, pauses and ends and who
+is next. What the specs leave open about that is in `src/unrecorded.rs`, one small answer each. The page
+does not use `Game` yet; its practice without turns is `src/session/`.
+
 The order matters everywhere. Swapping two steps that look independent usually breaks some case.
 
 All numbers are whole: a `Fixed` has 65536 units to the pixel, an `Angle` 65536 to the full turn. The
@@ -39,6 +44,7 @@ are no floating-point numbers in the simulation.
 2. `src/character/`: what a character is, and its states.
 3. `src/behaviour.rs`: what it does in each state.
 4. `src/bazooka.rs`, `src/projectile.rs`, `src/blast.rs`: one weapon from the key to the hole.
+5. `src/game/`: the turns around all that.
 
 `src/rope/swing.rs` is the hardest part; leave it for last.
 

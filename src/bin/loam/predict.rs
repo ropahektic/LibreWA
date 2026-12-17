@@ -38,6 +38,10 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         if whole_row.has("wind") {
             world.rules.wind = whole_row.fixed("wind")?;
         }
+        // Low gravity may end during a run.
+        if whole_row.has("gravity_now") {
+            world.rules.gravity = whole_row.fixed("gravity_now")?;
+        }
         let mut orders = Vec::new();
         for (number, row) in character_rows(case, start).enumerate() {
             let character = world.character_mut(number);
@@ -311,6 +315,35 @@ mod tests {
         };
         assert_eq!(after("in_select_late 1"), ["standing 10 24576 rope"; 2]);
         assert_eq!(after("in_select 1"), ["aiming 1 32768 rope"; 2]);
+    }
+
+    #[test]
+    fn a_turn_that_starts_by_a_key_counts_its_first_frame_as_idle() {
+        let waiting = "in_right 0 in_select_late 0 idle_count 47 has_turn 0 weapons_on 0";
+        for mode in [Mode::Step, Mode::Free] {
+            let idle_after = |events: &str| {
+                let rows = after_rows(
+                    &[STANDING, waiting],
+                    &[events, "has_turn 1 weapons_on 1"],
+                    "idle_count",
+                    mode,
+                );
+                rows.unwrap().remove(0)
+            };
+            assert_eq!(idle_after("in_face_right 1"), "1");
+            // The wait was over by itself, with a late select or without any event.
+            assert_eq!(idle_after("in_select_late 1"), "0");
+            assert_eq!(idle_after(""), "0");
+        }
+    }
+
+    #[test]
+    fn a_case_may_give_the_gravity_of_each_row() {
+        let falling = "state falling y 3276800 rest_counter 0 in_right 0 gravity_now 0";
+        for (mode, expected) in [(Mode::Step, ["7864", "15728"]), (Mode::Free, ["7864", "23592"])] {
+            let rows = ["gravity_now 7864", "gravity_now 15728"];
+            assert_eq!(after_rows(&[STANDING, falling], &rows, "vy", mode).unwrap(), expected);
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ use crate::aim::GroundAim;
 use crate::bazooka;
 use crate::character::{Character, State};
 use crate::contact::direction_of_motion;
-use crate::controls::{Orders, Situation, Vertical, Weapon};
+use crate::controls::{Orders, Situation, TurnStart, Vertical, Weapon};
 use crate::fixed::Fixed;
 use crate::jumping::take_off;
 use crate::obstacles::Bystander;
@@ -14,6 +14,7 @@ use crate::projectile::Projectile;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
 use crate::rules::{Rules, TurnEndHold};
+use crate::unrecorded::{rope_outlasts_pause, rope_outlasts_turn, TURN_END_TUMBLES_ROPE_FALL};
 use crate::walking::walk;
 use crate::world::Scene;
 
@@ -113,34 +114,41 @@ fn take_time(character: &mut Character) -> Option<Deed> {
 
 /// What the game around the character has in store for it at the end of the frame.
 pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &Rules) {
-    if situation.turn_pauses && character.state == State::Rope {
+    let hold = rules.rope.turn_end_hold;
+    if situation.turn_starts == Some(TurnStart::ByItself) {
+        character.begin_turn();
+    }
+    if situation.turn_pauses
+        && character.state == State::Rope
+        && !rope_outlasts_pause(hold, character.health)
+    {
         fall_off(character, rules);
     }
     if situation.turn_ends {
         character.end_shot();
-        if rules.rope.turn_end_hold == TurnEndHold::Nobody {
+        if hold == TurnEndHold::Nobody {
             character.rope.attached_this_turn = false;
         }
         match character.state {
             State::Rope => end_turn_on_rope(character, rules),
             // Whatever it had in hand is put away.
             state if state == State::Aiming || state.is_shooting() => character.stand(),
+            State::RopeFall if TURN_END_TUMBLES_ROPE_FALL => character.tumble(),
             _ => {}
         }
     }
 }
 
 fn end_turn_on_rope(character: &mut Character, rules: &Rules) {
-    match (rules.rope.turn_end_hold, character.is_moving()) {
-        (TurnEndHold::Everybody, _) | (TurnEndHold::Swingers, true) => {}
-        (TurnEndHold::Nobody, true) => {
-            lose_hold(character, rules);
-            character.tumble();
-        }
-        (TurnEndHold::Nobody | TurnEndHold::Swingers, false) => {
-            lose_hold(character, rules);
-            character.stand();
-        }
+    let is_moving = character.is_moving();
+    if rope_outlasts_turn(rules.rope.turn_end_hold, is_moving) {
+        return;
+    }
+    lose_hold(character, rules);
+    if is_moving {
+        character.tumble();
+    } else {
+        character.stand();
     }
 }
 

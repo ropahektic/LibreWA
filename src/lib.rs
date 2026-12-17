@@ -23,6 +23,8 @@
 //! - [`grave`]: what is left of a character that has died.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
 //! - [`world`], [`bodies`]: the order in which all of that happens, and to whom.
+//! - [`game`]: whose turn it is and how turns run, around a [`World`] that knows nothing of them.
+//! - `unrecorded`: what the specs of the turn leave open, and what the code does until it is known.
 //! - [`maps`], [`session`]: test maps, and one player at practice on them, with recordings.
 
 pub mod aim;
@@ -36,6 +38,7 @@ pub mod contact;
 pub mod controls;
 pub mod fixed;
 pub mod flight;
+pub mod game;
 pub mod grave;
 pub mod jumping;
 pub mod land;
@@ -48,6 +51,7 @@ pub mod rope;
 pub mod rules;
 pub mod session;
 pub mod sweep;
+mod unrecorded;
 pub mod vector;
 pub mod walking;
 pub mod water;
@@ -57,8 +61,9 @@ pub use angle::Angle;
 pub use blast::Blast;
 pub use bodies::{Bodies, Body};
 pub use character::{Character, Clock, ClockKind, Facing, JumpKind, State};
-pub use controls::{Controls, Orders, Selection, Situation, Weapon};
+pub use controls::{Controls, Orders, Selection, Situation, TurnStart, Weapon};
 pub use fixed::Fixed;
+pub use game::{Game, Phase, TeamInput, TurnRules};
 pub use grave::Grave;
 pub use land::{Land, Roof};
 pub use other_weapon::OtherWeapon;

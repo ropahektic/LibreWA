@@ -1,7 +1,7 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g and 2a are exact,
-and all of 2b-settle but the eight that `cases/README.md` names.
+and all of 2b-settle but b020, b118, b217, b277, b459 and b512.
 
 ## Open
 
@@ -16,21 +16,31 @@ Milestone 2. The code does what is written here until it is answered:
     recorded is whether the pass with a water step swings or makes the plain move. The code does the
     plain move of 02, with its contacts, and the angle rolls on.
 
-82. **The idle count in the frame in which a turn starts**: 03, "Weapon select", gives 1 after a first select
-    there and 0 after a late one. 1 means that step 3 counts in that frame already, though `has_turn` is
-    still 0 on the row. If so, why does a late select leave 0: does the start of a turn set the count to 0,
-    and when in the frame? And what does such a frame do without a select? The code counts in it only if
-    there is a first select, and changes nothing otherwise. A spec of the whole turn will answer this
-    (message 2026-12-17-03).
-83. **When a grave of nobody in the run acts** (`g<k>_team` 0, `cases/README.md`): 08 puts its behaviour step
-    right after its own team's, and the case does not say which that is. The code takes the team of the
-    run's first character. All runs of 2b with such a grave are exact with that.
-84. **When low gravity ends**: b459 has `gravity` 7864. It pulls on everybody up to row 76988, also after the
-    turn ended at 76892. Then all is still, c1 starts dying at 77156, and its grave (g2) falls with 15728
-    from row 77244 to the end. In b119 a grave falls with 7864, in the movement that begins during the turn.
-    So gravity changes somewhere between, and no column or rule says when. The code keeps the header's
-    value for the whole run, so 88 rows of g2 are wrong. The standard value comes back when: at the
-    settle, or with the first death after it? Or could a column give it?
+The turn (09). What 09 itself calls open or not recorded is in `src/unrecorded.rs`, with what the code does
+meanwhile. Beyond that:
+
+85. **A select that ends the start wait** (09, parts 2 and 5; 03, "Weapon select"): it comes after the turn
+    start and acts, so it should raise the weapon at once. In b020 (row 21665), b217 (4599) and b512 (10325)
+    the weapon is taken and the idle count is 1, but the character stays standing though `weapon_raised` is 1.
+    In b217 it raises the weapon only at idle count 25. These are all recorded turn starts by a select. The
+    code follows 09 and raises it.
+86. **How long the work in still frames takes** (09, part 4): taking the damage off, the gap before and
+    between deaths, and what comes before the next start wait. The code does one thing in each still frame:
+    all damage, then one death, then the end of the pause or the next start wait.
+87. **"The team's characters are settled" at the retreat's end** (09, part 2): all 55 recorded ends come in the
+    frame after the pause, also for characters in falling (16), jumping, crouch, landing and walking. So it
+    is not the still window. The code waits only for a weapon in use in the team.
+88. **The weapon after a turn start by a key** (09, part 2): only a start by itself brings the team's last
+    weapon back. The code leaves the character without one until it selects.
+89. **Settings without a header key**: the turn time, the retreat time and the option that keeps the turn when
+    hurt. And does every weapon have the same retreat time?
+90. **Effects and events between turns** (09, parts 1 and 2b): what doubled damage doubles (07 has no rule; the
+    blast's damage also sets its reach, hole and push), when a team's mark goes away, how the wind is
+    drawn, and when objects drop and the water rises. The code has only the halved gravity, whose mark ends
+    with the turn, and takes the wind from outside. And when is a game over?
+91. **A select in the frame in which the turn ends** (03: it acts on nobody): the turn logic decides on the end
+    only after the step, when the select has acted. In a case the code knows the end beforehand. In a game it
+    lets the select act, and the end of the turn then puts the weapon away.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -133,6 +143,11 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     used there, a later weapon spec will give.
 81. **Fire in rope_fall after a use from the rope**: 04, "In rope_fall", and 06, the same place as for 78,
     corrected there. It shoots the rope again as ever, whatever `weapon` and `weapons_on` say.
+82. **The idle count in the frame in which a turn starts**: 09, part 2, "Turn start". A key starts the turn
+    before the step (1), the wait's own time after it (0). For what is left see 85.
+83. **When a grave of nobody in the run acts**: 05, `g<k>_team`. Any place gives the same rows.
+84. **When low gravity ends**: 09, part 2b, with the first death after the turn at the latest. b459 will get
+    the column `gravity_now`, which the code reads where a case has it. Until then 88 rows of g2 differ.
 79. **A wide aim step whose key still waits**: 05, `o<j>_aim_step`. The key still puts a standing or walking
     character in aiming, with the rounding of an entry, only without the step. Not recorded.
 80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,

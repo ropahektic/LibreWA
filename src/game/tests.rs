@@ -1,0 +1,626 @@
+//! Written from specs/09-turn.md. Where a count of frames is expected, it is worked out from there.
+
+use super::*;
+use crate::aim::GroundAim;
+use crate::angle::Angle;
+use crate::character::{Character, Facing};
+use crate::land::tests::{flat_floor, land_where};
+use crate::land::Land;
+use crate::other_weapon::{AimStep, OtherWeapon};
+use crate::rules::{Rules, TurnEndHold};
+use crate::vector::Vector;
+
+const NOTHING: TeamInput =
+    TeamInput { controls: Controls::NONE, selection: None, ends_turn: false };
+const FIRE: Controls = Controls { fire: true, ..Controls::NONE };
+const JUMP: Controls = Controls { jumps: 1, ..Controls::NONE };
+const RIGHT: Controls = Controls { right: true, ..Controls::NONE };
+
+/// Short times of different lengths, so that no test can mistake one for another.
+const RULES: TurnRules = TurnRules {
+    turn_time: 400,
+    retreat_time: 150,
+    start_wait: 250,
+    use_freezes_clock: true,
+    hurt_ends_turn: true,
+};
+
+/// Fires in the second frame after the key, and flies nowhere.
+const QUICK_WEAPON: OtherWeapon = OtherWeapon {
+    lowest_aim: GroundAim::STRAIGHT_DOWN,
+    highest_aim: GroundAim::STRAIGHT_UP,
+    aim_step: AimStep::Still,
+    is_charged: false,
+    power: Fixed::from_units(3276),
+    rows_after_shot: 3,
+    works_in_jump: true,
+};
+
+fn keys(controls: Controls) -> TeamInput {
+    TeamInput { controls, ..NOTHING }
+}
+
+fn select(weapon: Weapon) -> TeamInput {
+    let selection = Selection { weapon, raised_when_idle: true, aim: None };
+    TeamInput { selection: Some(selection), ..NOTHING }
+}
+
+/// Characters of these teams in a row on level ground, too far apart to meet.
+fn world_of(teams: &[usize], land: Land) -> World {
+    let character = |(number, &team): (usize, &usize)| {
+        let place = Vector::ZERO.offset_pixels(100 + 150 * number as i32, 170);
+        Character { team, ..Character::standing_at(place, Facing::Right) }
+    };
+    World::new(Rules::default(), land, teams.iter().enumerate().map(character).collect())
+}
+
+fn game_with(teams: &[usize], rules: TurnRules) -> Game {
+    Game::new(world_of(teams, flat_floor()), rules)
+}
+
+/// The game in the running turn of character 0, begun by a key that does nothing else.
+fn in_turn_with(teams: &[usize], rules: TurnRules) -> Game {
+    start_turn(game_with(teams, rules))
+}
+
+fn in_turn(teams: &[usize]) -> Game {
+    in_turn_with(teams, RULES)
+}
+
+fn start_turn(game: Game) -> Game {
+    let waiting = until(game, |game| matches!(game.phase(), Phase::StartWait { .. }));
+    let begun = waiting.advance(&keys(Controls { face_right: true, ..Controls::NONE }));
+    assert_eq!(begun.phase(), Phase::Running);
+    begun
+}
+
+fn play(game: Game, input: TeamInput, frames: usize) -> Game {
+    (0..frames).fold(game, |game, _| game.advance(&input))
+}
+
+/// Plays on without any keys until something holds.
+fn until(game: Game, holds: impl Fn(&Game) -> bool) -> Game {
+    frames_until(game, holds).1
+}
+
+fn frames_until(mut game: Game, holds: impl Fn(&Game) -> bool) -> (usize, Game) {
+    for frames in 0..3000 {
+        if holds(&game) {
+            return (frames, game);
+        }
+        game = game.advance(&NOTHING);
+    }
+    panic!("this never happens: {:?}", game.flow);
+}
+
+fn is_between_turns(game: &Game) -> bool {
+    game.phase() == Phase::BetweenTurns
+}
+
+fn is_next_wait(game: &Game) -> bool {
+    matches!(game.phase(), Phase::StartWait { .. })
+}
+
+fn player(game: &Game) -> &Character {
+    game.world().character(game.player().unwrap())
+}
+
+/// The character hangs on a rope of 50 pixels under a ceiling, at this speed.
+fn on_rope(teams: &[usize], hold: TurnEndHold, speed: i32) -> Game {
+    let land = land_where(|_, row| row >= 177 || row <= 60);
+    let mut game = start_turn(Game::new(world_of(teams, land), RULES));
+    game.world.rules.rope.turn_end_hold = hold;
+    let hanger = game.world.character_mut(0);
+    hanger.position = Vector::ZERO.offset_pixels(100, 110);
+    hanger.state = State::RopeFall;
+    hanger.rope.shot.direction = Angle::HALF_TURN;
+    (hanger.rope.attached_this_turn, hanger.rope.shots_left) = (true, -1);
+    let mut game = game.advance(&keys(FIRE));
+    while game.world.character(0).state != State::Rope {
+        game = game.advance(&NOTHING);
+    }
+    game.world.character_mut(0).velocity.x = Fixed::from_units(speed);
+    game
+}
+
+// The start of a turn.
+
+#[test]
+fn the_start_wait_runs_its_full_time_and_then_the_turn_starts_by_itself() {
+    let waiting = until(game_with(&[0, 1], RULES), is_next_wait);
+    assert_eq!(waiting.phase(), Phase::StartWait { frames_left: 250 });
+    let last = play(waiting, NOTHING, 249);
+    assert_eq!(last.phase(), Phase::StartWait { frames_left: 1 });
+    assert_eq!((player(&last).idle_frames, last.clock()), (0, 400));
+    let begun = last.advance(&NOTHING);
+    // It began only after the character's step: no idle frame and no tick of the clock yet.
+    assert_eq!(begun.phase(), Phase::Running);
+    assert_eq!((player(&begun).idle_frames, begun.clock()), (0, 400));
+    let next = begun.advance(&NOTHING);
+    assert_eq!((player(&next).idle_frames, next.clock()), (1, 399));
+}
+
+#[test]
+fn a_key_starts_the_turn_before_it_has_its_effect() {
+    let mut waiting = until(game_with(&[0, 1], RULES), is_next_wait);
+    waiting.world.character_mut(0).idle_frames = 1999;
+    let begun = waiting.clone().advance(&select(Weapon::Bazooka));
+    assert_eq!((begun.phase(), begun.weapon()), (Phase::Running, Weapon::Bazooka));
+    assert_eq!((player(&begun).state, player(&begun).idle_frames), (State::Aiming, 1));
+    let jumping = waiting.clone().advance(&keys(JUMP));
+    assert_eq!(player(&jumping).state, State::Crouch);
+    let walking = waiting.clone().advance(&keys(RIGHT));
+    assert_eq!(player(&walking).state, State::Walking);
+
+    // Letting go of a key is not pressing one.
+    let release = Controls { fire_release: true, ..Controls::NONE };
+    assert!(is_next_wait(&waiting.advance(&keys(release))));
+}
+
+#[test]
+fn a_start_of_either_kind_ends_the_second_way_of_standing() {
+    for input in [NOTHING, keys(Controls { face_right: true, ..Controls::NONE })] {
+        let mut waiting = until(game_with(&[0], RULES), is_next_wait);
+        waiting = play(waiting, NOTHING, 249);
+        waiting.world.character_mut(0).state = State::StandingAfterTurn;
+        let begun = waiting.advance(&input);
+        assert_eq!((begun.phase(), player(&begun).state), (Phase::Running, State::Standing));
+    }
+}
+
+#[test]
+fn a_turn_that_starts_by_itself_brings_back_the_last_weapon() {
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka));
+    let ended = game.advance(&TeamInput { ends_turn: true, ..NOTHING });
+    assert_eq!((ended.player(), ended.weapon()), (Some(1), Weapon::None));
+    // The other team never had one.
+    let of_other = until(ended, |game| game.phase() == Phase::Running);
+    assert_eq!((of_other.player(), of_other.weapon()), (Some(1), Weapon::None));
+    let ended = of_other.advance(&TeamInput { ends_turn: true, ..NOTHING });
+    let again = until(ended, |game| game.phase() == Phase::Running);
+    assert_eq!((again.player(), again.weapon()), (Some(0), Weapon::Bazooka));
+    // It comes after the step, which therefore does not raise it.
+    assert_eq!((player(&again).state, player(&again).idle_frames), (State::Standing, 0));
+}
+
+#[test]
+fn only_the_player_obeys_and_only_in_its_turn() {
+    let before = game_with(&[0, 1], RULES);
+    let untouched = before.world.character(0).clone();
+    let after = before.advance(&keys(JUMP));
+    assert_eq!(after.world.character(0).state, untouched.state);
+    let walked = play(in_turn(&[0, 1]), keys(RIGHT), 20);
+    assert!(walked.world.character(0).position.x > untouched.position.x);
+    assert_eq!(walked.world.character(1).state, State::Standing);
+}
+
+// The clock.
+
+#[test]
+fn the_turn_ends_in_the_frame_its_clock_runs_out() {
+    // The key that began the turn came before the clock of its frame.
+    let begun = in_turn(&[0, 1]);
+    assert_eq!(begun.clock(), 399);
+    let last = play(begun, NOTHING, 398);
+    assert_eq!((last.clock(), last.phase()), (1, Phase::Running));
+    let ended = last.advance(&NOTHING);
+    // Everything was still, so the next turn is set up at once, and no pause came before.
+    assert!(is_next_wait(&ended));
+    assert_eq!(ended.player(), Some(1));
+}
+
+#[test]
+fn a_use_freezes_the_clock_or_at_least_outlasts_it() {
+    for use_freezes_clock in [true, false] {
+        let rules = TurnRules { use_freezes_clock, turn_time: 60, ..RULES };
+        let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::Bazooka));
+        let game = play(game, NOTHING, 49);
+        assert_eq!(game.clock(), 9);
+        let charging = play(game, keys(FIRE), 30);
+        assert_eq!(charging.phase(), Phase::Running);
+        assert_eq!(player(&charging).state, State::Charging);
+        assert_eq!(charging.clock(), if use_freezes_clock { 9 } else { 0 });
+        // The shot is finished, and its retreat is as long as ever.
+        let release = Controls { fire_release: true, ..Controls::NONE };
+        let retreat =
+            until(charging.advance(&keys(release)), |game| game.phase() != Phase::Running);
+        assert_eq!(retreat.phase(), Phase::Retreat { frames_left: 150 });
+        assert_eq!(retreat.clock(), if use_freezes_clock { 9 } else { 0 });
+    }
+}
+
+#[test]
+fn the_clock_goes_on_once_a_rope_shot_holds() {
+    let land = land_where(|_, row| row >= 177 || row <= 60);
+    let game = start_turn(Game::new(world_of(&[0, 1], land), RULES));
+    let game = game.advance(&select(Weapon::Rope));
+    let aim_up = keys(Controls { up: true, ..Controls::NONE });
+    let shot = play(game, aim_up, 64).advance(&keys(FIRE));
+    assert_eq!(player(&shot).state, State::RopeShot);
+    let clock = shot.clock();
+    let (frames, attached) = frames_until(shot, |game| player(game).state == State::Rope);
+    assert!(frames > 1);
+    // In the frame in which it takes hold, the use is over already.
+    assert_eq!(attached.clock(), clock - 1);
+    let hanging = play(attached, NOTHING, 5);
+    assert_eq!((hanging.phase(), hanging.clock()), (Phase::Running, clock - 6));
+}
+
+// Uses and the retreat.
+
+#[test]
+fn the_retreat_begins_when_the_shooter_is_done_and_does_not_wait_for_the_projectile() {
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka));
+    let up = keys(Controls { up: true, ..Controls::NONE });
+    let charged = play(play(game, up, 40), keys(FIRE), 40);
+    let release = Controls { fire_release: true, ..Controls::NONE };
+    let mut game = charged.advance(&keys(release));
+    while game.phase() == Phase::Running {
+        assert!(player(&game).weapon_in_use);
+        assert_eq!(game.weapon(), Weapon::Bazooka);
+        // From the key until the retreat, selects do nothing.
+        game = game.advance(&select(Weapon::Rope));
+    }
+    assert_eq!(game.phase(), Phase::Retreat { frames_left: 150 });
+    assert_eq!((game.weapon(), player(&game).state), (Weapon::None, State::Standing));
+    assert_eq!(game.world().projectiles().count(), 1);
+}
+
+/// Uses a weapon that does nothing to anybody, up to the retreat.
+fn in_retreat(game: Game) -> Game {
+    let game = game.advance(&select(Weapon::Described(QUICK_WEAPON))).advance(&keys(FIRE));
+    until(game, |game| game.phase() != Phase::Running)
+}
+
+#[test]
+fn in_the_retreat_the_player_moves_but_uses_nothing() {
+    let retreat = in_retreat(in_turn(&[0, 1]));
+    assert_eq!(retreat.phase(), Phase::Retreat { frames_left: 150 });
+    let clock = retreat.clock();
+    let fired = play(retreat.clone(), keys(FIRE), 3);
+    assert_eq!(player(&fired).state, State::Standing);
+    let selected = retreat.clone().advance(&select(Weapon::Bazooka));
+    assert_eq!(selected.weapon(), Weapon::None);
+    let jumped = retreat.clone().advance(&keys(JUMP));
+    assert_eq!(player(&jumped).state, State::Crouch);
+    let walked = play(retreat, keys(RIGHT), 10);
+    assert_eq!((player(&walked).state, walked.clock()), (State::Walking, clock));
+}
+
+#[test]
+fn the_retreat_ends_with_a_pause_and_then_the_turn_ends_in_another_frame() {
+    let retreat = in_retreat(in_turn(&[0, 1]));
+    let last = play(retreat, keys(RIGHT), 149);
+    assert_eq!(last.phase(), Phase::Retreat { frames_left: 1 });
+    let paused = last.advance(&keys(RIGHT));
+    assert_eq!(paused.phase(), Phase::RetreatOver);
+    // Keys do nothing any more.
+    let place = player(&paused).position;
+    let ended = paused.advance(&keys(RIGHT));
+    assert!(!ended.phase().is_turn());
+    assert_eq!(ended.world().character(0).position, place);
+}
+
+#[test]
+fn a_use_in_a_jump_or_from_the_rope_begins_the_retreat_in_the_frame_of_the_key() {
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::Described(QUICK_WEAPON)));
+    let jumping = until(game.advance(&keys(JUMP)), |game| player(game).state == State::Jumping);
+    let used = jumping.advance(&keys(FIRE));
+    assert_eq!(used.phase(), Phase::Retreat { frames_left: 150 });
+    assert_eq!((used.weapon(), player(&used).state), (Weapon::None, State::Jumping));
+
+    let game = on_rope(&[0, 1], TurnEndHold::Nobody, 0).advance(&select(Weapon::Bazooka));
+    let used = game.advance(&keys(FIRE));
+    assert_eq!(used.phase(), Phase::Retreat { frames_left: 150 });
+    assert_eq!((used.weapon(), player(&used).state), (Weapon::None, State::Rope));
+    assert_eq!(used.world().projectiles().count(), 1);
+}
+
+#[test]
+fn the_retreat_allows_to_let_go_and_to_shoot_the_rope_again() {
+    let game = on_rope(&[0, 1], TurnEndHold::Nobody, 0);
+    let used = game.advance(&select(Weapon::Described(QUICK_WEAPON))).advance(&keys(FIRE));
+    let let_go = used.advance(&keys(JUMP));
+    assert_eq!(player(&let_go).state, State::RopeFall);
+    let shot = let_go.advance(&keys(FIRE));
+    assert!(player(&shot).rope.shot_flying);
+    assert!(matches!(shot.phase(), Phase::Retreat { .. }));
+}
+
+#[test]
+fn the_rope_alone_is_no_use_that_ends_the_attack() {
+    let game = on_rope(&[0, 1], TurnEndHold::Nobody, 0);
+    assert_eq!(game.phase(), Phase::Running);
+    let let_go = game.advance(&keys(JUMP));
+    let again = let_go.advance(&keys(FIRE));
+    assert!(player(&again).rope.shot_flying);
+    assert_eq!(play(again, NOTHING, 5).phase(), Phase::Running);
+}
+
+// The end of the turn, and the rope in it.
+
+/// What the character on the rope is doing after the pause of its retreat, and after the turn.
+fn after_retreat_on_rope(hold: TurnEndHold, speed: i32, health: i32) -> (State, State) {
+    let game = on_rope(&[0, 1], hold, 0);
+    let used = game.advance(&select(Weapon::Described(QUICK_WEAPON))).advance(&keys(FIRE));
+    let mut last = play(used, NOTHING, 149);
+    let hanger = last.world.character_mut(0);
+    hanger.velocity.x = Fixed::from_units(speed);
+    hanger.gravity_applied = speed != 0;
+    if health == 0 {
+        // Without this the loss itself would end the turn.
+        (last.flow.player_health, last.world.character_mut(0).health) = (0, 0);
+    }
+    let paused = last.advance(&NOTHING);
+    assert_eq!(paused.phase(), Phase::RetreatOver);
+    let ended = paused.clone().advance(&NOTHING);
+    (paused.world().character(0).state, ended.world().character(0).state)
+}
+
+#[test]
+fn the_end_of_the_retreat_takes_a_swinger_off_the_rope_unless_the_rope_outlasts_turns() {
+    use State::*;
+    let swing = 200000;
+    assert_eq!(after_retreat_on_rope(TurnEndHold::Nobody, swing, 100), (Falling, Falling));
+    for hold in [TurnEndHold::Swingers, TurnEndHold::Everybody] {
+        assert_eq!(after_retreat_on_rope(hold, swing, 100), (Rope, Rope));
+        assert_eq!(after_retreat_on_rope(hold, swing, 0).0, Falling);
+    }
+}
+
+#[test]
+fn the_clock_running_out_on_the_rope_ends_the_turn_without_a_pause() {
+    let after = |hold, speed| {
+        let mut game = on_rope(&[0, 1], hold, speed);
+        game.flow.clock = 1;
+        let ended = game.advance(&NOTHING);
+        assert_eq!(ended.phase(), Phase::BetweenTurns);
+        ended.world().character(0).state
+    };
+    assert_eq!(after(TurnEndHold::Nobody, 200000), State::Tumbling);
+    assert_eq!(after(TurnEndHold::Swingers, 200000), State::Rope);
+    assert_eq!(after(TurnEndHold::Everybody, 200000), State::Rope);
+}
+
+#[test]
+fn being_hurt_ends_the_turn_at_once_unless_the_settings_keep_it() {
+    for hurt_ends_turn in [true, false] {
+        let game = in_turn_with(&[0, 1], TurnRules { hurt_ends_turn, ..RULES });
+        let mut game = game.advance(&select(Weapon::Bazooka)).advance(&keys(FIRE));
+        assert_eq!(player(&game).state, State::Charging);
+        game.world.character_mut(0).health -= 1;
+        let after = game.advance(&NOTHING);
+        assert_eq!(after.phase().is_turn(), !hurt_ends_turn);
+        if hurt_ends_turn {
+            // No retreat, and no pause before it.
+            assert_eq!(after.world().character(0).state, State::Standing);
+            assert_eq!(after.weapon(), Weapon::None);
+        }
+    }
+}
+
+#[test]
+fn drowning_ends_the_turn_whatever_the_settings_say() {
+    let rules = TurnRules { hurt_ends_turn: false, ..RULES };
+    let mut game = in_turn_with(&[0, 1], rules);
+    game.world.rules.water_row = 150;
+    let sinker = game.world.character_mut(0);
+    (sinker.resting, sinker.state) = (false, State::Falling);
+    let after = until(game, |game| game.world().character(0).state == State::Drowning);
+    assert_eq!(after.phase(), Phase::BetweenTurns);
+}
+
+#[test]
+fn the_turn_passes_also_while_the_player_still_moves() {
+    let mut game =
+        until(in_turn(&[0, 1]).advance(&keys(JUMP)), |game| player(game).state == State::Jumping);
+    game.flow.clock = 1;
+    let ended = game.advance(&NOTHING);
+    assert_eq!(ended.phase(), Phase::BetweenTurns);
+    assert_eq!(ended.world().character(0).state, State::Jumping);
+    assert!(ended.world().character(0).velocity.x > Fixed::ZERO);
+}
+
+// Still, and what is done then.
+
+#[test]
+fn the_twelfth_frame_after_the_last_activity_is_the_first_still_one() {
+    let mut game =
+        until(in_turn(&[0, 1]).advance(&keys(JUMP)), |game| player(game).state == State::Jumping);
+    game.flow.clock = 1;
+    let landed = until(game, |game| game.world().character(0).state == State::Standing);
+    // Landing became standing in the latest frame, so the one before was the last active one. The
+    // frames after it count down from 11, and the next turn is set up in the 12th.
+    let (frames, _) = frames_until(landed, is_next_wait);
+    assert_eq!(frames, 11);
+}
+
+/// Takes health from a bystander, as the player's blast would.
+fn hurt(game: &mut Game, number: usize, damage: i32) {
+    game.world.character_mut(number).health -= damage;
+}
+
+#[test]
+fn damage_to_a_bystander_pauses_the_turn_until_it_is_dealt_with() {
+    let mut game = in_turn(&[0, 1]);
+    hurt(&mut game, 1, 30);
+    assert_eq!(game.shown_health(1), 100);
+    let paused = game.advance(&NOTHING);
+    assert_eq!(paused.phase(), Phase::DamagePause);
+    let clock = paused.clock();
+    // The clock stands still, and keys do nothing.
+    let settled = paused.advance(&keys(JUMP));
+    assert_eq!((settled.phase(), settled.shown_health(1)), (Phase::DamagePause, 70));
+    assert_eq!(settled.world().character(0).state, State::Standing);
+    let resumed = settled.advance(&NOTHING);
+    assert_eq!((resumed.phase(), resumed.player()), (Phase::Running, Some(0)));
+    assert_eq!(resumed.clock(), clock);
+    assert_eq!(play(resumed, NOTHING, 5).phase(), Phase::Running);
+}
+
+#[test]
+fn a_death_in_the_pause_is_over_before_the_turn_goes_on() {
+    let mut game = in_turn(&[0, 1, 1]);
+    hurt(&mut game, 2, 100);
+    let dying = until(game, |game| game.world().character(2).state == State::Dying);
+    assert_eq!(dying.phase(), Phase::DamagePause);
+    let resumed = until(dying, |game| game.phase() == Phase::Running);
+    assert!(!resumed.world().bodies.is_present(2) && resumed.world().is_settled());
+    assert_eq!(resumed.player(), Some(0));
+    assert!(resumed.world().bodies.graves().all(|grave| grave.resting));
+}
+
+#[test]
+fn the_pause_waits_for_the_end_of_a_use_and_for_whoever_is_on_the_rope() {
+    let mut charging = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka)).advance(&keys(FIRE));
+    hurt(&mut charging, 1, 30);
+    charging.world.unrest = 0;
+    assert_eq!(charging.advance(&NOTHING).phase(), Phase::Running);
+
+    let mut hanging = on_rope(&[0, 1], TurnEndHold::Nobody, 0);
+    hurt(&mut hanging, 1, 30);
+    let hanging = play(hanging, NOTHING, 40);
+    assert_eq!((hanging.phase(), player(&hanging).state), (Phase::Running, State::Rope));
+}
+
+#[test]
+fn damage_in_the_retreat_waits_for_its_end() {
+    let mut retreat = in_retreat(in_turn(&[0, 1]));
+    hurt(&mut retreat, 1, 30);
+    let last = play(retreat, NOTHING, 149);
+    assert!(last.world().is_settled());
+    assert_eq!((last.phase(), last.shown_health(1)), (Phase::Retreat { frames_left: 1 }, 100));
+    let next = until(last, is_next_wait);
+    assert_eq!((next.player(), next.shown_health(1)), (Some(1), 70));
+}
+
+#[test]
+fn after_the_turn_the_dead_go_one_after_the_other_and_then_comes_the_next_turn() {
+    let mut game = in_turn(&[0, 1, 1, 1]);
+    hurt(&mut game, 1, 100);
+    hurt(&mut game, 3, 100);
+    game.flow.clock = 1;
+    // The damage comes first, with all characters still there.
+    let ended = game.advance(&NOTHING);
+    assert_eq!(ended.phase(), Phase::BetweenTurns);
+    assert_eq!([1, 3].map(|number| ended.shown_health(number)), [0, 0]);
+
+    let first = until(ended, |game| game.world().character(1).state == State::Dying);
+    assert_eq!(first.world().character(3).state, State::Standing);
+    let second = until(first, |game| game.world().character(3).state == State::Dying);
+    assert!(!second.world().bodies.is_present(1));
+    let next = until(second, is_next_wait);
+    assert_eq!((next.player(), next.world().bodies.graves().count()), (Some(2), 2));
+}
+
+// Who is next, and what a turn leaves behind.
+
+/// The players of the next turns, each of them skipped at once.
+fn players_of(mut game: Game, turns: usize) -> Vec<usize> {
+    let mut players = Vec::new();
+    for _ in 0..turns {
+        game = until(game, is_next_wait);
+        players.push(game.player().unwrap());
+        game = game.advance(&TeamInput { ends_turn: true, ..NOTHING });
+    }
+    players
+}
+
+#[test]
+fn teams_take_turns_and_so_do_the_characters_of_each_team() {
+    assert_eq!(players_of(game_with(&[0, 0, 1, 1, 1], RULES), 7), [0, 2, 1, 3, 0, 4, 1]);
+}
+
+#[test]
+fn the_dead_and_teams_without_anybody_are_passed_over() {
+    let mut game = game_with(&[0, 0, 0, 1, 2], RULES);
+    for number in [1, 3] {
+        game.world.bodies.remove_character(number);
+    }
+    assert_eq!(players_of(game, 5), [0, 4, 2, 4, 0]);
+    let mut nobody = game_with(&[0], RULES);
+    nobody.world.bodies.remove_character(0);
+    assert_eq!(play(nobody, NOTHING, 100).phase(), Phase::BetweenTurns);
+}
+
+#[test]
+fn a_new_turn_brings_the_wind_it_was_given() {
+    let mut game = in_turn(&[0, 1]);
+    game.set_next_wind(Fixed::from_units(1872));
+    assert_eq!(game.world().rules.wind, Fixed::ZERO);
+    let next = until(game, is_next_wait);
+    assert_eq!(next.world().rules.wind.units(), 1872);
+}
+
+fn gravity(game: &Game) -> i32 {
+    game.world().rules.gravity.units()
+}
+
+#[test]
+fn halved_gravity_lasts_until_the_next_turn_starts() {
+    let mut game = in_turn(&[0, 1]);
+    game.halve_gravity();
+    let halved = game.advance(&NOTHING);
+    assert_eq!(gravity(&halved), 7864);
+    let waiting = until(halved, is_next_wait);
+    assert_eq!((waiting.player(), gravity(&waiting)), (Some(1), 7864));
+    let next = until(waiting, |game| game.phase() == Phase::Running);
+    assert_eq!(gravity(&next), 15728);
+}
+
+#[test]
+fn halved_gravity_ends_with_the_first_death_after_the_turn() {
+    let mut game = in_turn(&[0, 1, 1]);
+    game.halve_gravity();
+    let mut game = play(game, NOTHING, 2);
+    hurt(&mut game, 2, 100);
+    // A death in the pause of the turn itself does not end it.
+    let resumed = until(until(game, is_paused), |game| game.phase() == Phase::Running);
+    assert!(!resumed.world().bodies.is_present(2));
+    assert_eq!(gravity(&resumed), 7864);
+
+    let mut last = resumed;
+    (last.flow.clock, last.world.unrest) = (1, 1);
+    hurt(&mut last, 1, 100);
+    let ended = last.advance(&NOTHING);
+    assert!(is_between_turns(&ended));
+    assert_eq!(gravity(&ended), 7864);
+    let dying = until(ended, |game| game.world().character(1).state == State::Dying);
+    assert_eq!(gravity(&dying), 15728);
+}
+
+fn is_paused(game: &Game) -> bool {
+    game.phase() == Phase::DamagePause
+}
+
+#[test]
+fn a_shot_at_a_bystander_goes_through_every_phase_of_the_turn() {
+    // At full power the shot flies level and hits the next character, 150 pixels away.
+    let aiming = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka));
+    let mut game = aiming.advance(&keys(FIRE));
+    let mut phases = vec![game.phase()];
+    while phases.len() < 5 {
+        game = game.advance(&NOTHING);
+        let kind = std::mem::discriminant(&game.phase());
+        if phases.last().is_none_or(|last| std::mem::discriminant(last) != kind) {
+            phases.push(game.phase());
+        }
+    }
+    let (retreat, wait) =
+        (Phase::Retreat { frames_left: 150 }, Phase::StartWait { frames_left: 250 });
+    let expected = [Phase::Running, retreat, Phase::RetreatOver, Phase::BetweenTurns, wait];
+    assert_eq!(phases, expected);
+    let health = game.world().character(1).health;
+    assert!(health < 100);
+    assert_eq!((game.player(), game.shown_health(1)), (Some(1), health));
+    assert_eq!(game.world().character(0).health, 100);
+}
+
+#[test]
+fn the_same_input_gives_the_same_game() {
+    let run = || {
+        let game = play(in_turn(&[0, 1, 0]), keys(RIGHT), 30).advance(&select(Weapon::Bazooka));
+        play(play(game, keys(FIRE), 80), NOTHING, 900)
+    };
+    assert_eq!(run(), run());
+}

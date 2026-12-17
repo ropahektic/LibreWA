@@ -29,6 +29,9 @@ pub struct World {
     /// What went off in the latest frame. Nothing in the game depends on it: it is for those who
     /// watch.
     pub blasts: Vec<Blast>,
+    /// Who used a weapon in the latest frame without any shot states, from the rope or a jump. This
+    /// too is only for those who watch.
+    pub used_at_once: Vec<usize>,
 }
 
 /// What a body can see of the world while it moves.
@@ -42,7 +45,8 @@ pub struct Scene<'a> {
 impl World {
     pub fn new(rules: Rules, land: Land, characters: Vec<Character>) -> World {
         let bodies = Bodies::new(characters);
-        World { frame: 0, rules, land, bodies, unrest: 0, blasts: Vec::new() }
+        let (blasts, used_at_once) = (Vec::new(), Vec::new());
+        World { frame: 0, rules, land, bodies, unrest: 0, blasts, used_at_once }
     }
 
     pub fn characters(&self) -> impl Iterator<Item = &Character> {
@@ -121,12 +125,18 @@ impl World {
         self
     }
 
-    /// The second half of a frame: characters obey their orders, projectiles go off, and then the
-    /// characters act and change state. Characters take turns by number, not by place in the list.
-    /// The graves of a team act after its last character.
-    pub fn after_orders(mut self, orders: &[Orders]) -> World {
+    /// The second half of a frame, for those who know beforehand what the turn brings.
+    pub fn after_orders(self, orders: &[Orders]) -> World {
+        self.after_steps(orders).after_turn_events(orders)
+    }
+
+    /// Characters obey their orders, projectiles go off, and then the characters act and change state.
+    /// Characters take turns by number, not by place in the list. The graves of a team act after its
+    /// last character.
+    pub fn after_steps(mut self, orders: &[Orders]) -> World {
         // Obeying may change them, as whoever takes another weapon in hand acts with that one.
         let mut orders = orders.to_vec();
+        self.used_at_once.clear();
         for number in self.bodies.acting() {
             self.obey(number, &mut orders[number]);
         }
@@ -139,6 +149,16 @@ impl World {
             }
             self.look_after_graves(team);
         }
+        self
+    }
+
+    /// The very end of a frame. A turn starts, pauses or ends only after everybody has acted.
+    pub fn after_turn_events(mut self, orders: &[Orders]) -> World {
+        for number in self.bodies.acting() {
+            let character = &mut self.bodies.characters[number];
+            behaviour::react_to_turn(character, &orders[number].situation, &self.rules);
+            self.bodies.regroup(number);
+        }
         self.bodies.close_gaps();
         self.frame = self.frame.wrapping_add(1);
         self
@@ -146,10 +166,13 @@ impl World {
 
     /// One character does what its pressed keys ask for.
     fn obey(&mut self, number: usize, orders: &mut Orders) {
-        let shot = controls::obey(&mut self.bodies.characters[number], orders, &self.rules);
+        let fired = controls::obey(&mut self.bodies.characters[number], orders, &self.rules);
         self.bodies.regroup(number);
-        if let Some(projectile) = shot {
+        if let Some(projectile) = fired.projectile {
             self.bodies.add_projectile(projectile);
+        }
+        if fired.used_weapon {
+            self.used_at_once.push(number);
         }
     }
 
@@ -159,7 +182,6 @@ impl World {
         let bystanders = self.bodies.bystanders(number);
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &bystanders, &scene);
-        behaviour::react_to_turn(character, &orders.situation, &self.rules);
         if character.is_active() {
             self.unrest = FRAMES_TO_SETTLE;
         }
