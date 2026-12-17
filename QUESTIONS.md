@@ -1,7 +1,7 @@
 # Questions about the specs
 
-Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a and 2b-settle are
-exact. Those of 3a-flow are not (120 to 134), nor those of 4a-bouncer (135).
+Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a, 2b-settle and
+4a-bouncer are exact. Those of 3a-flow are not (121 to 134).
 
 ## Open
 
@@ -21,14 +21,10 @@ meanwhile. The questions from here on come from the 51 whole turns of 3a-flow. R
 
 Where the specs and the runs disagree. The code follows the specs:
 
-120. **The order of the teams' bars**: 09, part 4, swaps neighbours that are out of order by total health. At row 0 the
-     bars of all 51 runs stand side by side: first the side with more health, and in each side its teams by health.
-     By the total of each team alone, 34 of them would be out of order. Does a whole side change places in one swap of
-     17 frames? Single swaps would give more frames than f013, f015, f020, f035 and f045 have.
 121. **The player's own selects**: `in_select_team` still does not name them. The player has 206 first selects
      (`c<k>_in_select`) in the runs, and `in_select_team` names only one of them (it is 0 in f005 row 1423, where c9
      takes the rope). 43 other rows do name the player's team, but there nothing changes (f008 row 639: `other 3`, and c8
-     keeps the launcher).
+     keeps the launcher). Message 2026-12-17-12: the files were wrong, and new ones will come.
 122. **`stop_pause` and the movement order**: 08 has it in the solid group, so whoever walks off an edge goes to the
      back one row later, when it falls. In the runs it is at the back on the `stop_pause` row already (f010 row 1351, c6
      from 9 to 14). No place grew on the falling row after it, in 43 cases of 3a-flow and 45 of 2b-settle; on the
@@ -65,19 +61,57 @@ No rule yet. The code does what is written here:
      and what that does to the land. When the things in `other_places` go is not known either.
 134. **The count of idle frames after a select**: f002 rows 512 and 513 both show 1 for c7. The code has 2 in the second.
 
-Weapons (10). The code does what is written here until it is answered:
+Weapons (10). These blocks are built from the spec alone, without cases. The code does what is written here until it
+is answered:
 
-135. **How long the thrower of a bouncer stays in `after_shot`**: 08 says that the wait depends on the weapon, and neither
-     Block B nor the table of records has it. The code takes the launcher's wait of 0, which makes 1 row. All 28
-     runs of 4a-bouncer show 6 rows. It is the only difference in that group.
-136. **The same for the other thrown weapons, and how a dropped one is used**: Block P tells where a dropped body starts and
-     how fast, but not which states the character goes through, in which frame after the press the body is made, and
-     how long the wait is. What is the wait of the splitters, the big bouncer and the lobber?
+137. **Block P, the pieces and the dropped bodies**:
+     (a) "The blast's own three draws": a body that moves draws twice in its step and once more for its blast. One that
+     lies still draws only once here. Are there three draws for it too?
+     (b) A piece has its first behaviour step in the frame after it is made. Or in the same frame?
+     (c) The text has 90 for left and 270 for right, but by the formulas 90 goes right and 270 left. The code follows the
+     formulas, so the pieces of the lobber fly back where it came from. Which of the two is right?
+     (d) A drop in a jump or from the rope: the body is made in the frame of the press, with the power 3276, and the jump
+     or the swing goes on.
+     (e) The frame of dying in which a number is drawn ("about a quarter"): the code has the 21st.
+138. **Block G, the twin gun**: the player may move between the shots before the world is still. Selecting the gun
+     again between them loads it with 2 shots. In the corners of the doubled box the damage would be below 0; it is 0.
+139. **Block A, the arrow**: the 32 outlines and the 32 pictures are missing. The code has a single pixel for both. A
+     contact with a character in the physics pass hits that character.
+140. **Block T, the tools**:
+     (a) The search for a free place for jump-to: only the point itself will do. "Free" looks at land, not at other characters.
+     (b) "The landing check of 03 runs there": which rule is that? Here the next physics pass holds the character or lets it
+     fall, and a fall ends the use as it ends a shot.
+     (c) The 19 pictures of the beam. Whoever runs the game has to give them; without them no beam fits.
+     (d) Putting down a target counts as a key that ends the start wait. The target stays when another weapon is selected.
+141. **Block M, the movement tools**:
+     (a) How the spring rope attaches. The rope's end is "fixed 12 px below the point where the character walked off": is
+     that the anchor, and from which point is it measured? What are the rope's length and angle at the start? By the
+     text the character would begin straight above its anchor, where no swing starts by itself. How are the drop and the
+     "fall-hurt height" measured? Until this is known, nothing in a game hangs anybody on this rope.
+     (b) What becomes of the spring rope when the turn ends: it lets go, and the character falls.
+     (c) "Fuel below 1": one unit, or 1.0? The code has one unit.
+     (d) Does the thruster stay in hand after its flight, and does the clock run during it? The code says yes to both.
+     (e) "Fall hurt is tracked as there": 02 has nothing on that for other states, so the thruster does nothing.
+     (f) Fire in rope_fall with the glider in hand opens the glider and does not shoot the rope.
+     (g) A contact never turns the glider's facing, as with a jump.
+     (h) The group of the three states in the movement order (08): one of their own.
+142. **Block D, traps and kegs**:
+     (a) The order in a trap's step: arming, then the look round. The fuse begins to go down in the step after the trigger.
+     (b) The world waits for a trap that moves or burns, but not for one that lies still. The end of a retreat does not wait
+     for any trap.
+     (c) A trap draws no random numbers in its steps and contacts, and its drop draws as that of other bodies does.
+     (d) The values of a keg's body: none falls, and no blast moves one. A sinking one keeps 52428 of its speed.
+     (e) For a character, a keg is like land: a hard fall onto it hurts.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
 
+120. **The order of the teams' bars**: 09, part 4, "the bars of the teams' health". They stand by side, and a whole side
+     swaps at once.
+135. **How long the thrower of a bouncer stays in `after_shot`** and 136. **the same for the others, and how a dropped
+     weapon is used**: 10, "The wait in after_shot, for every weapon", and Block P, "Using a dropped weapon (from the
+     ground)". The second is not checked on recordings.
 108. **The player's own selects** and the late ones inside a turn: not settled, see 121 and 123.
 109. **Who still counts as waiting for its first turn**: 09, parts 1 and 4, and 05, `c<k>_start_state`.
 110. **The weapon that the game picks**: 09, part 2, "The weapon at the turn start", and 05, `o<j>_raised`. The code has the

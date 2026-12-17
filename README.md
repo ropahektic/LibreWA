@@ -55,13 +55,15 @@ Its rules need a spec first, and cases to check it by.
 
 A weapon that sends off a body which flies, bounces and goes off needs only a record: a constant in
 `src/weapon_record.rs`, listed in `THROWN_WEAPONS`. Its name there is also its name in cases. All such
-weapons are aimed and charged alike (`src/launcher.rs`), and their bodies go by the values of the record
+weapons go through the same states (`src/launcher.rs`), and their bodies go by the values of the record
 (`src/projectile.rs`). If a rule asks for a value that no weapon had before, the record gets a new field.
 
-Any other weapon has to be followed through the code:
+Any other weapon has to be followed through the code. `src/arrow.rs` (something that flies in its own way),
+`src/tools.rs` (a use without a shot) and `src/glider.rs` (a state of movement) are examples:
 
 1. `src/controls.rs`: the name in `Weapon`.
-2. A file like `src/launcher.rs`: what the fire key does, down and up. `obey` in `controls.rs` calls it.
+2. `src/launcher.rs`: whether the fire key begins a use (`can_begin`), and what leaves the character at the end
+   of firing (`fire`). What it does from then on gets a file of its own.
 3. `src/behaviour.rs`: how the weapon is raised (`raise_weapon`), how far it can be aimed (`move_aim`)
    and what charging and firing do (`take_time`).
 4. `src/bin/loam/columns.rs` (`WEAPON_WORDS`): its name in cases.
