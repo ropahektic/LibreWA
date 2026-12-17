@@ -4,13 +4,60 @@
 //! Rules: specs/05-columns.md, "How an `other` weapon is aimed and used".
 
 use crate::aim::GroundAim;
+use crate::character::{Character, State};
+use crate::controls::Vertical;
 use crate::fixed::Fixed;
+
+/// A held key moves the aim by a wide step once in so many frames.
+const FRAMES_PER_WIDE_STEP: i32 = 16;
+
+/// What the up and down keys do to the aim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AimStep {
+    /// Nothing at all: they do not even raise the weapon.
+    NoAim,
+    /// They raise the weapon, and leave the aim as it is.
+    Still,
+    /// They move it a little in every frame, as with the rope.
+    Notch,
+    /// They move it by so many units now and then, and it only takes multiples of that.
+    Wide(i32),
+}
+
+/// So many frames each of the two keys still has to wait before it takes another wide step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AimPauses {
+    up: i32,
+    down: i32,
+}
+
+impl AimPauses {
+    /// A frame begins. Whether a key is held does not matter.
+    pub fn run_down(&mut self) {
+        self.up = (self.up - 1).max(0);
+        self.down = (self.down - 1).max(0);
+    }
+
+    /// Whether the key may take a step. If so, its next pause begins.
+    fn take_step(&mut self, key: Vertical) -> bool {
+        let pause = match key {
+            Vertical::Up => &mut self.up,
+            Vertical::Down => &mut self.down,
+        };
+        let is_over = *pause == 0;
+        if is_over {
+            *pause = FRAMES_PER_WIDE_STEP;
+        }
+        is_over
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OtherWeapon {
     /// Where it can be aimed. If both are the same, the aim does not move.
     pub lowest_aim: GroundAim,
     pub highest_aim: GroundAim,
+    pub aim_step: AimStep,
     /// Holding the fire key charges it. If not, it fires on the press.
     pub is_charged: bool,
     /// Power gained per frame of charging, or all the power of a press.
@@ -23,9 +70,39 @@ pub struct OtherWeapon {
 }
 
 impl OtherWeapon {
-    /// This aim, or the nearest one that the weapon allows.
-    pub fn bring_into_range(&self, aim: GroundAim) -> GroundAim {
-        aim.settled_within(self.lowest_aim, self.highest_aim)
+    /// What becomes of this aim when the weapon is raised or has been moved.
+    pub fn settle(&self, aim: GroundAim) -> GroundAim {
+        match self.aim_step {
+            AimStep::NoAim | AimStep::Still => aim,
+            AimStep::Notch => aim.settled_within(self.lowest_aim, self.highest_aim),
+            AimStep::Wide(step) => aim.on_nearest(step).max(self.lowest_aim).min(self.highest_aim),
+        }
+    }
+
+    /// A frame with up or down held, for somebody who may aim.
+    pub fn move_aim(&self, character: &mut Character, key: Vertical) {
+        let is_raised = character.state == State::Aiming || character.state.is_preparing_shot();
+        let units = match self.aim_step {
+            AimStep::NoAim => return,
+            AimStep::Still => 0,
+            AimStep::Notch => {
+                if !is_raised {
+                    character.aim = self.settle(character.aim);
+                }
+                GroundAim::NOTCH
+            }
+            // Settling first would lead elsewhere: a wide step starts from the aim as it was.
+            AimStep::Wide(step) => {
+                if !character.aim_pauses.take_step(key) {
+                    return;
+                }
+                step
+            }
+        };
+        if !is_raised {
+            character.enter(State::Aiming);
+        }
+        character.aim = self.settle(character.aim.moved(key, units));
     }
 }
 
@@ -44,10 +121,11 @@ mod tests {
     const UP: Controls = Controls { up: true, ..NOTHING };
     const DOWN: Controls = Controls { down: true, ..NOTHING };
 
-    /// The kinds A to D of the spec.
+    /// Kind A of the spec. The others differ from it in one thing or another.
     const AIMED: OtherWeapon = OtherWeapon {
         lowest_aim: GroundAim::from_units(32768),
         highest_aim: GroundAim::from_units(55296),
+        aim_step: AimStep::Notch,
         is_charged: false,
         power: Fixed::ZERO,
         rows_after_shot: 26,
@@ -58,6 +136,20 @@ mod tests {
         highest_aim: GroundAim::from_units(40960),
         ..AIMED
     };
+    /// Kind B: it only takes the aims 24576, 32768 and 40960.
+    const WIDE: OtherWeapon = OtherWeapon {
+        lowest_aim: GroundAim::from_units(24576),
+        highest_aim: GroundAim::from_units(40960),
+        aim_step: AimStep::Wide(8192),
+        ..AIMED
+    };
+    const STILL: OtherWeapon = OtherWeapon {
+        lowest_aim: GroundAim::STRAIGHT_DOWN,
+        highest_aim: GroundAim::STRAIGHT_UP,
+        aim_step: AimStep::Still,
+        ..AIMED
+    };
+    const WITHOUT_AIM: OtherWeapon = OtherWeapon { aim_step: AimStep::NoAim, ..STILL };
     const CHARGED: OtherWeapon = OtherWeapon {
         is_charged: true,
         power: Fixed::from_units(873),
@@ -149,6 +241,121 @@ mod tests {
         }
         // Whoever does something else does not aim yet.
         assert_eq!(aim_after(State::Walking, 57344, AIMED), 57344);
+    }
+
+    /// Somebody in `state` takes `weapon` in hand and presses keys in the same frame.
+    fn select(state: State, aim: i32, weapon: OtherWeapon, held_up: bool, keys: Controls) -> World {
+        let weapon = Weapon::Described(weapon);
+        let selection = Some(Selection { weapon, raised_when_idle: held_up, aim: None });
+        let situation = Situation { selection, weapon: Weapon::Rope, ..holding(AIMED) };
+        play(somebody(state, aim), situation, keys, 1)
+    }
+
+    #[test]
+    fn a_wide_step_rounds_the_aim_when_the_weapon_is_raised() {
+        // The entries without a key that specs/05 lists, and a tie, which goes up.
+        for (aim, expected) in [
+            (3072, 24576),
+            (8192, 24576),
+            (20992, 24576),
+            (28160, 24576),
+            (33792, 32768),
+            (36863, 32768),
+            (36864, 40960),
+            (38400, 40960),
+            (39936, 40960),
+            (48128, 40960),
+            (61440, 40960),
+        ] {
+            let idler = somebody(State::Standing, aim);
+            assert_eq!(aim_after(idler, WIDE, NOTHING, 25), expected, "{aim}");
+            for state in [State::Standing, State::Aiming] {
+                let world = select(state, aim, WIDE, true, NOTHING);
+                let character = world.character(0);
+                assert_eq!((character.state, character.aim.units()), (State::Aiming, expected));
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_step_by_key_starts_from_the_aim_as_it_was() {
+        let walker = |aim| somebody(State::Walking, aim);
+        assert_eq!(aim_after(walker(35840), WIDE, UP, 1), 40960);
+        // 16384 is below the range. Had the aim been rounded first, this would be 32768.
+        assert_eq!(aim_after(walker(8192), WIDE, UP, 1), 24576);
+        assert_eq!(aim_after(walker(32768), WIDE, DOWN, 1), 24576);
+        // A select comes before the key and has rounded it already: to 40960 here.
+        let selected = select(State::Aiming, 52224, WIDE, true, DOWN);
+        assert_eq!(selected.character(0).aim.units(), 32768);
+        // Another step and range.
+        let wider = OtherWeapon {
+            lowest_aim: GroundAim::from_units(16384),
+            highest_aim: GroundAim::from_units(49152),
+            aim_step: AimStep::Wide(16384),
+            ..WIDE
+        };
+        assert_eq!(aim_after(walker(20000), wider, UP, 1), 32768);
+        assert_eq!(aim_after(walker(45000), wider, UP, 1), 49152);
+    }
+
+    #[test]
+    fn a_held_key_takes_a_wide_step_every_16_frames() {
+        let mut world = somebody(State::Aiming, 24576);
+        let mut aims = Vec::new();
+        for _ in 0..40 {
+            world = play(world, holding(WIDE), UP, 1);
+            aims.push(world.character(0).aim.units());
+        }
+        assert_eq!(aims[..16], [32768; 16]);
+        assert_eq!(aims[16..], [40960; 24]);
+    }
+
+    #[test]
+    fn the_two_keys_wait_apart_and_whether_they_are_held_or_not() {
+        let stepped = play(somebody(State::Aiming, 24576), holding(WIDE), UP, 1);
+        let pressed_after = |frames, key| {
+            let world = play(stepped.clone(), holding(WIDE), NOTHING, frames);
+            play(world, holding(WIDE), key, 1).character(0).aim.units()
+        };
+        // Pressed again 15 frames after its last step, the key does nothing; 16 after, it does.
+        assert_eq!(pressed_after(14, UP), 32768);
+        assert_eq!(pressed_after(15, UP), 40960);
+        assert_eq!(pressed_after(0, DOWN), 24576);
+
+        // A key that waits does not raise the weapon either.
+        let mut stander = stepped;
+        stander.character_mut(0).state = State::Standing;
+        let stander = play(stander, holding(WIDE), UP, 1);
+        assert_eq!(stander.character(0).state, State::Standing);
+    }
+
+    #[test]
+    fn a_step_of_zero_raises_the_weapon_and_leaves_the_aim() {
+        for key in [UP, DOWN] {
+            for state in [State::Standing, State::Walking, State::Aiming] {
+                assert_eq!(aim_after(somebody(state, 40000), STILL, key, 20), 40000);
+            }
+        }
+    }
+
+    #[test]
+    fn the_keys_do_nothing_with_a_weapon_that_has_no_aim() {
+        for key in [UP, DOWN] {
+            for state in [State::Standing, State::Aiming] {
+                let world = play(somebody(state, 40000), holding(WITHOUT_AIM), key, 20);
+                let character = world.character(0);
+                assert_eq!((character.state, character.aim.units()), (state, 40000));
+            }
+        }
+        // Recorded (t069): aiming with the rope, such a weapon is selected with up held.
+        let world = select(State::Aiming, 51712, WITHOUT_AIM, false, UP);
+        let not_held_up = Situation { weapon_raised_when_idle: false, ..holding(WITHOUT_AIM) };
+        for frames in [0, 10] {
+            let world = play(world.clone(), not_held_up, UP, frames);
+            let character = world.character(0);
+            assert_eq!((character.state, character.aim.units()), (State::Standing, 51712));
+            assert_eq!(character.idle_frames, 1, "the key still is something to do");
+        }
     }
 
     #[test]

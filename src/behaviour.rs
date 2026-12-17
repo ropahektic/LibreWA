@@ -178,31 +178,27 @@ fn is_shot_flying(character: &Character, situation: &Situation) -> bool {
 }
 
 /// Up and down aim the weapon, also while it charges.
-fn move_aim(character: &mut Character, step: Vertical, situation: &Situation, rules: &Rules) {
-    let (lowest, highest) = match situation.weapon {
-        Weapon::Rope => (rules.rope.aim_floor, GroundAim::STRAIGHT_UP),
-        Weapon::Bazooka => (GroundAim::STRAIGHT_DOWN, GroundAim::STRAIGHT_UP),
-        Weapon::Described(weapon) => (weapon.lowest_aim, weapon.highest_aim),
+fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rules: &Rules) {
+    let preparing_shot = character.state.is_preparing_shot();
+    let may_aim = if preparing_shot {
+        // The game around the character may have taken the weapon away.
+        character.weapon_in_use
+    } else {
+        situation.weapons_enabled && !character.weapon_in_use
+    };
+    if !may_aim {
+        return;
+    }
+    let floor = match situation.weapon {
+        Weapon::Rope => rules.rope.aim_floor,
+        Weapon::Bazooka => GroundAim::STRAIGHT_DOWN,
+        Weapon::Described(weapon) => return weapon.move_aim(character, key),
         Weapon::None | Weapon::JumpWeapon | Weapon::Other => return,
     };
-    if character.state.is_preparing_shot() {
-        // The game around the character may have taken the weapon away.
-        if !character.weapon_in_use {
-            return;
-        }
-    } else {
-        if !situation.weapons_enabled || character.weapon_in_use {
-            return;
-        }
-        if character.state != State::Aiming {
-            raise_weapon(character, situation, rules);
-        }
+    if !preparing_shot && character.state != State::Aiming {
+        raise_weapon(character, situation, rules);
     }
-    let moved = match step {
-        Vertical::Up => character.aim.notch_up(),
-        Vertical::Down => character.aim.notch_down(),
-    };
-    character.aim = moved.settled_within(lowest, highest);
+    character.aim = character.aim.moved(key, GroundAim::NOTCH).settled(floor);
 }
 
 fn lose_control_when_falling_fast(character: &mut Character, scene: &Scene) {

@@ -19,7 +19,7 @@
 //! - [`controls`], [`behaviour`], [`walking`], [`jumping`]: the rest of a frame, where the
 //!   character obeys the player and changes state.
 //! - [`aim`], [`bazooka`], [`projectile`], [`blast`]: aiming, a shot from the key to the hole it makes.
-//! - [`other_weapon`]: what cases will say about all other weapons.
+//! - [`other_weapon`]: how all other weapons are aimed and used, as far as a case describes them.
 //! - [`grave`]: what is left of a character that has died.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
 //! - [`world`], [`bodies`]: the order in which all of that happens, and to whom.

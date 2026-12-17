@@ -2,6 +2,7 @@
 
 use crate::words::{read, Words};
 use loam::aim::GroundAim;
+use loam::other_weapon::AimStep;
 use loam::{Character, Fixed, Land, OtherWeapon, Roof, RopeRules, Rules, TurnEndHold, World};
 use std::fs;
 use std::path::Path;
@@ -193,6 +194,13 @@ impl<'a> Settings<'a> {
         Ok(OtherWeapon {
             lowest_aim: aim("aim_low")?,
             highest_aim: aim("aim_high")?,
+            aim_step: match value("aim_step")? {
+                -1 => AimStep::NoAim,
+                0 => AimStep::Still,
+                GroundAim::NOTCH => AimStep::Notch,
+                step if step > GroundAim::NOTCH => AimStep::Wide(step),
+                step => return Err(format!("no weapon is aimed in steps of {step}")),
+            },
             is_charged: value("charged")? != 0,
             power: value("power").map(Fixed::from_units)?,
             rows_after_shot: value("after_shot")?,
@@ -434,14 +442,16 @@ mod tests {
         let charged = [
             "# o0_aim_low 32768",
             "# o0_aim_high 55296",
+            "# o0_aim_step 512",
             "# o0_charged 1",
             "# o0_power 873",
             "# o0_after_shot 6",
             "# o0_in_air 0",
         ];
         let pressed = [
-            "# o1_aim_low 40960",
+            "# o1_aim_low 24576",
             "# o1_aim_high 40960",
+            "# o1_aim_step 8192",
             "# o1_charged 0",
             "# o1_power 3276",
             "# o1_after_shot 26",
@@ -451,14 +461,16 @@ mod tests {
             OtherWeapon {
                 lowest_aim: GroundAim::from_units(32768),
                 highest_aim: GroundAim::from_units(55296),
+                aim_step: AimStep::Notch,
                 is_charged: true,
                 power: Fixed::from_units(873),
                 rows_after_shot: 6,
                 works_in_jump: false,
             },
             OtherWeapon {
-                lowest_aim: GroundAim::from_units(40960),
+                lowest_aim: GroundAim::from_units(24576),
                 highest_aim: GroundAim::from_units(40960),
+                aim_step: AimStep::Wide(8192),
                 is_charged: false,
                 power: Fixed::from_units(3276),
                 rows_after_shot: 26,
@@ -472,6 +484,7 @@ mod tests {
         let unknown = [
             "# o0_aim_low 0",
             "# o0_aim_high 65536",
+            "# o0_aim_step 512",
             "# o0_charged 0",
             "# o0_power 0",
             "# o0_after_shot -1",
@@ -480,6 +493,7 @@ mod tests {
         let anything = OtherWeapon {
             lowest_aim: GroundAim::STRAIGHT_DOWN,
             highest_aim: GroundAim::STRAIGHT_UP,
+            aim_step: AimStep::Notch,
             is_charged: false,
             power: Fixed::ZERO,
             rows_after_shot: -1,
@@ -487,8 +501,25 @@ mod tests {
         };
         assert_eq!(weapons(&unknown), Ok(vec![anything]));
         // A missing key, and a missing weapon.
-        assert!(weapons(&charged[..5]).is_err());
+        assert!(weapons(&charged[..6]).is_err());
         assert!(weapons(&pressed).is_err());
+    }
+
+    #[test]
+    fn the_aim_step_of_a_weapon_has_four_kinds() {
+        let step = |value| {
+            let numbers = ["aim_low", "aim_high", "charged", "power", "after_shot", "in_air"];
+            let keys = numbers.map(|name| format!("# o0_{name} 0"));
+            let mut lines: Vec<&str> = keys.iter().map(String::as_str).collect();
+            let step_line = format!("# o0_aim_step {value}");
+            lines.push(&step_line);
+            Settings::parse(&lines).other_weapons().map(|weapons| weapons[0].aim_step)
+        };
+        assert_eq!(step(-1), Ok(AimStep::NoAim));
+        assert_eq!(step(0), Ok(AimStep::Still));
+        assert_eq!(step(512), Ok(AimStep::Notch));
+        assert_eq!(step(8192), Ok(AimStep::Wide(8192)));
+        assert!(step(-2).is_err() && step(256).is_err());
     }
 
     #[test]

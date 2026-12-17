@@ -90,6 +90,7 @@ impl World {
     pub fn after_flight(mut self, orders: &[Orders]) -> World {
         self.unrest = (self.unrest - 1).max(0);
         for (character, orders) in self.bodies.characters.iter_mut().zip(orders) {
+            character.aim_pauses.run_down();
             if orders.situation.idling_restarts {
                 character.idle_frames = 0;
             }

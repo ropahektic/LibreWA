@@ -11,7 +11,7 @@ pub use state::{Group, State};
 use crate::aim::GroundAim;
 use crate::angle::Angle;
 use crate::fixed::Fixed;
-use crate::other_weapon::OtherWeapon;
+use crate::other_weapon::{AimPauses, OtherWeapon};
 use crate::rope::RopeGear;
 use crate::vector::Vector;
 use crate::walking::Walk;
@@ -102,6 +102,8 @@ pub struct Character {
     pub health: i32,
     /// Where a shot from the ground goes.
     pub aim: GroundAim,
+    /// Keeps a weapon that is aimed in wide steps from taking one in every frame.
+    pub aim_pauses: AimPauses,
     /// How far the next shot is charged, up to 1.0.
     pub power: Fixed,
     /// What the latest shot from the ground was begun with, unless it was the bazooka. The weapon in
@@ -148,6 +150,7 @@ impl Character {
             clock: None,
             health: FULL_HEALTH,
             aim: GroundAim::default(),
+            aim_pauses: AimPauses::default(),
             power: Fixed::ZERO,
             shot_weapon: None,
             about_to_shoot: false,
@@ -272,10 +275,10 @@ impl Character {
         }
     }
 
-    /// The same for a weapon that may have a narrower range.
+    /// The same for a weapon that may have a range and steps of its own.
     pub fn raise_described(&mut self, weapon: &OtherWeapon) {
         if self.state != State::Aiming {
-            self.aim = weapon.bring_into_range(self.aim);
+            self.aim = weapon.settle(self.aim);
             self.enter(State::Aiming);
         }
     }

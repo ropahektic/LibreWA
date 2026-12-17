@@ -103,9 +103,10 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         let team = case.teams[number];
         let mut character = Character { team, ..row.character(case.water_dampings[number])? };
         let known = world.characters().nth(number);
-        // No column tells how far a shot has got, or how long a character has been dying. A run does
-        // not start there, so the frame before knows.
+        // No column tells how far a shot has got, how long a character has been dying, or when it
+        // last moved its aim. A run does not start there, so the frame before knows.
         if let Some(known) = known {
+            character.aim_pauses = known.aim_pauses;
             character.shot_weapon = known.shot_weapon;
             character.about_to_shoot = known.about_to_shoot;
             character.wait_after_shot = known.wait_after_shot;
@@ -142,6 +143,7 @@ mod tests {
     use super::*;
     use crate::words::Words;
     use loam::aim::GroundAim;
+    use loam::other_weapon::AimStep;
     use loam::{Fixed, OtherWeapon, Rules, Vector};
 
     /// Every column the reader asks for, with the values of a character that stands at rest at
@@ -168,6 +170,7 @@ mod tests {
     const OTHER_WEAPON: OtherWeapon = OtherWeapon {
         lowest_aim: GroundAim::from_units(40960),
         highest_aim: GroundAim::from_units(40960),
+        aim_step: AimStep::Notch,
         is_charged: false,
         power: Fixed::from_units(3276),
         rows_after_shot: 3,
@@ -201,6 +204,17 @@ mod tests {
         wanted: &str,
         mode: Mode,
     ) -> Result<Vec<String>, String> {
+        after_rows_with(OTHER_WEAPON, first, changes, wanted, mode)
+    }
+
+    /// The same in a case that describes another weapon.
+    fn after_rows_with(
+        other_weapon: OtherWeapon,
+        first: &[&str],
+        changes: &[&str],
+        wanted: &str,
+        mode: Mode,
+    ) -> Result<Vec<String>, String> {
         let (mut columns, mut first_row) = (Vec::new(), Vec::new());
         fill_in(first, &mut columns, &mut first_row);
         let mut rows: Vec<Vec<String>> = changes
@@ -219,7 +233,7 @@ mod tests {
             prefixes: vec![String::new()],
             water_dampings: vec![Character::USUAL_WATER_DAMPING],
             teams: vec![0],
-            other_weapons: vec![OTHER_WEAPON],
+            other_weapons: vec![other_weapon],
             rows,
             rules: Rules::default(),
             land: Land::empty(300, 200).with_window(0, 0, 300, solid),
@@ -332,6 +346,29 @@ mod tests {
                 .map(|state| format!("{state} 3276 40960"));
             assert_eq!(states[..5], expected);
             assert_eq!(states[5], "standing 3276 40960");
+        }
+    }
+
+    #[test]
+    fn a_key_that_waits_for_its_next_wide_step_waits_in_both_modes() {
+        let wide = OtherWeapon {
+            lowest_aim: GroundAim::from_units(24576),
+            aim_step: AimStep::Wide(8192),
+            ..OTHER_WEAPON
+        };
+        let row = "in_right 0 in_up 1 state aiming aim 24576 weapon other other_kind 0 \
+            weapon_raised 1";
+        let changes: Vec<String> = [24576; 1]
+            .into_iter()
+            .chain([32768; 16])
+            .chain([40960; 2])
+            .map(|aim| format!("aim {aim}"))
+            .collect();
+        let changes: Vec<&str> = changes.iter().map(String::as_str).collect();
+        for mode in [Mode::Step, Mode::Free] {
+            let aims = after_rows_with(wide, &[STANDING, row], &changes, "aim", mode).unwrap();
+            assert_eq!(aims[..16], ["32768"; 16]);
+            assert_eq!(aims[16..], ["40960"; 3]);
         }
     }
 

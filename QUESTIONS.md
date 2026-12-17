@@ -1,8 +1,6 @@
 # Questions about the specs
 
-Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e and 2a are exact.
-Of the whole turns (1g), 89 of 106 are. The others need keys and columns of the next export: see 64, 65,
-67, 68 and 73 under "Answered". t099 will be dropped.
+Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g and 2a are exact.
 
 ## Open
 
@@ -16,6 +14,14 @@ Milestone 2. The code does what is written here until it is answered:
     rope"; 08, "Drowning", step 1): the water test comes first, and a skim lets the rope go. Not
     recorded is whether the pass with a water step swings or makes the plain move. The code does the
     plain move of 02, with its contacts, and the angle rolls on.
+
+79. **A wide aim step whose key still waits** (05, `o<j>_aim_step` larger than 512): somebody steps the aim
+    up, walks off, and holds up again less than 16 frames after the step. The key "does nothing" then. Does
+    that include that the character keeps standing until the count is at 0, or does it enter aiming at
+    once, with the aim rounded? The code lets it stand.
+80. **Entering aiming with `o<j>_aim_step` 0 or -1** by the idle time, a select or the fire key: 05 says what
+    up and down do, but not whether the aim is brought into the range or rounded. The code leaves it as it
+    is.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -73,8 +79,8 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     code takes all characters for one team.
 61. **The place of a weapon select among the events**: 03, "Input events". A select that is input comes
     first, before the held keys and every other event. Corrected by message 2026-12-16-06: the late ones
-    are not input but made by the turn logic after the step (03, "Late selects"). `in_select` counts them
-    too until the next export, and the code does not try to tell them apart.
+    are not input but made by the turn logic after the step (03, "Late selects"). The cases count
+    those in `in_select_late`.
 62. **The idle count after a select in `rope_shot`**: 03, "Weapon select". It stays 0, as step 3 does not
     count while `weapon_in_use` is 1. In the frame in which the rope takes hold it goes to 1, as at
     every attach.
@@ -83,15 +89,14 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 7. **Aiming with up and down** with a weapon that is neither the rope nor the bazooka: 05, "How an `other`
    weapon is aimed and used". Without the keys the code leaves the aim alone.
 64. **Aiming `other` weapons** and 65. **firing them**: the same place in 05. The code follows the keys
-    `o<j>_...` and the column `other_kind`. Until the next export has them these runs differ: t004, t005,
-    t013, t014, t016, t030, t039, t051, t060, t076, t081, t082, t096, t099. See also 73.
+    `o<j>_...` and the column `other_kind`. See also 73, 79 and 80.
 66. **The rope's aim floor at a select**: 03, "Weapon select", the aim. Only in aiming and standing; all
     other states keep the aim. Standing_alt counts as standing, see 71.
 67. **A select in the frame in which a shot from the air attaches**: 03, "Late selects" and "What a late
     select does". The two (t024 frame 36386, t094 frame 21933) are late ones, and do nothing in their
-    frame. They differ until the next export puts them in `in_select_late`.
+    frame. The cases have them in `in_select_late`.
 68. **An idle count that starts again by itself**: 03, step 3, "Idle restart". The code follows
-    `in_idle_restart`. t009 (frame 15281) differs until the next export has that column.
+    `in_idle_restart`. Recorded once (t009, frame 15281).
 69. **A hard-landing mark that goes away early**: 03, step 8, getting_up. It is cleared once the clock is at
     44136 or more. Recorded once.
 70. **A turn that ends on the rope**: 04, "Contacts end the turn's rope". It depends on `turn_end_hold` and
@@ -99,7 +104,7 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 71. **Selecting the rope in standing_alt**: 03, "Weapon select", the aim. It is raised as in standing.
 72. **Two selects in one frame**: 05, after the table of coming columns. Not recorded; the code refuses a
     case that shows them.
-73. **The keys for `other` weapons**: 05, "How an `other` weapon is aimed and used"; the list is final. In
+73. **The keys for `other` weapons**: 05, "How an `other` weapon is aimed and used". `o<j>_aim_step` came later. In
     t081 and t082 it is the end of the turn that makes the character stand (04, "When the turn ends").
     t099 is dropped. See also 76 to 78.
 74. **A slider that meets land and somebody at the same step**: 08, the step over an edge. The land comes

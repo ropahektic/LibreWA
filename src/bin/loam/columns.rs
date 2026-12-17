@@ -4,6 +4,7 @@ use crate::case::parse_number;
 use crate::rope_columns::rope_value;
 use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
+use loam::other_weapon::AimPauses;
 use loam::walking::Walk;
 use loam::{
     Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, OtherWeapon,
@@ -118,6 +119,7 @@ impl<'a> Row<'a> {
             clock: self.clock()?,
             health: self.number_or("health", FULL_HEALTH)?,
             aim: GroundAim::from_units(self.number_or("aim", GroundAim::LEVEL.units())?),
+            aim_pauses: AimPauses::default(),
             power: Fixed::from_units(self.number_or("power", 0)?),
             shot_weapon: None,
             about_to_shoot: false,

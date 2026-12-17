@@ -206,7 +206,7 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
     }
     // Also for somebody who was aiming before.
     if let (Weapon::Described(weapon), State::Aiming) = (weapon, character.state) {
-        character.aim = weapon.bring_into_range(character.aim);
+        character.aim = weapon.settle(character.aim);
     }
     if let Some(aim) = aim {
         character.aim = aim;

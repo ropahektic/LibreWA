@@ -4,6 +4,7 @@
 
 use crate::angle::Angle;
 use crate::character::Facing;
+use crate::controls::Vertical;
 
 /// How high a character aims, on the side it faces: 0 is straight down, 32768 level and 65536
 /// straight up. (Twice as fine as an [`Angle`], since it covers only half a turn.)
@@ -16,7 +17,7 @@ impl GroundAim {
     pub const STRAIGHT_UP: GroundAim = GroundAim(65536);
     /// The aim moves by this much per frame, and stops only at multiples of it: 128 notches lead from
     /// straight down to straight up.
-    const NOTCH: i32 = GroundAim::STRAIGHT_UP.0 / 128;
+    pub const NOTCH: i32 = GroundAim::STRAIGHT_UP.0 / 128;
 
     pub const fn from_units(units: i32) -> GroundAim {
         GroundAim(units)
@@ -46,12 +47,17 @@ impl GroundAim {
         self.max(lowest).min(highest).on_notch()
     }
 
-    pub fn notch_up(self) -> GroundAim {
-        GroundAim(self.0 + GroundAim::NOTCH)
+    /// The nearest multiple of `step`, the upper one if two are as near.
+    pub fn on_nearest(self, step: i32) -> GroundAim {
+        GroundAim((self.0 + step / 2).div_euclid(step) * step)
     }
 
-    pub fn notch_down(self) -> GroundAim {
-        GroundAim(self.0 - GroundAim::NOTCH)
+    /// This aim moved by so many units, wherever that leads.
+    pub fn moved(self, key: Vertical, units: i32) -> GroundAim {
+        GroundAim(match key {
+            Vertical::Up => self.0 + units,
+            Vertical::Down => self.0 - units,
+        })
     }
 
     /// Where a shot goes with this aim.
