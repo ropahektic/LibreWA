@@ -1,7 +1,8 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a, 2b-settle and
-4a-bouncer are exact. Those of 4b-twin-gun are exact but for y003 (143). Those of 3a-flow are not (121 to 134).
+4a-bouncer are exact. Those of 4b-twin-gun are exact but for y003 (143). Those of 3a-flow are not
+(121 to 134 and 144 to 146).
 
 ## Open
 
@@ -21,29 +22,42 @@ meanwhile. The questions from here on come from the 51 whole turns of 3a-flow. R
 
 Where the specs and the runs disagree. The code follows the specs:
 
-121. **The player's own selects**: `in_select_team` still does not name them. The player has 206 first selects
-     (`c<k>_in_select`) in the runs, and `in_select_team` names only one of them (it is 0 in f005 row 1423, where c9
-     takes the rope). 43 other rows do name the player's team, but there nothing changes (f008 row 639: `other 3`, and c8
-     keeps the launcher). Message 2026-12-17-12: the files were wrong, and new ones will come.
+121. **The player's own selects**: settled for the 186 first selects that `in_select_team` now names. The other 20 come
+     with the pick of another character by key: see 127.
 122. **`stop_pause` and the movement order**: 08 has it in the solid group, so whoever walks off an edge goes to the
      back one row later, when it falls. In the runs it is at the back on the `stop_pause` row already (f010 row 1351, c6
      from 9 to 14). No place grew on the falling row after it, in 43 cases of 3a-flow and 45 of 2b-settle; on the
-     `stop_pause` row 13 and 10 did. Not checked: whether the others were last already.
+     `stop_pause` row 13 and 10 did. Not checked: whether the others were last already. It is the first difference of the
+     motion in f003, f004, f006, f010, f031, f034, f039 and f044.
 123. **Late selects**: at the turn start they show for the whole team, not only for the player (f002 row 219: c4 to
      c7). Inside a running turn there are 35 rows with one. In 14 a tool has just been used that does not end the
      turn, and the hand then has the launcher (f005 row 1801). In the other 21 the player is on the rope and keeps it
      (f006 row 802). What is the rule for these?
-124. **Descriptions that do not fit**: f046 `o2_charged` is 0, but c7 charges with 873 a frame (row 2550). f029
-     `o5_in_air` is 0, but c0 uses it in a jump (row 2004).
+124. **Descriptions that do not fit**: (a) charged is 0, but the weapon charges with 873 a frame: f018 (c4, row 1631) and
+     f046 (`o2`, c7, row 2550). (b) `in_air` is 0, but the weapon is used in a jump: f004 (row 1660), f013 (826), f029
+     (`o5`, c0, 2005) and f050 (2136). (c) f015 `o0_after_shot` is -1 (unknown), but c0 uses it and has one row of
+     `after_shot` (1274). The code has none, as 05 says for -1.
 125. **The next player of f035**: team 3 has `t3_last_char` -1, and c4 is its first character, with health 100. The run
      has c5. In the other 50 runs the code has the right player.
+144. **When a swap of the bars counts**: 09, part 4, has a swap take 17 frames. In the runs `bar_order` changes when they are
+     over, and `activity` is 0 meanwhile (f008 rows 259 to 276; the same in f001, f013, f015, f018, f020, f030, f035 and
+     f045). The code changes the order in the first of the 17 frames and has `activity` at -17. The step that follows
+     comes in the same frame in both.
+145. **The bar of a team that is out**: f051 row 408, where a drowning has left team 2 with nobody: `bar_order` goes from
+     `3/1,4/2` to `3/1,4`. 09 gives such a team the count 0 but does not say that it leaves the list. The code keeps it.
+146. **The last rope**: f044 row 445. Team 3 has one rope (`t3_ammo_rope` 1), and c3 has the weapon `none` from the row on in
+     which the rope catches. The code keeps `rope`. The 18 other catches in 3a-flow keep it as well, and none of them is
+     the last of its team by the count at the start. Is the hand empty once the last one is used, for other weapons too?
 
 No rule yet. The code does what is written here:
 
-126. **Which weapons end the attack**: 14 uses of an `other` weapon let the turn go on (f005 row 1802, f016 row 1071), and
-     no key tells. The code takes every one as the end of the attack, with `retreat_frames`.
+126. **Which weapons end the attack**: 14 uses of an `other` weapon let the turn go on, and no key tells. The code takes
+     every one as the end of the attack, with `retreat_frames`. It is the first difference of the flow in f005 (row 1802),
+     f015 (1275), f016 (1071), f020 (1561), f025 (789), f030 (1056), f036 (1096), f037 (597), f042 (218), f045 (1696) and
+     f049 (1653).
 127. **Another character of the team goes on with the turn**: 20 times in 12 runs, always after such a use (f015 row
-     1884: c0 to c1; f042 rows 245, 252 and 281). The code keeps the player.
+     1884: c0 to c1; f042 rows 245, 252 and 281). Message 2026-12-17-16: the pick by key is not covered yet, and these
+     rows have no select input. The code keeps the player.
 128. **A message without damage**: in f009 (row 87) and in f021, f022, f024, f033 and f041 (row 98) `activity` is set to
      100 before the next turn, and what comes next is 100 frames later. f010, f031, f038, f040 and f042 had no damage
      either and show none. When does it come? The code never shows one.
@@ -59,10 +73,12 @@ No rule yet. The code does what is written here:
      turn start. The code keeps the world active for 72 frames after every display.
 132. **The panel at row 0**: no start value says whether it is in view. The code takes it as out of view, which fits
      the runs in which nothing else goes on, but not f012: its display comes 22 frames after the first still one, not 20.
-133. **Bodies that nobody describes and that hurt**: in f014, f017, f019, f026 and f027 characters lose 1 point at a time
-     and are pushed before the next turn (f027 row 1, c5). Likewise nothing tells what most `other` weapons shoot,
-     and what that does to the land. When the things in `other_places` go is not known either.
+133. **Bodies that nobody describes**: in f014, f017, f019, f026 and f027 characters lose 1 point at a time and are pushed
+     before the next turn (f027 row 1, c5). Likewise nothing tells what most `other` weapons shoot, and what that does to
+     the land and to the characters: the retreat ends differently in f001, f002, f003, f007, f031, f039, f043, f044 and
+     f048. When the things in `other_places` go is not known either.
 134. **The count of idle frames after a select**: f002 rows 512 and 513 both show 1 for c7. The code has 2 in the second.
+     The same in f007 (1740), f018 (1150) and f048 (2260).
 
 Weapons (10). These blocks are built from the spec alone, without cases. The code does what is written here until it
 is answered:
