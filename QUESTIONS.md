@@ -54,7 +54,7 @@ Where 09 and the runs disagree. The code follows 09:
      (f005 row 437 and f007 row 379: 39980, not 40000). By 09, part 3, the clocks come before that turn start.
 117. **Waits between turns**: the damage display comes about 20 frames after the first still one (f001 row 158 and not
      138, f002 38 and not 18, f012 119 and not 99). The start wait begins where the code has it in f005 to
-     f009, and 62 to 181 rows later in the other eight (f001 at 337, not 275; f012 at 783, not 603). Part of that may
+     f009, and 62 to 180 rows later in the other eight (f001 at 337, not 275; f012 at 783, not 603). Part of that may
      be damage not shown yet (113). 09 calls some of these waits unexplained.
 118. **Health lost in a still frame, without a hit**: f002 row 139 (c9 from 14 to 9), f010 row 100 (c11 and c15 from 90
      to 85), 5 points each. There is no rule for it.
