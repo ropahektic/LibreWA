@@ -219,7 +219,8 @@ impl World {
         let bystanders = self.bodies.bystanders(number);
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &bystanders, &scene);
-        if character.is_active() {
+        // Whoever has just sunk out of the world is nothing to wait for any more.
+        if character.is_active() && !matches!(deed, Some(Deed::Sinks)) {
             self.unrest = stirred(self.unrest);
         }
         self.note_losses(number);

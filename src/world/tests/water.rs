@@ -126,7 +126,9 @@ fn the_drowning_are_gone_at_the_kill_line_and_the_world_waits_for_them() {
     let mut places = Vec::new();
     while world.bodies.is_present(0) {
         world = world.advance(&orders);
-        assert_eq!((world.unrest, world.character(0).health), (12, 0));
+        // In the frame in which it goes, the world already counts down.
+        let unrest = if world.bodies.is_present(0) { 12 } else { 11 };
+        assert_eq!((world.unrest, world.character(0).health), (unrest, 0));
         assert_eq!(world.character(0).state, State::Drowning);
         places.push(world.character(0).position.y.units() - 101 * 65536);
     }
