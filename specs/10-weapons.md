@@ -59,15 +59,15 @@ standing as 08 says. The waits are part of each weapon's record:
 
 | weapon | wait n | after_shot rows |
 |---|---|---|
-| launcher, lobber, seeking shot, flying seeker, arrow, rapid gun | 0 | 1 |
-| bouncer, splitter-4, splitter-5, big bouncer, fire bottle | 5 | 6 |
+| launcher, lobber, seeking shot, flying seeker, arrow, rapid gun, launched walker | 0 | 1 |
+| bouncer, splitter-4, splitter-5, big bouncer, fire bottle, split-on-key bouncer | 5 | 6 |
 | twin gun | 10 | 11 |
 | small gun, quick gun | 2 | 3 |
-| every dropped weapon: dropped charge, urn, trap, walker, flying walker, rarer walker, herd walker | 5 | 6 |
-| bomb strike, fire strike | 0 | 1 |
+| every dropped weapon: dropped charge, urn, trap, walker, flying walker, rarer walker, herd walker, splitting walker | 5 | 6 |
+| bomb strike, fire strike, letter strike, bouncing strike, flock strike | 0 | 1 |
 | swing | 25 | 26 |
 | uppercut | see below | |
-| chop, cutter, drill, and the tools (pick character, jump-to, beam, beam pack, thruster, glider, spring rope, light gravity, pass) | 0 | 1 |
+| chop, cutter, borer, and the tools (pick character, jump-to, beam, beam pack, thruster, glider, spring rope, light gravity, pass, doubled damage, hiding, box view) | 0 | 1 |
 
 - The uppercut has no fixed count: its after_shot lasts until its picture sequence has run to its
   end, and then 1 row more. The pictures are not given as rules; the cases give the state on
@@ -706,9 +706,18 @@ rules and the generator.
 | dropped charge | Block B | dropped | 5000 (fixed) | 30 (fixed) | 0 | 75 | 100 | 50 (18 px) | none | none |
 | urn | Block B | dropped | 5000 (fixed) | 30 (fixed) | 0 | 75 | 100 | 50 (18 px) | 3 / 40 / 30 / 0 / 25 | 75 / 100, offset 50 |
 | lobber | 06, no wind | fixed power, muzzle 14 | 9000 | none (goes off on contact) | none | 15 | 0 | 0 | 5 / 20 / 30 / from its speed / 40 | 15 / 100 |
+| split-on-key bouncer | Block B, the key rule | thrown, charged | 10000 (fixed) | 60 (fixed) | 100 | 75 | 100 | 0 | 5 / 45 / 30 / 0 / 25 | 75 / 100, the key rule |
 
 All of them: gravity share 100, wind share 0, air keep 100, no sway, wall bounce 60, the bouncer's
-outline. A friction share of 0 makes the friction 0: a top or bottom contact stops vx at once.
+outline.
+
+**The key rule (split-on-key bouncer; built, hardly tested).** The body and its pieces carry a key
+mark. While they exist, a fire press of the character that used it sets off, in that frame, every
+body of the use that carries the mark (as if its fuse had ended). The first press sets off the
+bouncer (it makes its 5 pieces as above); a later press sets off the pieces. Its pieces start as in
+"Pieces" above, but each is a Block B body (floor bounce 60, friction share 100, fuse 9000, D 75,
+S 100, offset 0): a contact never sets it off; its fuse or a press does. Pieces never make pieces of their own. Not checked on
+recordings. A friction share of 0 makes the friction 0: a top or bottom contact stops vx at once.
 
 ### Open (not chased)
 
@@ -938,6 +947,27 @@ halved under light gravity, 09).
 |---|---|---|---|---|---|---|---|---|
 | bomb strike | 5 | 32 | 100 | 30 | 115 | 50 | 9000 | nothing more |
 | fire strike | 5 | 48 | 100 | 15 | 40 | 0 | 500 | one flame start (below) |
+| letter strike | 5 | 32 | 100 | 50 | 100 | 0 | 20000 | nothing more; the sway rule (below) |
+| bouncing strike | 5 | 32 | 100 | 30 | 100 | 0 | 9000 | nothing more; bouncing drops (below) |
+| flock strike | 5 | 32 | 100 | 50 | 100 | 0 | 9000 | nothing more; bouncing drops (below) |
+
+**The letter strike's drops (built, hardly tested).** The launcher's projectile (goes off at its
+first contact) with air keep 90, wind share 70, gravity share 100 and sway 100. The sway: in its
+behaviour step, every frame it moves and is not in the water, two draws r1, r2 of the main
+generator; each gives p = (r / 256, rounded down, modulo 65536) - 32768, and its speed gets
+(sway * p1 / 100, sway * p2 / 100) (divisions toward zero), in that order. Not checked on
+recordings.
+
+**The bouncing strike and the flock strike: bouncing drops (built, hardly tested).** Each drop
+is a Block B body (no blast at a contact): floor bounce 70 (bouncing strike) or 50 (flock
+strike), friction share 30, sideways-turn chance 50, and a contact count c, 5 (bouncing strike)
+or 2 (flock strike). At each contact on its bottom face, before the rebound:
+- c goes down by 1; when it reaches 0 the drop goes off at once (no rebound, no draw);
+- otherwise one draw r of the main generator: if (r modulo 1024) modulo 100 < 50, vx becomes -vx,
+  then moves further from 0 by abs(vy) (added when the new vx >= 0, taken away otherwise); vy is
+  kept. Then the rebound of Block B.
+A drop with c not 0 goes off in the first behaviour step in which it is at rest. Its fuse 9000 runs
+as any. Not checked on recordings.
 
 ### The fire bottle
 
@@ -1242,6 +1272,19 @@ fire key is pressed again while they are out.
 | rarer walker | 33 | 45 / 25 | 0 / 100 | 5000 | 75 | 100 | 50 | |
 | herd walker | 100 | 45 / 25 | -1 (off when blocked) / 100 | 10000 | 75 | 100 | 50 | a herd |
 | flying walker | 100 | 0 / 0 | 25 / 100 | 20000 | 75 | 100 | 50 | flies (below) |
+| splitting walker | 33 | 45 / 25 | 0 / 100 | 10000 | 75 | 100 | 0 | 5 pieces at its blast (below) |
+| launched walker's walker | 100 | 0 / 0 | 25 / 100 | 20000 | 75 | 100 | 0 | made by the launched walker (below) |
+
+**The splitting walker (built, hardly tested).** A walker that makes pieces at its blast, as Block
+P's "Pieces": n 5, speed 35, spread 50 %, base 0, angle spread 60; each piece as Block P's pieces
+(step 4: it goes off at its first contact) but with D 60, S 100 and the fuse 10000. The fire key
+sets the walker off as the walker's. Not checked on recordings.
+
+**The launched walker (built, hardly tested).** Fired as the launcher's projectile (06, no wind)
+at the fixed power 32768 (50 hundredths), muzzle 14 px, fuse 20000. At its first contact (land or
+a character), or at a second fire press while it flies, it ends without a blast (D 0) and one
+walker (the row above) is made at its point with its speed; that walker then flies and walks as
+the walker, and the fire key sets it off as the walker's. Not checked on recordings.
 
 **The herd.** The number of herd walkers is chosen before the use (`in_herd`, given). The first is
 dropped at the fire press; each next one 25 frames later (24 when the first was dropped in the
@@ -1270,7 +1313,7 @@ blasts) exact in every frame of the recorded uses.
 - Per walker `w<i>_on`, `w<i>_x`, `w<i>_y`, `w<i>_vx`, `w<i>_vy`, `w<i>_dir`, `w<i>_fuse`,
   `w<i>_resting`, `w<i>_flying`, `w<i>_heading` (carried); `rng` (compared).
 
-## Block X: the digging tools (the cutter and the drill)
+## Block X: the digging tools (the cutter and the borer)
 
 Both run for a fixed time (5000 ms) after the fire press, carve the land as the character moves,
 and hurt characters next to the tool with a close hit (Block H, "The close hit"). The carved
@@ -1303,10 +1346,10 @@ shapes are not given as rules: the cases give the land after each frame that car
   Then the use ends as recorded and the retreat starts (09).
 - Recorded: 1637 of 1637 cutter frames exact.
 
-### The drill
+### The borer
 
 - The fire press (in a state that can fire) starts it in frame E + 1. At the start, a character
-  at rest gets vy = 1 (so it falls as it drills). The time is 5000.
+  at rest gets vy = 1 (so it falls as it bores). The time is 5000.
 - The character moves by 02's physics pass as a standing or falling character (no walking).
 - Each frame in its behaviour step: time -= 20; one draw r. It bites when floor(r / 65536) mod 16
   < 5, and always in its first frame. A bite: a draw r2: bx = x + ((r2 mod 65536) - 32768) * 3 -
@@ -1315,17 +1358,17 @@ shapes are not given as rules: the cases give the land after each frame that car
   hit: centre (bx, by), half widths 16 px and 16 px, damage 15, push (sign * ((sin 10922) * 30 /
   10), -((cos 10922) * 30 / 10)) (10922 = 60 degrees, rounded toward zero).
 - When the time is out it stands (03), the use ends and the retreat starts (09).
-- Recorded: 125 of 125 drill frames exact (bites and draws), 64 physics frames.
+- Recorded: 125 of 125 borer frames exact (bites and draws), 64 physics frames.
 
 ### Open (not chased)
 
-- The carved shapes; the cutter meeting a character in its way; the drill's push with the
-  setting that adds the character's speed; the drill over water.
+- The carved shapes; the cutter meeting a character in its way; the borer's push with the
+  setting that adds the character's speed; the borer over water.
 - The use's end after the tool stops (recorded gaps differ).
 
 ### Columns the cases need (group 4m-diggers)
 
-- `weapon` gains `cutter`, `drill`; per character `tool_time`, `cut_progress`, `cut_base`,
+- `weapon` gains `cutter`, `borer`; per character `tool_time`, `cut_progress`, `cut_base`,
   `cut_count` (carried); `hit_close`; `rng` (compared); the land after each carving frame.
 
 ## Block C: boxes and sickness
@@ -1391,6 +1434,93 @@ Recorded: every cloud frame exact (position, draws, the sick characters).
   row); per cloud `cl<i>_on`, `cl<i>_x`, `cl<i>_y`, `cl<i>_vx`, `cl<i>_vy`, `cl<i>_age`, `cl<i>_rate`
   (carried); per character `sick` (0/1) and `sick_dose`; `rng` (compared).
 - Header keys `box_weights`, `cloud_rise_first`.
+
+## The remaining weapons (not built yet)
+
+Every other weapon of the table needs behaviour of its own. One line each on what is missing:
+
+- shake: shakes every body on the map for a while; the shake and its draws.
+- slow orb: a ball flying straight at 6 px a frame for a short life, hitting what it meets; its
+  hit and push.
+- self-blast: the character goes off where it stands; the blast size, damage to itself, sickness.
+- water flyer: the flying walker in and out of the water; its speeds by medium and the take-off.
+- digging walker: walks, then digs down through land; the dig.
+- trap strike: the plane drops traps; how a dropped trap starts (one value differs from the
+  trap's).
+- digger strike: drops that dig into the land; the dig.
+- heavy drop strike: one slow, swaying drop; where it starts (no plane run).
+- heavy block: falls, goes off at each landing several times; the repeat rule.
+- even-out: shares the health between the sides; the rule. Known so far: the use puts up a line of text
+  (09). The sharing: open.
+- flame gun: sends flames along the aim while the key is held; rate, speeds, fuel.
+- poison walker: the walker that leaves a cloud; the cloud's start and the walker's steps.
+  Known so far: once its cloud timer has run out (or on the fire key), each frame it is out of
+  the water it makes one cloud (Block C) 4 px behind it (by its walking direction) and 4 px
+  below; the timer counts down 20 a frame. The key and the blast: open.
+- sea rise: raises the water and makes everyone sick; the rise. Known so far: it cannot be used while the
+  character is in the thruster, glider or spring rope state. The rise: open.
+- sky fall: blasts falling from the sky for a while; where and when they fall.
+- give up: the side gives up the turn and the game; what follows in the turn.
+- shield: the side's characters take no damage until its next turn; the rule.
+- seeking dart: a seeker with no target point; how it picks its target.
+- aim line: guns shoot without the aim jitter; when it is on. Known so far: it is a side
+  mark like light gravity; how it changes the jitter is open.
+- extra time: more time on the clock; how much and when. Known so far: unlike the other marks it
+  acts at once.
+- box rain: boxes drop on the map; where and what. Known so far: it acts at once, as extra time.
+
+### Quick step (built, hardly tested)
+
+A side mark like light gravity (09): the use sets it, a second use clears it, and it is cleared
+with the other marks at the end of the turn. Each character has a walk rate w (16.16, start 65536)
+and a walk count c (start 0). In every behaviour step in which the character is not walking
+(after the state rule), w = 65536 and c = 0. When a frame would make one walk step (03, step 7):
+- c = c + w; while c >= 65536: one walk step (03, "Walking"); if the state is then still walking,
+  c = c - 65536 and the loop goes on, else it stops;
+- then, if the side has the mark, w = w + 1966, kept within 65536 .. 131072.
+So without the mark it is exactly one step a frame; with it the walk speeds up over about 33
+frames to two steps a frame. Not checked on recordings.
+
+### The nudge (built, hardly tested)
+
+A close hit (Block H, the common rules) made when the use fires, with no damage: centre (x + f * 6
+px, y) from the character's position, half widths 12 px and 12 px, damage 0, push (f * ((sin a)
+* 30 / 10), -((cos a) * 30 / 10)), a = 45 degrees as a fraction of the 65536 turn (8192), integer
+products divided toward zero. Which frame after the press the hit comes in is open (the cases
+give it). Wait 0 in after_shot. Not checked on recordings.
+
+### The dive (built, hardly tested)
+
+The character itself is the body. Values: time 500 ms, D 30 (its blast), S 100, hit damage 30,
+hit push 100, hit angle 30 degrees.
+- Start (the frame the use fires): the time t = 500. The character's x and y lose their fractions
+  (whole pixels, toward minus infinity); with walls at the map's sides (01) they are kept 24 px
+  inside the map on every side, else, with a roof, only 24 px below the top. Its speed is set to
+  the unit direction of the aim (as the launcher's direction, 06 step 1), spin 0. State `dive`.
+- Each behaviour step in the state `dive`, with (x, y) the position at the start of the step and
+  (px, py) its whole pixels:
+  1. The direction (dx, dy) from the aim and the facing now (so up and down steer it), each part
+     made -65536, 0 or 65536 (below -32768, between, above 32768); if both are not 0, each is
+     multiplied by 3 and divided by 5 (toward zero). Its shape is the straight or the diagonal one.
+  2. If t is not 0, t = max(t - 20, 0). If t is still not 0: the shape is cut out of the land at
+     (px, py), then hit = whether the shape at (px, py) touches land (so while t runs it digs and
+     never hits land). If t is 0: hit = whether it touches land, then the shape is cut out there.
+     The shapes are not given as rules: the cases give the land after each such frame.
+  3. It moves: x = x + 16 * dx, y = y + 16 * dy.
+  4. A close hit (Block H, the common rules) with centre (x, y), half widths 24 px and 24 px,
+     damage 30, push (f * ((sin a) * 100 / 10), -((cos a) * 100 / 10)), a = 5461 (30 degrees),
+     f the facing.
+  5. If not hit: hit when x < -512 px or y < -512 px or x - 512 px > the map width (off the map).
+  6. Four draws of the second generator (the look only).
+  7. If the pixel row of y is at the water line + 8 or below (and the shape did not touch land
+     after the last cut): the speed becomes (16 * dx, 16 * dy) and the state drowning (08).
+  8. Else, if hit: a blast at (x, y) with D 30 and S 100 (07), the character loses all its
+     health and dies (08). One more condition ends it the same way: open.
+  Not checked on recordings.
+
+The three tools hiding, box view and doubled damage are used as light gravity (09): no body, wait
+0. Doubled damage then works as 09's "Doubled damage". Hiding and box view change nothing that
+the cases compare (not checked on recordings).
 
 ## Records
 

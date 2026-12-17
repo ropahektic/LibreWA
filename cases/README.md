@@ -28,8 +28,10 @@ group are numbered without gaps.
   character is still (10, Block M).
 - `4f-pieces/` (`z001` to `z004`, more to come) the other thrown and dropped bodies of 10, Block
   P; so far only dropped charges.
-- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a, 4b, 4e, 4f)
-  the land after the last row.
+- `4h-close/` (`h001` to `h020`) the swing: from the fire press until every character is still
+  (10, Block H).
+- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a, 4b, 4e, 4f,
+  4h) the land after the last row.
 
 ## File format
 
@@ -241,3 +243,12 @@ start columns. `weapon` and `p_kind` take the words of Block P.
 - So far four dropped charges, no pieces. Other weapons of Block P follow in this same group,
   a few runs each.
 - Every run starts on the row of the fire press.
+
+## Close hits (`4h-close/`)
+
+Columns as `4a-bouncer/` without the bouncer columns, plus per character `hit_close` (1 on the
+row of the frame in which the character was hit by the swing, compared). `weapon` takes the word
+`swing`.
+
+- All 20 runs are the swing, each from the fire press until every character is still; one swing
+  hits nobody. The chop follows with a few runs; the uppercut later.
