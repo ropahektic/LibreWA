@@ -185,7 +185,8 @@ When the turn ends in frame N (`in_turn_end` is 1 on row N; `has_turn` is 1 on r
 "shot flying" is cleared at the very end of frame N, like the pause let-go below. The "rope
 attached" mark is cleared at the same moment only when `turn_end_hold` is 0; with any other value
 it is kept (row N + 1 shows it still set). The turn can end while the character hangs on the rope
-(given by the case; no pause and no input event comes before it). Then, at the very end of frame N:
+(given by the case; no pause and no input event comes before it; this is every end other than
+the retreat's, 09 part 2). Then, at the very end of frame N:
 - `turn_end_hold` 0: a character that is moving (00) lets go and becomes tumbling, its speeds kept,
   its angle 0 (the rolling starts in the next pass); one that is not moving becomes standing.
 - `turn_end_hold` 1 to 3: one that is not moving becomes standing; one that is moving keeps the
@@ -331,9 +332,22 @@ shot goes at 27232 (up and to the right, about 30 degrees from straight up). Rop
 
 ## Losing the turn on the rope
 
+This is the retreat's end (09 part 2): a pause, then the turn end in a later frame; the character
+falls and lands. The other ends of the turn on the rope are a separate way ("Contacts end the
+turn's rope").
+
 When the turn becomes paused in frame N (`in_pause` is 1 on row N; `paused` is 0 on row N and 1 on
-row N + 1), a character still in the rope state lets go at the very end of frame N, after the rope
-keys and the off-map check: the rope is released and the state becomes falling (not rope_fall).
+row N + 1), what happens to a character still in the rope state depends on `turn_end_hold`:
+- 0: it lets go at the very end of frame N, after the rope keys and the off-map check: the rope
+  is released and the state becomes falling (not rope_fall) if it is moving (00), standing if it
+  is not (the rest of this section).
+- any other value (1 to 3 and 4 or more alike): a character with health left stays on the rope in
+  its rope state; only one with no health left is taken off as with 0. Not recorded.
+The same holds for every pause; but the pause after damage in a running turn (09 part 4) never
+comes while the character with the turn is on the rope or another tool, so on the rope only the
+retreat's end pauses.
+
+With 0, the details: the rope is released and the state becomes falling (not rope_fall).
 The speeds are those after the rope keys; the rope angle is kept; the fall-hurt value takes the
 settings' fall-damage value (03, leaving the rope's state). From frame N + 1 the character flies
 under 02 as a falling character, so its first contact is a landing-group contact. If the jump

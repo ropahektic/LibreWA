@@ -68,8 +68,9 @@ frame's movement could see. So with up held and a select to the rope, the rope's
 floor comes first and the aim step after it. How the 98 late selects show on their row is not
 checked by a case.
 **Late selects.** The 98 late ones are not input: the turn logic selects a weapon itself, after the
-character's step of that frame, and in the recordings this happened after a fire event or at the
-end of a weapon's use. That description is not shown to pick out every late select without
+character's step of that frame, and in the recordings this happened after a fire event, at the
+end of a weapon's use, or at a turn start when the start wait ran out by its own time (09, "Turn
+start": the team's weapon of its last turn is selected again). That description is not shown to pick out every late select without
 exception, so do not build a rule on it. The cases give the two kinds apart: `in_select` counts
 only the selects that come first, `in_select_late` the late ones (05). (The earlier 1g files counted both
 in `in_select`.) Seen so far (not a rule): t024 frame 36386 and t094 frame 21933 are late selects,

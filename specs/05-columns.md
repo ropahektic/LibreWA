@@ -28,6 +28,10 @@ rule says so, otherwise they are read from the next row.
 | walk_delay | walk-delay option (negative = on) | 0 | 03 |
 | top_border | top-border option (the byte the rule reads; 0 = off) | 0 | 01 |
 | roof_a, roof_b | the two conditions the top border also needs (cave map, border option) | 0 or 1, 0 | 01 |
+| g<k>_team | the team of grave k, numbered as `c<k>_team`: the team of the character whose death made it. When that character is not among the run's characters, 0 (unknown). The value is a best guess from the recording (the character that left the run nearest to the grave), not a recorded fact; one recorded grave disagrees with the death in its run. It matters only for the place of the grave's behaviour step among the teams (08), and that step only sets the activity count, the water mark and the removal at the kill line, which no other body's step of the same frame reads in any recorded case; so with 0 any place gives the same rows (all such runs exact with the first team's place) | | 08 |
+| start_wait | the start wait's length in seconds (09; proposed, not exported yet) | 5 or 10 seen | 09 |
+| use_freezes_clock | 1: the turn clock is frozen while `weapon_in_use` is 1 (09; proposed, not exported yet) | 1 (0 in an older game) | 09 |
+| gravity_now (row column, proposed) | the gravity of the row's frame, when a turn effect (09, "Effects that last a turn") ends inside the run; otherwise the header `gravity` holds for every row. 1 of the 17 settle runs with half gravity needs it (b459) | 15728 or 7864 | 09 |
 
 ## Row columns
 
