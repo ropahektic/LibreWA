@@ -15,9 +15,10 @@ const FLOW: [&str; 5] =
     ["phase", "turn_clock", "retreat_clock", "start_wait_clock", "char_on_turn"];
 
 /// All the other columns that the flow of the turn decides.
-const REST_OF_TURN: [&str; 17] = [
+const REST_OF_TURN: [&str; 18] = [
     "start_wait_on",
     "activity",
+    "bar_order",
     "gravity_now",
     "shown_health",
     "has_turn",

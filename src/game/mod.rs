@@ -283,6 +283,11 @@ impl Game {
         self.flow.accounts.shown_health(number)
     }
 
+    /// The teams of each side in the order in which their bars are shown, from the top.
+    pub fn bars(&self) -> &[Vec<usize>] {
+        self.flow.accounts.bars()
+    }
+
     /// The teams that still have somebody alive. Once the game is over they are the winners, and none
     /// means a draw.
     pub fn teams_left(&self) -> Vec<usize> {

@@ -34,6 +34,10 @@ impl Bars {
         Bars { sides }
     }
 
+    pub fn sides(&self) -> &[Vec<usize>] {
+        &self.sides
+    }
+
     /// Lets two neighbours change places if some are out of order: two teams of a side, or else two whole
     /// sides. Says whether it did.
     pub fn swap_next(&mut self, counts: &[i32]) -> bool {

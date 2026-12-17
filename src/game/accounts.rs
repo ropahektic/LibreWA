@@ -107,6 +107,10 @@ impl Accounts {
         self.shown_health[number]
     }
 
+    pub fn bars(&self) -> &[Vec<usize>] {
+        self.bars.sides()
+    }
+
     pub fn next_death(&self) -> Option<usize> {
         self.next_death
     }

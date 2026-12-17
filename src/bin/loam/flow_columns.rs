@@ -144,6 +144,7 @@ impl Start<'_> {
         let number = match name {
             "frame" => game.world().frame,
             "phase" => return Some(word_for_phase(phase).to_string()),
+            "bar_order" => return Some(words_for_bars(game.bars())),
             "turn_clock" => game.clock() * MILLISECONDS_PER_FRAME,
             "retreat_clock" => match phase {
                 Phase::Retreat { frames_left } => frames_left * MILLISECONDS_PER_FRAME,
@@ -203,6 +204,15 @@ pub fn value_of_event(column: &Column, orders: &[Orders]) -> String {
     count.to_string()
 }
 
+/// The sides from the top, with a comma between them, and the teams of each with a slash.
+fn words_for_bars(sides: &[Vec<usize>]) -> String {
+    let of_side = |teams: &Vec<usize>| {
+        let numbers: Vec<String> = teams.iter().map(|team| (team + 1).to_string()).collect();
+        numbers.join("/")
+    };
+    sides.iter().map(of_side).collect::<Vec<_>>().join(",")
+}
+
 fn word_for_phase(phase: Phase) -> &'static str {
     match phase {
         Phase::BetweenTurns | Phase::GameOver => "between",
@@ -210,5 +220,16 @@ fn word_for_phase(phase: Phase) -> &'static str {
         Phase::Running => "turn",
         Phase::Retreat { .. } => "retreat",
         Phase::DamagePause | Phase::RetreatOver => "settle_pause",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bars_are_written_by_side_with_teams_that_count_from_1() {
+        assert_eq!(words_for_bars(&[vec![1, 2], vec![0, 3]]), "2/3,1/4");
+        assert_eq!(words_for_bars(&[vec![1], vec![0]]), "2,1");
     }
 }
