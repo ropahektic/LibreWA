@@ -143,7 +143,7 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         if let Some(known) = known {
             character.aim_pauses = known.aim_pauses;
             character.shot_weapon = known.shot_weapon;
-            character.about_to_shoot = known.about_to_shoot;
+            character.wait_before_shot = known.wait_before_shot;
             character.wait_after_shot = known.wait_after_shot;
             character.frames_dying = known.frames_dying;
         }

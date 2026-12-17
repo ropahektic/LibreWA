@@ -31,11 +31,6 @@ pub(crate) fn is_key(controls: &Controls, selection: Option<&Selection>) -> bool
     selection.is_some() || Controls { fire_release: false, ..*controls } != Controls::NONE
 }
 
-/// Whether a finished shot was the last one of its weapon. No weapon with several shots is known yet.
-pub(crate) fn was_last_shot(_weapon: Weapon) -> bool {
-    true
-}
-
 /// What follows the use of a weapon for which the settings say nothing. All weapons that do damage end
 /// the attack part of the turn. Nobody says which of the described ones do none, nor how long a retreat
 /// any weapon has of its own.

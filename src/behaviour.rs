@@ -8,9 +8,8 @@ use crate::contact::direction_of_motion;
 use crate::controls::{receive_weapon, Orders, Situation, TurnStart, Vertical, Weapon};
 use crate::fixed::Fixed;
 use crate::jumping::take_off;
-use crate::launcher;
+use crate::launcher::{self, Shot};
 use crate::obstacles::Bystander;
-use crate::projectile::Projectile;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
 use crate::rules::{Rules, TurnEndHold};
@@ -31,7 +30,7 @@ const HARD_LANDING_IS_OVER: Fixed = Fixed::from_units(44136);
 /// What a character may do that reaches beyond itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Deed {
-    Shoots(Projectile),
+    Shoots(Shot),
     /// It goes off, and is gone.
     Dies,
     /// It is gone in the water, without a blast or a grave.
@@ -100,8 +99,12 @@ fn take_time(character: &mut Character) -> Option<Deed> {
             None
         }
         State::ShotDone => {
-            // One shot per turn. A weapon with more to come would stay raised.
-            character.stand();
+            if character.shots_left > 0 {
+                // There is more to come, and the weapon stays raised.
+                character.enter(State::Aiming);
+            } else {
+                character.stand();
+            }
             None
         }
         State::Dying => {
@@ -170,13 +173,15 @@ fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Ru
 pub(crate) fn raise_weapon(character: &mut Character, situation: &Situation, rules: &Rules) {
     let from_rest = matches!(character.state, State::Standing | State::Waiting | State::StopPause);
     match situation.weapon {
-        Weapon::Thrown(record) => character.raise_thrown(record),
         Weapon::Rope if from_rest => {
             character.aim = character.aim.settled(rules.rope.aim_floor);
             character.enter(State::Aiming);
         }
         Weapon::Described(weapon) => character.raise_described(&weapon),
-        _ => character.enter(State::Aiming),
+        weapon => match weapon.aim_range() {
+            Some(range) => character.raise_within(range),
+            None => character.enter(State::Aiming),
+        },
     }
 }
 
@@ -198,9 +203,12 @@ fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rul
     }
     let (lowest, highest) = match situation.weapon {
         Weapon::Rope => (rules.rope.aim_floor, GroundAim::STRAIGHT_UP),
-        Weapon::Thrown(record) => (GroundAim::STRAIGHT_DOWN, record.highest_aim),
+
         Weapon::Described(weapon) => return weapon.move_aim(character, key),
-        Weapon::None | Weapon::JumpWeapon | Weapon::Other => return,
+        weapon => match weapon.aim_range() {
+            Some(range) => range,
+            None => return,
+        },
     };
     if !is_using_weapon && character.state != State::Aiming {
         raise_weapon(character, situation, rules);

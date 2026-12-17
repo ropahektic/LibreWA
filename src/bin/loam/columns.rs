@@ -4,10 +4,8 @@ use crate::case::parse_number;
 use crate::rope_columns::rope_value;
 use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
-use loam::launcher::ShotWeapon;
 use loam::other_weapon::AimPauses;
 use loam::walking::Walk;
-use loam::weapon_record::LAUNCHER;
 use loam::{
     Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, OtherWeapon,
     Selection, Situation, State, ThrowSettings, TurnStart, Vector, Weapon, WeaponRecord,
@@ -173,8 +171,9 @@ impl<'a> Row<'a> {
             aim_pauses: AimPauses::default(),
             power: Fixed::from_units(self.number_or("power", 0)?),
             throw_settings: self.throw_settings()?,
-            shot_weapon: ShotWeapon::Thrown(LAUNCHER),
-            about_to_shoot: false,
+            shot_weapon: Weapon::LAUNCHER,
+            wait_before_shot: 0,
+            shots_left: 0,
             wait_after_shot: 0,
             frames_dying: 0,
             weapon_in_use: self.weapon_in_use()?,

@@ -39,8 +39,10 @@ pub(super) fn select_weapon(character: &mut Character, situation: &mut Situation
     if character.state == State::Aiming {
         character.aim = match weapon {
             Weapon::Described(weapon) => weapon.settle(character.aim),
-            Weapon::Thrown(record) => character.aim.min(record.highest_aim),
-            _ => character.aim,
+
+            weapon => weapon
+                .aim_range()
+                .map_or(character.aim, |(lowest, highest)| character.aim.max(lowest).min(highest)),
         };
     }
     if let Some(aim) = aim {
@@ -50,6 +52,9 @@ pub(super) fn select_weapon(character: &mut Character, situation: &mut Situation
 
 /// What every select does to the aim, also when the game itself hands over the weapon.
 pub(crate) fn receive_weapon(character: &mut Character, weapon: &Weapon) {
+    if *weapon != Weapon::None {
+        character.shots_left = weapon.shots_per_use();
+    }
     if let Weapon::Described(weapon) = weapon {
         character.aim = weapon.aim_at_select(character.aim);
     }

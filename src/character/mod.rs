@@ -10,14 +10,14 @@ pub use state::{Group, State};
 
 use crate::aim::GroundAim;
 use crate::angle::Angle;
+use crate::controls::Weapon;
 use crate::fixed::Fixed;
-use crate::launcher::ShotWeapon;
 use crate::other_weapon::{AimPauses, OtherWeapon};
 use crate::rope::RopeGear;
 use crate::unrecorded::THROW_SETTINGS_AT_START;
 use crate::vector::Vector;
 use crate::walking::Walk;
-use crate::weapon_record::{ThrowSettings, WeaponRecord, LAUNCHER};
+use crate::weapon_record::ThrowSettings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Facing {
@@ -116,9 +116,11 @@ pub struct Character {
     pub throw_settings: ThrowSettings,
     /// What the latest shot from the ground was begun with. The weapon in hand may be gone before the
     /// shot is over.
-    pub shot_weapon: ShotWeapon,
-    /// The first of the two frames of firing has passed.
-    pub about_to_shoot: bool,
+    pub shot_weapon: Weapon,
+    /// So many frames of firing are left before the one in which the shot leaves.
+    pub wait_before_shot: i32,
+    /// How many shots are left of a weapon that has several in one use.
+    pub shots_left: i32,
     /// So many more frames than one it stays as it is after the shot.
     pub wait_after_shot: i32,
     /// How long it has been dying.
@@ -162,8 +164,9 @@ impl Character {
             aim_pauses: AimPauses::default(),
             power: Fixed::ZERO,
             throw_settings: THROW_SETTINGS_AT_START,
-            shot_weapon: ShotWeapon::Thrown(LAUNCHER),
-            about_to_shoot: false,
+            shot_weapon: Weapon::LAUNCHER,
+            wait_before_shot: 0,
+            shots_left: 0,
             wait_after_shot: 0,
             frames_dying: 0,
             weapon_in_use: false,
@@ -287,15 +290,15 @@ impl Character {
         self.clock = Some(Clock::start(clock));
     }
 
-    /// Starts aiming a thrown weapon, if the character does not aim yet.
-    pub fn raise_thrown(&mut self, record: &WeaponRecord) {
+    /// Starts aiming a weapon that can be aimed between these two, if the character does not aim yet.
+    pub fn raise_within(&mut self, (lowest, highest): (GroundAim, GroundAim)) {
         if self.state != State::Aiming {
-            self.aim = self.aim.settled_within(GroundAim::STRAIGHT_DOWN, record.highest_aim);
+            self.aim = self.aim.settled_within(lowest, highest);
             self.enter(State::Aiming);
         }
     }
 
-    /// The same for a weapon that may have a range and steps of its own.
+    /// The same for a weapon that may have steps of its own too.
     pub fn raise_described(&mut self, weapon: &OtherWeapon) {
         if self.state != State::Aiming {
             self.aim = weapon.settle(self.aim);
@@ -344,7 +347,7 @@ impl Character {
         }
         match state {
             State::Aiming | State::Charging => self.power = Fixed::ZERO,
-            State::Firing => self.about_to_shoot = false,
+            State::Firing => self.wait_before_shot = 1,
             State::Dying => self.frames_dying = 0,
             _ => {}
         }

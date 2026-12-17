@@ -6,13 +6,16 @@ use crate::behaviour::{self, Deed};
 use crate::blast::Blast;
 use crate::bodies::{Bodies, Body};
 use crate::character::{Character, State};
-use crate::controls::{self, Orders};
+use crate::controls::{self, Orders, Weapon};
 use crate::flight;
 use crate::land::Land;
+use crate::launcher::Shot;
 use crate::projectile::{Fate, Projectile};
 use crate::random::Random;
 use crate::rules::Rules;
+use crate::twin_gun::{self, first_in_line, Impact};
 use crate::unrecorded::FRAME_OF_DEATH_DRAW;
+use crate::vector::Vector;
 
 /// What using a weapon, a shot that leaves somebody on the ground, and a blast draw from the random numbers.
 /// Nothing in the game depends on these: they only move on what comes later.
@@ -39,6 +42,8 @@ pub struct World {
     /// What went off in the latest frame. Nothing in the game depends on it: it is for those who
     /// watch.
     pub blasts: Vec<Blast>,
+    /// Where the shots of the twin gun ended in the latest frame, for the same people.
+    pub impacts: Vec<Impact>,
     /// Who used a weapon in the latest frame without any shot states, from the rope or a jump. This
     /// too is only for those who watch.
     pub used_at_once: Vec<usize>,
@@ -74,6 +79,7 @@ impl World {
             random: Random::default(),
             unrest: 0,
             blasts: Vec::new(),
+            impacts: Vec::new(),
             used_at_once: Vec::new(),
             losses: Vec::new(),
         }
@@ -220,7 +226,9 @@ impl World {
         let character = &mut self.bodies.characters[number];
         let was_using_weapon = character.state.is_using_weapon();
         let fired = controls::obey(character, orders, &self.rules);
-        if fired.used_weapon || !was_using_weapon && character.state.is_using_weapon() {
+        let uses_weapon =
+            fired.used_weapon || !was_using_weapon && character.state.is_using_weapon();
+        if uses_weapon && matches!(orders.situation.weapon, Weapon::Thrown(_)) {
             self.random.skip(DRAWS_OF_PRESS, self.frame);
         }
         self.bodies.regroup(number);
@@ -248,14 +256,35 @@ impl World {
         self.note_losses(number);
         self.bodies.regroup(number);
         match deed {
-            Some(Deed::Shoots(projectile)) => {
+            Some(Deed::Shoots(Shot::Body(projectile))) => {
                 self.random.skip(DRAWS_OF_SHOT, self.frame);
                 self.bodies.add_projectile(projectile);
             }
+            Some(Deed::Shoots(Shot::Line(direction))) => self.shoot_line(number, direction),
             Some(Deed::Dies) => self.end_life(number),
             Some(Deed::Sinks) => self.bodies.remove_character(number),
             None => {}
         }
+    }
+
+    /// A shot of the twin gun: a hole where it ends, and then whoever is near is hurt.
+    fn shoot_line(&mut self, shooter: usize, direction: Vector) {
+        self.random.skip(twin_gun::DRAWS_OF_SHOT, self.frame);
+        let Some(impact) = first_in_line(&self.bodies, shooter, direction, &self.land) else {
+            self.random.skip(twin_gun::DRAWS_OF_MISS, self.frame);
+            return;
+        };
+        twin_gun::dig_hole(impact.place, self.rules.damage_factor, &mut self.land);
+        for number in self.bodies.moving_characters().collect::<Vec<_>>() {
+            let character = &mut self.bodies.characters[number];
+            let is_shooter = number == shooter;
+            let damage =
+                twin_gun::strike(character, is_shooter, impact.place, direction, &self.rules);
+            self.random.skip(draws_of_hit(damage), self.frame);
+            self.note_losses(number);
+            self.bodies.regroup(number);
+        }
+        self.impacts.push(impact);
     }
 
     /// The character goes off and leaves a grave. The blast may set others going, who then come
@@ -289,6 +318,7 @@ impl World {
     /// Lets every projectile fly on, sink or go off.
     fn run_projectiles(&mut self) {
         self.blasts.clear();
+        self.impacts.clear();
         for index in 0..self.bodies.order.len() {
             let Body::Projectile(projectile) = &mut self.bodies.order[index] else {
                 continue;

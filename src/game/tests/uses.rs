@@ -261,3 +261,47 @@ fn from_the_rope_a_use_leaves_the_retreat_of_the_rope_at_least() {
     let used = game.advance(&select(Weapon::Described(QUICK_WEAPON))).advance(&keys(FIRE));
     assert_eq!(used.phase(), Phase::Retreat { frames_left: 150 });
 }
+
+/// A shot of the twin gun from its press on, up to the frame in which the shooter is free again.
+fn shoot_twin_gun(game: Game) -> Game {
+    let shooting = game.advance(&keys(FIRE));
+    assert_eq!(player(&shooting).state, State::Firing);
+    until(shooting, |game| !player(game).weapon_in_use)
+}
+
+#[test]
+fn between_two_shots_of_the_twin_gun_the_player_is_free_and_the_clock_waits_for_the_world() {
+    let mut game = in_later_turn(&[0, 1]).advance(&select(Weapon::TwinGun));
+    let clock = game.clock();
+    // It goes straight up and meets nothing, and 58 frames after the press nobody is busy any more.
+    game.world.character_mut(0).aim = GroundAim::STRAIGHT_UP;
+    let between = shoot_twin_gun(game);
+    assert_eq!((between.phase(), between.weapon()), (Phase::Running, Weapon::TwinGun));
+    assert_eq!((player(&between).state, between.clock()), (State::Aiming, clock));
+    // The frame before was the last active one.
+    let still = play(between, NOTHING, 11);
+    assert_eq!((still.world().is_settled(), still.clock()), (true, clock));
+    assert_eq!(still.clone().advance(&NOTHING).clock(), clock - 1);
+    let walked = play(still, keys(RIGHT), 30);
+    assert!(player(&walked).position.x > Fixed::from_pixels(100));
+    let after = shoot_twin_gun(walked);
+    assert_eq!(
+        (after.phase(), after.weapon()),
+        (Phase::Retreat { frames_left: 150 }, Weapon::None)
+    );
+    assert_eq!(player(&after).state, State::Standing);
+}
+
+#[test]
+fn damage_of_the_first_shot_of_two_is_dealt_with_before_the_clock_runs_again() {
+    let mut game = in_later_turn(&[0, 1]).advance(&select(Weapon::TwinGun));
+    let clock = game.clock();
+    game.world.character_mut(0).aim = GroundAim::LEVEL;
+    let between = shoot_twin_gun(game);
+    assert_eq!(between.world().character(1).health, 75);
+    let paused = until(between, is_paused);
+    let resumed = until(paused, |game| !is_paused(game));
+    assert_eq!((resumed.phase(), resumed.clock()), (Phase::Running, clock));
+    assert_eq!((resumed.shown_health(1), resumed.weapon()), (75, Weapon::TwinGun));
+    assert_eq!(resumed.advance(&NOTHING).clock(), clock - 1);
+}

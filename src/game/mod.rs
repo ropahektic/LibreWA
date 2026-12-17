@@ -18,7 +18,7 @@ use crate::bodies::Bodies;
 use crate::character::{Character, State};
 use crate::controls::{Controls, Orders, Selection, Situation, TurnStart, Weapon};
 use crate::fixed::Fixed;
-use crate::unrecorded::{is_key, was_last_shot, SELECTS_COUNT_IN_RETREAT};
+use crate::unrecorded::{is_key, SELECTS_COUNT_IN_RETREAT};
 use crate::world::{World, FRAMES_TO_SETTLE};
 pub use accounts::TeamLoss;
 use accounts::{Accounts, Work};
@@ -175,6 +175,9 @@ struct Flow {
     clock: i32,
     weapon: Option<Selection>,
     shot: Option<Shot>,
+    /// The weapon has more shots, and what the latest one has done is not dealt with yet. The clock waits
+    /// for that.
+    is_between_shots: bool,
     /// The player has skipped the rest of its turn, which is a use that ends the turn in the next frame.
     is_skipping: bool,
     accounts: Accounts,
@@ -207,6 +210,7 @@ impl Game {
             clock: 0,
             weapon: None,
             shot: None,
+            is_between_shots: false,
             is_skipping: false,
             teams: vec![Team::default(); teams],
             careers: world.characters().map(begin_career).collect(),
@@ -473,7 +477,9 @@ impl Flow {
             return None;
         }
         let Shot { weapon, has_left } = self.shot.take()?;
-        (has_left && was_last_shot(weapon))
+        // With more shots to come, the weapon stays in hand and the turn goes on.
+        self.is_between_shots = has_left && character.shots_left > 0;
+        (has_left && !self.is_between_shots)
             .then(|| Use { sequel: self.rules.sequel_of(weapon), from_rope: false })
     }
 
@@ -494,7 +500,8 @@ impl Flow {
         match &mut self.phase {
             Phase::Retreat { frames_left } => *frames_left -= 1,
             Phase::Running => {
-                let stands_still = self.rules.use_freezes_clock && self.is_busy(world);
+                let waits_for_player = self.is_busy(world) || self.is_between_shots;
+                let stands_still = self.rules.use_freezes_clock && waits_for_player;
                 if !use_is_over && !stands_still {
                     self.clock = (self.clock - 1).max(0);
                 }
@@ -537,7 +544,8 @@ impl Flow {
         if let Some(player) = self.player {
             orders[player].situation.turn_ends = true;
         }
-        (self.weapon, self.shot, self.is_skipping) = (None, None, false);
+        (self.weapon, self.shot) = (None, None);
+        (self.is_skipping, self.is_between_shots) = (false, false);
         self.phase = Phase::BetweenTurns;
 
         world.settle_in(self.frames_after_turn(world));
@@ -608,6 +616,7 @@ impl Flow {
                 self.phase = Phase::DamagePause;
                 self.order_pause(orders);
             }
+            Phase::Running => self.is_between_shots = false,
             Phase::DamagePause => self.go_on_in_pause(world),
             Phase::BetweenTurns => self.go_on_between_turns(world, orders),
             _ => {}
@@ -624,6 +633,7 @@ impl Flow {
     fn go_on_in_pause(&mut self, world: &mut World) {
         if self.settle_next(world) == Work::Nothing {
             self.phase = Phase::Running;
+            self.is_between_shots = false;
         }
     }
 

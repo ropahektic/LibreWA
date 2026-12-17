@@ -287,6 +287,14 @@ impl Bodies {
         self.order.iter().filter_map(solid).collect()
     }
 
+    /// The numbers of the characters in the world, in the order in which they move.
+    pub(crate) fn moving_characters(&self) -> impl Iterator<Item = usize> + '_ {
+        self.order.iter().filter_map(|body| match body {
+            Body::Character(number) => Some(*number),
+            _ => None,
+        })
+    }
+
     /// Where the characters in the world are, for a projectile to run into.
     pub(crate) fn character_positions(&self) -> Vec<Vector> {
         let place_of = |body: &Body| match body {

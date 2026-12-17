@@ -14,6 +14,7 @@ use crate::projectile::Projectile;
 use crate::rope::keys::let_go;
 use crate::rope::shot::fire;
 use crate::rules::Rules;
+use crate::twin_gun;
 use crate::weapon_record::{self, Throw, WeaponRecord};
 use select::select_weapon;
 
@@ -84,6 +85,7 @@ pub enum Weapon {
     Rope,
     /// A weapon that sends off a body, with the record of that body.
     Thrown(&'static WeaponRecord),
+    TwinGun,
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
     /// Any other weapon, as far as somebody describes it.
@@ -95,6 +97,24 @@ pub enum Weapon {
 impl Weapon {
     pub const LAUNCHER: Weapon = Weapon::Thrown(weapon_record::LAUNCHER);
     pub const BOUNCER: Weapon = Weapon::Thrown(weapon_record::BOUNCER);
+
+    /// How low and how high it can be aimed, for one that up and down aim in notches.
+    pub(crate) fn aim_range(self) -> Option<(GroundAim, GroundAim)> {
+        match self {
+            Weapon::Thrown(record) => Some((GroundAim::STRAIGHT_DOWN, record.highest_aim)),
+            Weapon::TwinGun => Some((GroundAim::STRAIGHT_DOWN, GroundAim::STRAIGHT_UP)),
+            _ => None,
+        }
+    }
+
+    /// How often it shoots before its use is over, for one that does so more than once. The player can
+    /// move and aim in between.
+    pub(crate) fn shots_per_use(self) -> i32 {
+        match self {
+            Weapon::TwinGun => twin_gun::SHOTS_PER_USE,
+            _ => 0,
+        }
+    }
 }
 
 /// A weapon that the player takes in hand.

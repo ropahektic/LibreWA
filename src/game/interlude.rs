@@ -80,6 +80,7 @@ impl Game {
             clock: interlude.clock,
             weapon: None,
             shot: None,
+            is_between_shots: false,
             is_skipping: false,
             teams: teams.collect(),
             careers: careers.collect(),

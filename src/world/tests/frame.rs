@@ -85,8 +85,8 @@ fn characters_act_by_number_and_not_by_place() {
         World::new(Rules::default(), flat_floor(), [100, 200].map(standing_at).to_vec());
     for (number, place) in [(0, 2), (1, 1)] {
         let shooter = world.character_mut(number);
-        (shooter.state, shooter.about_to_shoot, shooter.place_in_order) =
-            (State::Firing, true, place);
+        (shooter.state, shooter.wait_before_shot, shooter.place_in_order) =
+            (State::Firing, 0, place);
     }
     world.bodies.sort_by_place();
     assert_eq!(world.bodies.order, [Body::Character(1), Body::Character(0)]);
@@ -100,7 +100,7 @@ fn a_thrown_shooter_moves_behind_its_shot_only_if_it_changes_its_group() {
     let characters = [100, 200].map(standing_at).to_vec();
     let mut world = World::new(Rules::default(), flat_floor(), characters);
     let shooter = world.character_mut(0);
-    (shooter.state, shooter.about_to_shoot) = (State::Firing, true);
+    (shooter.state, shooter.wait_before_shot) = (State::Firing, 0);
     let mut world = world.advance(&[Orders::default(); 2]);
     let places = |world: &World| [0, 1].map(|number| world.character(number).place_in_order);
     assert_eq!(places(&world), [1, 2]);
