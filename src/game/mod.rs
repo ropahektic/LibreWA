@@ -8,6 +8,7 @@
 //! and water that rises are not there yet: both belong before the next turn is set up.
 
 mod accounts;
+mod bars;
 mod interlude;
 mod order;
 mod panel;
@@ -197,6 +198,7 @@ impl Game {
         };
         let flow = Flow {
             order: SideOrder::at_start(teams, &rules),
+            accounts: Accounts::at_start(&world, teams, &rules),
             rules,
             phase: Phase::BetweenTurns,
             next_turn_is_due: false,
@@ -206,7 +208,6 @@ impl Game {
             weapon: None,
             shot: None,
             is_skipping: false,
-            accounts: Accounts::at_start(&world, teams),
             teams: vec![Team::default(); teams],
             careers: world.characters().map(begin_career).collect(),
             full_gravity: world.rules.gravity,
@@ -613,9 +614,15 @@ impl Flow {
         }
     }
 
+    /// Deals with one thing that the turn has left.
+    fn settle_next(&mut self, world: &mut World) -> Work {
+        let is_out: Vec<bool> = self.teams.iter().map(|team| team.is_out).collect();
+        self.accounts.settle_next(world, self.team, &is_out)
+    }
+
     /// Once there is nothing left to deal with, the turn goes on.
     fn go_on_in_pause(&mut self, world: &mut World) {
-        if self.accounts.settle_next(world, self.team) == Work::Nothing {
+        if self.settle_next(world) == Work::Nothing {
             self.phase = Phase::Running;
         }
     }
@@ -629,7 +636,7 @@ impl Flow {
     /// The damage and the deaths come first. Then one still frame belongs to the sick and the next one to
     /// the new turn, unless the sickness has left something to show.
     fn go_on_between_turns(&mut self, world: &mut World, orders: &mut [Orders]) {
-        if self.accounts.settle_next(world, self.team) != Work::Nothing {
+        if self.settle_next(world) != Work::Nothing {
             return;
         }
         if self.is_decided(world) {

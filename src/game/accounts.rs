@@ -3,12 +3,12 @@
 //!
 //! Rules: specs/09-turn.md, part 4; who dies first in 08.
 
+use super::bars::Bars;
 use super::panel::HealthPanel;
-use super::Interlude;
+use super::{Interlude, TurnRules};
 use crate::character::State;
 use crate::unrecorded::{is_first_display, ACTIVE_FRAMES_AFTER_DISPLAY};
 use crate::world::{Loss, World};
-use std::cmp::Reverse;
 
 /// For so long everybody can read what the damage was. Nothing shortens it.
 const FRAMES_OF_MESSAGE: i32 = 100;
@@ -49,8 +49,9 @@ pub struct Accounts {
     has_displayed: bool,
     /// The most that any team has had so far, with the damage that was not shown yet.
     largest_total: i32,
-    /// The teams in the order in which the bars of their health are shown, the healthiest first.
-    ranking: Vec<usize>,
+    /// How many there are.
+    teams: usize,
+    bars: Bars,
     /// For so many frames the world stays active after damage was shown.
     active_for: i32,
     /// The character that begins to die in the next frame.
@@ -59,11 +60,10 @@ pub struct Accounts {
 
 impl Accounts {
     /// At the start of a game with so many teams.
-    pub fn at_start(world: &World, teams: usize) -> Accounts {
+    pub fn at_start(world: &World, teams: usize, rules: &TurnRules) -> Accounts {
         let health = health_of_all(world);
         let totals = health_of_teams(teams, &health, world);
-        let mut ranking: Vec<usize> = (0..teams).collect();
-        ranking.sort_by_key(|&team| Reverse(totals[team]));
+        let nobody_is_out = vec![false; teams];
         Accounts {
             panel: HealthPanel::default(),
             shown_health: health.clone(),
@@ -72,19 +72,18 @@ impl Accounts {
             is_sickness: false,
             has_displayed: false,
             largest_total: largest_of(&totals),
-            ranking,
+            bars: Bars::in_order(&counts_of_teams(&totals, &nobody_is_out), rules),
+            teams,
             active_for: 0,
             next_death: None,
         }
     }
 
     /// In a game that is taken up between two turns.
-    pub fn taken_up(world: &World, interlude: &Interlude) -> Accounts {
+    pub fn taken_up(world: &World, interlude: &Interlude, rules: &TurnRules) -> Accounts {
         let health = health_of_all(world);
         let open_damage = interlude.characters.iter().map(|character| character.open_damage);
-        let mut ranking: Vec<usize> = (0..interlude.teams.len()).collect();
-        // A team without a bar has nobody left.
-        ranking.sort_by_key(|&team| interlude.teams[team].bar_place.unwrap_or(usize::MAX));
+        let places: Vec<_> = interlude.teams.iter().map(|team| team.bar_place).collect();
         Accounts {
             panel: HealthPanel::midway(),
             shown_health: health.iter().zip(open_damage).map(|(now, open)| now + open).collect(),
@@ -93,14 +92,15 @@ impl Accounts {
             is_sickness: false,
             has_displayed: interlude.has_displayed,
             largest_total: interlude.largest_total,
-            ranking,
+            bars: Bars::at_places(&places, rules),
+            teams: interlude.teams.len(),
             active_for: 0,
             next_death: None,
         }
     }
 
     fn totals(&self, health: &[i32], world: &World) -> Vec<i32> {
-        health_of_teams(self.ranking.len(), health, world)
+        health_of_teams(self.teams, health, world)
     }
 
     pub fn shown_health(&self, number: usize) -> i32 {
@@ -169,7 +169,12 @@ impl Accounts {
 
     /// Takes one step: all damage at once, then one swap after the other, then one death after the other.
     /// Each of them keeps the world busy, so that the next step has to wait until it is over.
-    pub fn settle_next(&mut self, world: &mut World, team_in_play: usize) -> Work {
+    pub fn settle_next(
+        &mut self,
+        world: &mut World,
+        team_in_play: usize,
+        is_out: &[bool],
+    ) -> Work {
         if self.any_open_damage(world) {
             if !self.panel.is_ready() {
                 return Work::PanelComes;
@@ -178,9 +183,7 @@ impl Accounts {
             return Work::Damage;
         }
         let totals = self.totals(&self.shown_health, world);
-        let is_out_of_order = |pair: &[usize]| totals[pair[0]] < totals[pair[1]];
-        if let Some(upper) = self.ranking.windows(2).position(is_out_of_order) {
-            self.ranking.swap(upper, upper + 1);
+        if self.bars.swap_next(&counts_of_teams(&totals, is_out)) {
             world.hold_for(FRAMES_OF_SWAP);
             return Work::Swap;
         }
@@ -243,6 +246,13 @@ fn largest_of(totals: &[i32]) -> i32 {
 
 fn health_of_all(world: &World) -> Vec<i32> {
     world.characters().map(|character| character.health).collect()
+}
+
+/// What counts for the order of the bars, from the health of every team. A team without any, or one that
+/// is out of the game, counts for nothing.
+fn counts_of_teams(totals: &[i32], is_out: &[bool]) -> Vec<i32> {
+    let count = |(&total, &is_out): (&i32, &bool)| if total > 0 && !is_out { total + 1 } else { 0 };
+    totals.iter().zip(is_out).map(count).collect()
 }
 
 /// What the characters of each team have together, by the number of the team.

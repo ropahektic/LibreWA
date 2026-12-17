@@ -70,6 +70,7 @@ impl Game {
                 sick_dose: past.sick_dose,
             });
         let flow = Flow {
+            accounts: Accounts::taken_up(&world, &interlude, &rules),
             rules,
             phase: Phase::BetweenTurns,
             next_turn_is_due: false,
@@ -80,7 +81,6 @@ impl Game {
             weapon: None,
             shot: None,
             is_skipping: false,
-            accounts: Accounts::taken_up(&world, &interlude),
             teams: teams.collect(),
             careers: careers.collect(),
             full_gravity: interlude.full_gravity,

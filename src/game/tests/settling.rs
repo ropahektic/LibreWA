@@ -337,3 +337,25 @@ fn only_whoever_is_still_as_at_the_start_waits_for_its_first_turn() {
     game.world.character_mut(1).state = Waiting;
     assert_eq!(out_of_time(game).world().unrest, 12);
 }
+
+#[test]
+fn a_whole_side_changes_places_in_one_swap_after_the_teams_inside_it() {
+    /// The frames from the damage display until the turn goes on. Teams 0 and 1 play against 2 and 3.
+    fn frames_of_display(damage: &[(usize, i32)], team_out: Option<usize>) -> usize {
+        let rules = TurnRules { sides: vec![0, 0, 1, 1], ..RULES };
+        let mut game = in_turn_with(&[0, 1, 2, 3], rules);
+        game.flow.careers.iter_mut().for_each(|career| career.starting_state = None);
+        team_out.into_iter().for_each(|team| game.surrender(team));
+        damage.iter().for_each(|&(number, damage)| hurt(&mut game, number, damage));
+        let shown = game.advance(&NOTHING).advance(&NOTHING);
+        assert_eq!(shown.shown_health(damage[0].0), 100 - damage[0].1);
+        frames_until(shown, |game| game.phase() != Phase::DamagePause).0
+    }
+    // Both teams of the first side move down at once. In the second case team 2 falls behind team 3 first.
+    assert_eq!(frames_of_display(&[(1, 30)], None), 100 + 17);
+    assert_eq!(frames_of_display(&[(1, 30), (2, 10)], None), 100 + 17 + 17);
+    // Team 1 alone has less than teams 2 and 3, but its side has more than theirs.
+    assert_eq!(frames_of_display(&[(1, 30), (2, 20), (3, 20)], None), 100);
+    // A team that is out of the game does not count for its side.
+    assert_eq!(frames_of_display(&[(1, 30)], Some(3)), 100);
+}
