@@ -18,7 +18,7 @@ group are numbered without gaps.
   the blast, with every character in reach.
 - `2b-settle/` (`b001` to `b538`) several characters until everything has come to rest: after a
   shot, or after an event between characters or with the land or the water (05, 07, 08).
-- `3a-flow/` (`f001` to `f013`) whole turns with the turn flow: from the end of one turn to the
+- `3a-flow/` (`f001` to `f051`) whole turns with the turn flow: from the end of one turn to the
   end of the next (05, "Whole turns with the turn flow"; 09).
 - `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a) the land after the
   last row.
@@ -172,7 +172,7 @@ Runs whose recording held something the specs do not cover were left out.
 
 ## Whole turns with the turn flow (`3a-flow/`)
 
-13 runs, `f001` to `f013`, each with `land/<id>.pbm` and `land/<id>.after.pbm`; the land is the
+51 runs, `f001` to `f051`, each with `land/<id>.pbm` and `land/<id>.after.pbm`; the land is the
 whole map, and every character and grave of the map is a body. Columns as `2b-settle/` plus the
 turn-flow columns and input columns of 05, "Whole turns with the turn flow"; header keys as
 `2b-settle/` plus the settings and start values listed there. Run them with `flow`: the header,

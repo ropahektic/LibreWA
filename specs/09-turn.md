@@ -29,9 +29,12 @@ test are rules not yet checked against every recording; the recorded counts say 
    half as often as a team alone on its side. While some character has not had its first turn yet,
    only a team with such a character is taken. (This is the order of the turns; the order of the
    behaviour steps within a frame stays team by team, by number, 08.)
-2. **Start wait.** The new turn is set up (turn clock set to the turn time of the settings, a new wind),
-   but its clock does not run yet. The start wait ends at the first key of the team in play, or when its own
-   time runs out. Looking around the map and opening the weapon list are not keys here.
+2. **Start wait.** (Changed 2026-12-17, question 115.) The turn starts at the beginning of the start
+   wait: the character gets the turn, its weapon and a new wind, and the turn clock is set to the
+   turn time of the settings (part 2, "Turn start"). Only the turn clock does not run yet. The
+   start wait ends at the first key of the character with the turn (a select made by its team
+   counts; the game's own select does not), or when its own time runs out; the key also does what
+   it does. Looking around the map and opening the weapon list are not keys here.
 3. **Running turn.** The turn clock counts down by 20 ms a frame (one frame = 20 ms). The team in play
    may walk, jump, use the rope, select weapons and use them.
 4. **Use of a weapon.** Most weapons end the attack part of the turn: every weapon that does
@@ -53,34 +56,47 @@ test are rules not yet checked against every recording; the recorded counts say 
 | phase | has_turn | weapons_on | turn clock | allowed |
 |---|---|---|---|---|
 | between turns | 0 | 0 | stopped | nothing |
-| start wait | 0 | 0 (see below) | stopped | a key ends it |
+| start wait | 1 | 1 | set, not running | the first key ends it and acts |
 | running turn | 1 | 1 | runs | everything |
 | a use in progress (`weapon_in_use` 1) | 1 | 1 | frozen (see below) | the use goes on |
 | retreat | 1 | 0 | stopped | walk, jump, let go of / re-shoot the rope |
 | after the end | 0 | 0 | stopped | nothing |
 
-- **Turn start** (the end of the start wait): `has_turn` becomes 1, `weapons_on` becomes 1, the
-  idle count is set to 0 and the uses of the turn are cleared. A character in waiting
-  becomes standing. Where in the frame this happens depends on what ended the start wait (part 3):
-  - a key: the turn starts in the input part, just before that key's event, so the character's
-    behaviour step of that frame already runs with the turn (the idle count then shows 1 on the
-    row, 03 step 3);
-  - the start wait's own time: the turn starts in the turn logic, after the characters' steps, so
-    the row shows the idle count 0.
-- **The weapon at the turn start.** Every turn start, whatever ended the start wait, selects a
-  weapon for the character itself, right after the turn start and in the same place: the weapon
-  this character chose last, if its team still has it, otherwise one the game picks (`weapon`
-  stays given). So after a start by a key it shows as a select that comes first (`in_select`),
-  after a start by the wait's own time as a late one (`in_select_late`). This select is the
-  game's,
-  not the team's: it only takes the weapon. It never raises it (a standing character
-  stays standing; aiming comes later by the idle count, 03 step 3) and it does not set the idle
-  count back (that is the turn start's own reset). Only a select made by the team in play raises the
-  weapon at once (03). Recorded (every turn start in the settle and turn runs): 7, all 7
-  with this select (3 first: b020, b217, b512; 4 late: b096, b378, b424, b456), the weapon
-  taken and the state standing on the next row in all 7; in b217 the character goes to aiming
-  at idle count 25. (So part 5's "the select that ends the start wait" was this select: the
-  start wait in those runs ended by a key of its own.)
+- **Turn start** (changed 2026-12-17, question 115; it is the beginning of the start wait, not its
+  end): in the turn logic of the still frame in which the next team and character are picked
+  (part 4), after the behaviour steps, all at once: the turn clock is set to the turn time and
+  the retreat length to the settings' one; `has_turn` becomes 1 and `weapons_on` 1, the idle
+  count is set to 0 and the uses of the turn are cleared; a character in waiting becomes
+  standing; a new wind is drawn (not for a character in its starting state); the game's select
+  (below); halved gravity and doubled damage go back to normal and the team's marks are cleared
+  (part 2b); the start wait begins. Since this is after the behaviour steps, the row of that
+  frame still shows `has_turn` 0 and the next row 1; the idle count counts from the next frame.
+  Recorded (457 turn starts): all 457 at the start wait's beginning;
+  at its end nothing of this happens (only the clock starts, below). The 13 whole-turn runs
+  agree.
+- **The start wait's end** (by a key or by its own time): only the turn clock starts. It counts
+  down already in that frame, so the first row after it shows the turn time less 20 ms (question
+  116), after a key as after the wait's own time: in 470 of 482 ends of a clock hold the first
+  count was in the frame of the end (the other 12 are clock holds that are not start waits).
+  The key ends the wait in the input part, before its own event; the wait's own time ends it
+  before the turn logic of its frame.
+- **The weapon at the turn start.** Every turn start selects a weapon for the character itself,
+  in the same place (the turn logic, after the behaviour steps): the weapon this character chose
+  last, if its team can still use it (ammunition left, no waiting turns: `t<n>_ammo_<w>`,
+  `t<n>_delay_<w>`, 05); otherwise (none chosen yet, or used up) the first weapon in the game's
+  weapon order (`weapon_order`, 05) that the team can use; if there is none, the hand stays
+  empty (question 110; not checked on recordings). A character still in its starting state gets the placing tool instead, which is
+  outside these specs. So it
+  shows as a late select (`in_select_late`) on the row of that frame. This select is the game's,
+  not the team's: it only takes the weapon. It never raises it (a standing character stays
+  standing; aiming comes later by the idle count, 03 step 3) and it does not end the start wait.
+  Only a select made by the team in play raises the weapon at once (03). Recorded: late in all 13
+  whole-turn runs and in 4 settle runs (b096, b378, b424, b456); in 3 settle runs (b020, b217,
+  b512) the row of the turn start shows a first select (`in_select`) and no late one, and the
+  idle count is 1 on the next row: the team made a select of its own in that frame (with
+  `has_turn` still 0 it acts on nobody, "Selects" below), and how the game's select shows
+  there is not explained (changed 2026-12-17: these were read before as turn starts by a key). In all 7 the weapon is taken and the state is standing on the next row; in
+  b217 the character goes to aiming at idle count 25.
 - **Selects.** A select acts only on the character that has the turn at the end of its frame (03).
   Between a use and the start of its retreat the game ignores selects; in the retreat weapons are
   off. (Whether a select in the retreat still changes `weapon` is not recorded yet.)
@@ -174,7 +190,16 @@ damage. They are not undone at the turn's end. The turn logic applies them again
 while a team has the turn (from that team's marks), and sets them back to normal at the first of:
 - the first death after the turn (a character at no health starts dying, part 4);
 - an object dropped in between turns;
-- the next turn's first frame, when its team has no such mark.
+- the turn start of the next turn (the beginning of its start wait), when its team has no such
+  mark.
+The rule behind these (question 112): while a team has the turn, from its turn start (the
+beginning of the start wait) to its end, the turn logic sets the gravity in every frame: half
+when the team has the halved-gravity mark, else full; doubled damage likewise. Between turns
+nobody sets it, so it stays as it was, except that it is set back to full (and damage to
+normal) when a death starts between turns, and when an object is dropped in. The turn logic
+comes after the physics passes, so the change shows in the movement of the next frame. In the
+cases the header `gravity` is the gravity of row 0 (half in a run that starts under halved
+gravity); the full value it returns to is the header key `gravity_full` (05).
 Doubled damage also ends at the first step of the next turn's sequence (part 4, step 3), which
 halved gravity does not. So after the turn ends, the half gravity still pulls on everything until one of these. Recorded
 (the gravity in force was read in every row of every run): it changes inside 2
@@ -187,11 +212,11 @@ Rows are counted from the first row of the file as row 0 (the `frame` value in p
   gravity changes on the row after `in_die`, the same row as the dying state: it is set back in
   the turn logic of the frame in which the death starts, after that frame's physics passes, so
   that frame still moves with half gravity and the next with full.
-- b424, the third moment, the next turn's first frame: the run starts at the end of a start
-  wait that ran out by its own time (the turn starts in the frame of row 0, frame 14316, so
-  `has_turn` is 1 from row 1, part 2). The first two rows (0 and 1) are at half, from row 2
-  (frame 14318) on full: the next turn's first frame is row 1's, and its turn logic sets the
-  gravity at the end of that frame.
+- b424, the third moment, the next turn's start (changed 2026-12-17: it is the beginning of the
+  start wait): the turn starts in the frame of row 0 (frame 14316), so `has_turn` is 1 from row
+  1. The first two rows (0 and 1) are at half, from row 2 (frame 14318) on full: the turn logic
+  of row 1's frame, the first with the new team in play, sets it, after that frame's movement.
+  In the whole-turn run f001 the same: turn start on row 336, full gravity from row 338.
 - The second moment (an object dropped in) is not recorded inside a run.
 For a case this means the gravity can change inside a run: the case gives it per row (05,
 column `gravity_now`).
@@ -203,13 +228,14 @@ the input events, then the behaviour steps in the fixed character order, 08). Th
 two places to it:
 1. At the frame's start, before the physics passes, the world's activity count (part 4) steps
    one toward 0.
-2. In the input part: the end of the start wait by a key, with the turn start, comes just before
-   that key's own event.
+2. In the input part: the end of the start wait by a key comes just before that key's own event
+   (changed 2026-12-17: the turn start is not here).
 3. After every behaviour step (and the projectiles' steps, 06): the turn logic. The clocks (turn,
    retreat); the checks that end the turn (hurt, dying, drowned); the start of a retreat after a
    use; the retreat's end (the pause of part 2); if the world is still, the settling work of
-   part 4; and last the start of the next turn's start wait, or the turn start when the start
-   wait ran out (with its late select, 03 "Late selects").
+   part 4; and last the turn start with the start of its start wait (with the game's late select,
+   03 "Late selects"). The start wait's end by its own time comes before all of this, so that
+   frame's clock already counts.
 
 ## 4. "Still": the settling window
 
@@ -222,7 +248,10 @@ The world keeps one activity count, a number of frames.
 - Two steps of the turn logic set longer values. The turn's end sets it to 100 (36 while some
   character is in waiting, 12 while some character has not had its first turn yet; if both,
   12). "Has not had its first turn" is the character's starting state, which it keeps until its
-  first turn starts or it starts dying or drowning (any change of state ends it); a character in that state counts whatever its health,
+  first turn starts or it starts dying or drowning (any change of state ends it, question 109:
+  a character pushed, thrown or hurt before its first turn, which therefore changed state, no
+  longer counts although it has had no turn; the same holds for the choice of the next team,
+  part 1); a character in that state counts whatever its health,
   while its team is still in the game; anything
   still active afterwards cuts that to 12 again. The damage display (below) sets a hold that
   nothing shortens: exactly 100 frames (it counts up from -100 to 0, and an active thing only
@@ -295,15 +324,45 @@ on this list that is still to do, and then waits for the next still frame. The l
    is not on this list: it dies in the water at once and is removed when it has sunk (63 to 163
    frames); its damage display followed the removal by 31 frames in 7 of 13.
 3. In a running turn (the damage pause): the pause is lifted (`paused` 0) and the turn goes on.
-   Otherwise, between turns: a first step of the next turn's sequence (1 frame), then the drop
-   check in the next frame. If something is dropped in, the next turn waits until the world is
-   still again (the drop fell for 32 to 59 frames, then 1 to 28 more frames, 27 cases); if not,
-   the next start wait begins in the frame after the first step (57 of 79; in some games 85 or
-   105 frames later every time, not explained). Doubled damage ends at that first step.
+   Otherwise, between turns, the next turn's sequence, one step per still frame: a line about
+   the turn may be shown (no hold); then the sickness step (below); then rising water and
+   objects dropped in (an object dropped in keeps the world active until it is still: the drop
+   fell for 32 to 59 frames, then 1 to 28 more frames, 27 cases); then the turn start (part 2)
+   with the start wait, in the frame after the sickness step when nothing else comes (301 of
+   437; the 85 or 105 frames that 09 called unexplained before are the sickness step's display,
+   changed 2026-12-17). Doubled damage ends at the first step of this sequence.
 4. The next team and character are picked and the start wait begins (part 1).
 So the turn logic does one thing per still frame; what it must add is the
 hold of each step: 100 frames after the damage display when a message comes with it, 17 frames for
 each swap of the teams' health bars, and each death's own 86 frames.
+
+**The time from the end to the next start wait, as one sequence** (question 117; recorded over
+437 turn ends with a next turn; frames from the turn's end E):
+- The end's own hold: 100 frames (36 or 12 as above). The first still frame is E + 100 when
+  nothing else moves.
+- The damage display waits for the teams' health panel to be in view. The panel is in view at
+  the turn start; 50 frames after the first key of the turn it slides out, and it slides back in
+  over 20 frames when a still step needs it (by 3276 of 65536 a frame, the last part at once:
+  the 20th frame). It stays in view after that, so only the first step waits. Recorded: the
+  display at E + 120 in 102 ends, at E + 100 (panel still in view) in 29, later in the others
+  (something still moving).
+- After a display with a message: 100 frames (the hold), then the next step. Recorded: 195 at
+  exactly 100, 32 at 117 and 1 at 134 (one or two swaps of the bars), 50 at 160 and 11 at 177
+  (a death or drowning came before; the 60 frames more are not explained).
+- With no damage and no message: the next step at the first still frame (E + 100 in 42). A
+  turn with no damage can still bring a message in the next turn's sequence (for example after
+  a use that hit nobody), with the same 100-frame hold (not checked on recordings).
+- Each death: chosen in a still frame, removed 86 frames later; the next step 160 frames after
+  the removal in 43 of 57 (not explained: something stays active for about 148 frames after a
+  death; the death's blast and smoke are candidates, not checked).
+- The sickness step (question 118): every sick character loses its sickness dose, but never
+  below 1 health (so sickness never kills). It is damage like any other: a display of its own
+  follows, without a message, and the turn start comes 85 frames later (105 when the panel has
+  to slide in first) instead of 1. Recorded: 69 losses in that step, 67 of 5 points and 2 down
+  to 1; none outside it. What makes a character sick (a weapon or object outside these specs)
+  and its dose are start values of a run (05).
+- The turn start then comes in the next frame (301 of 437), or after an object dropped in
+  (61 to 138 frames).
 
 Note for the columns: `health` drops at the hit itself (07, 08); what waits for the still frame is
 the death of a character at 0 and the turn's own end work, not the health value.
@@ -314,9 +373,9 @@ the death of a character at 0 and the turn's own end work, not the health value.
 |---|---|
 | 59 (rope below the water line) | not a turn matter: 02/04 water test (settled) |
 | 81 (re-shoot after a use from the rope) | phase 5: the retreat allows letting go and re-shooting; the re-shot needs only the rope's own conditions (04), not weapons (settled in 06) |
-| 82 (idle count at the turn start) | part 2 "Turn start": a key ends the start wait before the step (idle 1 on the row), the start wait's own time ends it after the step (idle 0); turn start sets the idle count to 0 |
-| b020, b512, b217 (select while standing kept standing) | start wait: the selects before the turn start act on nobody (has_turn 0 at the frame's end); the select in the frame of the turn start is the game's own select of the character's last weapon (part 2, "The weapon at the turn start"): it takes the weapon but does not raise it |
-| b096, b378 (idle count at a late select) | the start wait ran out: turn start and the team's select both after the step, idle 0 |
+| 82 (idle count at the turn start) | part 2 "Turn start": the turn starts in the turn logic, so the idle count is 0 on that row and counts from the next (changed 2026-12-17) |
+| b020, b512, b217 (select while standing kept standing) | the game's select at the turn start (part 2): it takes the weapon but does not raise it; in these three it shows as a first select, not explained |
+| b096, b378 (idle count at a late select) | the turn start and the game's select both in the turn logic, after the step: idle 0 |
 | b118, b459 (aim key in after_shot / shot_done) | not a turn-flow matter: the aim keys move the aim while `weapon_in_use` is 1 (06, "Aiming"; 05 `o<j>_aim_in_use`) |
 | b277 (select while getting up) | not a turn-flow matter: 05 `o<j>_select_clamp` (proposed; its file follows) |
 

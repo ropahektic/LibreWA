@@ -396,8 +396,16 @@ What the turn flow made in the groups before (the selects of the turn start, `in
 | c<k>_index | the character's place in its team, from 1 | 1.. |
 | c<k>_last_weapon | the weapon the character held last: `none`, `launcher`, `rope` or `other j`. The turn start's own select gives it back (09 part 2) | word |
 | c<k>_has_last_weapon | 1: its team can still use that weapon at row 0 | 0/1 |
-| c<k>_had_first_turn | 1: the character has had a turn before row 0 (09 part 4: "has not had its first turn") | 0/1 |
-| c<k>_damage_pending | lost health not yet taken off by a display: `c<k>_shown_health` minus `health` in row 0 | health |
+| c<k>_start_state | 1: the character is still in its starting state at row 0 (09 part 4: "has not had its first turn"; any change of state ended it) | 0/1 |
+| c<k>_sick_dose | the health the character loses in each sickness step between turns (09 part 4); 0 not sick | health |
+| t<n>_ammo_<w>, t<n>_delay_<w> | for each weapon w of the run (`launcher`, `rope`, `o<j>`): the team's ammunition (-1 unlimited) and the turns it must still wait before it can use w; teams of one side share them | count |
+| weapon_order | the run's weapons in the order in which the game looks for a weapon to give (09 part 2, "The weapon at the turn start"), as words (`launcher`, `rope`, `o<j>`) separated by commas | words |
+| o<j>_raised | 1: an idle character raises this weapon (goes to aiming by the idle count, 03); 0: it does not | 0/1 |
+| gravity_full | the full gravity, to which halved gravity returns (09 part 2b) | fx |
+| first_display_done | 1: the game has had a damage display with damage before row 0 (09 part 4, the message rule) | 0/1 |
+| other_places | the places in the movement order (08) held at row 0 by things that are not bodies of the case, as place:word, separated by commas; the word says what kind of thing it is: `game` or `team` (kept by the game itself), `character`, `projectile`, `object` (a thing lying on the map), `effect` (smoke, clouds and the like). They count for the places of the others (02, resting skip) | list |
+| g<k>_place | a grave's place in the movement order at row 0; -1 when it is not there yet | place |
+| c<k>_damage_pending | lost health not yet taken off by a display: `c<k>_shown_health` minus `health` times 65536 in row 0 | health times 65536 |
 
 Teams are numbered from 1 in the game's own team order. Turns do not simply go round the teams
 in that order: they go round the sides (teams with the same `t<n>_side`), and on each side to
@@ -416,7 +424,8 @@ that side's next team (recorded in the sample: from team 1, side 1, to team 3, s
 
 Internal by nature (kept by the rules of 09, not shown by the game; they are given or compared
 because the rules read them): `activity_count`, `activity`, `start_wait_clock`, `next_side`,
-`s<a>_last_team`, `hurt_most_team`, `hurt_most_amount`, `self_hurt`, `largest_team_total`.
+`s<a>_last_team`, `hurt_most_team`, `hurt_most_amount`, `self_hurt`, `largest_team_total`,
+`first_display_done`, `other_places`, `g<k>_place`.
 Every other key and column describes what a player or an observer can see or tell.
 
 ### Columns
@@ -432,7 +441,7 @@ New compared columns (predicted from row 1 on):
 | start_wait_clock | `start_wait` times 1000, less 20 a frame since the start wait began; 0 when it is off. The game shows no such clock; it is counted from the start wait's frames | ms |
 | char_on_turn | the character `k` with the turn; -1 between turns | k |
 | activity | the activity count at the end of the frame (09 part 4) | frames |
-| c<k>_shown_health | the health the display shows; it moves toward `health` in the display step (09 part 4) | health |
+| c<k>_shown_health | the health the display shows, times 65536; from the display step on it counts toward `health` (09 part 4) | health times 65536 |
 
 Compared here, given in the groups before: `gravity_now`, `c<k>_in_select`, `c<k>_in_select_late`,
 `c<k>_in_pause`, `c<k>_in_turn_end`, and as always `has_turn`, `paused`, `weapons_on`, `weapon`.
@@ -445,7 +454,6 @@ New input columns (given in every row):
 | in_select_team | the team that makes a select of its own in this row (from its keys); 0 none. The selects of the turn start are not inputs | team |
 | in_select_weapon | what that select picked: `launcher`, `rope`, `none` or `other j`; `-` with no select | word |
 | in_skip, in_surrender | the character with the turn fires the skip or the surrender tool in this row | 0/1 |
-| in_team_gone | a team leaves the game in this row (09 part 6, "Giving up") | 0/1 |
 
 ### Reading
 
@@ -462,5 +470,5 @@ Open, not yet start values (a run that depends on one may be refused):
 - the marks for halved gravity and doubled damage (row 0's `gravity_now` shows halved gravity;
   no run starts under doubled damage);
 - runs that reach the game's round time are left out, so none goes past the end of the round time;
-- the waits 09 part 4 leaves unexplained (160 frames after a death or a display; 85 or 105
-  frames before the start wait in two games): a program cannot predict them yet.
+- the wait 09 part 4 leaves unexplained (160 frames after a death, or after a display that
+  follows one): a program cannot predict it yet.
