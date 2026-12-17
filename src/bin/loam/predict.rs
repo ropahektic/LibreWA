@@ -103,9 +103,11 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         let team = case.teams[number];
         let mut character = Character { team, ..row.character(case.water_dampings[number])? };
         let known = world.characters().nth(number);
-        // No column tells how far a shot has got, how long a character has been dying, or when it
-        // last moved its aim. A run does not start there, so the frame before knows.
+        // No column tells how far a shot has got, how long a character has been dying, when it last
+        // moved its aim, or whether it has used a weapon on the rope. A run does not start there, so
+        // the frame before knows.
         if let Some(known) = known {
+            character.rope.weapon_used = known.rope.weapon_used;
             character.aim_pauses = known.aim_pauses;
             character.shot_weapon = known.shot_weapon;
             character.about_to_shoot = known.about_to_shoot;
@@ -321,6 +323,26 @@ mod tests {
         assert_eq!(state_after("in_select 2"), [false; 2]);
         assert_eq!(state_after("in_select_late 2"), [false; 2]);
         assert_eq!(state_after("in_select 1 in_select_late 1"), [false; 2]);
+    }
+
+    #[test]
+    fn the_next_row_tells_whether_a_select_counts() {
+        let idle = "in_right 0 in_select 0 in_select_late 0 idle_count 211 aim 24576 weapon none \
+            weapon_raised 0";
+        let rope = "has_turn 1 weapon rope weapon_raised 1";
+        for mode in [Mode::Step, Mode::Free] {
+            let after = |select: &str, next: &str| {
+                let wanted = "state idle_count aim";
+                let rows = after_rows(&[STANDING, idle], &[select, next], wanted, mode);
+                rows.map(|mut rows| rows.remove(0))
+            };
+            // The turn starts in the frame of the select, or it is somebody else's.
+            assert_eq!(after("has_turn 0 in_select 1", rope).unwrap(), "aiming 1 32768");
+            for selects in ["in_select 1", "in_select 2", "in_select_late 1"] {
+                let row = format!("has_turn 0 {selects}");
+                assert_eq!(after(&row, "has_turn 0").unwrap(), "standing 211 24576");
+            }
+        }
     }
 
     #[test]

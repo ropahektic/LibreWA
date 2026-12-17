@@ -2,7 +2,7 @@
 
 use loam::maps::MapKind;
 use loam::session::Session;
-use loam::{Controls, Fixed, Weapon};
+use loam::{Controls, Fixed, Land, State, Weapon};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -134,6 +134,65 @@ fn roping_comes_back_row_by_row() {
     let text = rows_of(&session, "rope_rows");
     assert!(text.contains("\n# wind 1872\n") && !text.contains("\twind\t"));
     assert!(Table::parse(&text).column("c0_rope_on").contains(&"1"));
+}
+
+#[test]
+fn roping_goes_on_after_a_shot_from_the_rope() {
+    let nothing = Controls::default();
+    let fire = Controls { fire: true, ..nothing };
+    let state = |session: &Session| session.character().state;
+    let mut session = Session::begin(MapKind::Caves, 3);
+    session = play(session, Controls { right: true, jumps: 2, ..nothing }, 5);
+    session = play(play(session, nothing, 60), fire, 1);
+    while state(&session) != State::Rope {
+        session = play(session, nothing, 1);
+        assert!(session.world().frame < 500);
+    }
+    session.select_weapon(Weapon::Bazooka);
+    session = play(session, Controls { up: true, left: true, ..nothing }, 10);
+    session = play(session, fire, 1);
+    assert!(!session.may_shoot());
+    session = play(session, Controls { jumps: 1, ..nothing }, 1);
+    assert_eq!(state(&session), State::RopeFall);
+    session = play(session, fire, 1);
+    assert!(session.character().rope.shot_flying || state(&session) == State::Rope);
+    assert_eq!(session.weapon(), Weapon::Bazooka);
+
+    let table = Table::parse(&rows_of(&play(session, nothing, 40), "rope_shot_rows"));
+    let shot = table.column("p_on").iter().position(|on| *on == "1").unwrap();
+    assert_eq!(table.column("c0_weapons_on")[shot - 1..=shot + 1], ["1", "0", "1"]);
+    assert_eq!(table.column("c0_state")[shot..=shot + 1], ["rope", "rope_fall"]);
+    assert_ne!(table.column("c0_power")[shot], "0");
+}
+
+#[test]
+fn the_land_after_a_session_has_its_holes() {
+    let nothing = Controls::default();
+    let mut session = Session::begin(MapKind::Practice, 0);
+    session.select_weapon(Weapon::Bazooka);
+    let session = play(session, Controls { down: true, ..nothing }, 5);
+    let session = play(session, Controls { fire: true, fire_release: true, ..nothing }, 1);
+    let session = play(session, nothing, 100);
+
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("land_after");
+    fs::create_dir_all(&folder).unwrap();
+    let [recording, before, after] =
+        ["session.txt", "start.pbm", "end.pbm"].map(|file| folder.join(file));
+    fs::write(&recording, session.recording()).unwrap();
+    let option = Path::new;
+    run(&[option("replay"), &recording, option("--land"), &before]);
+    let printed = run(&[option("replay"), &recording, option("--land-after"), &after]);
+    assert_eq!(printed.trim_end(), session.summary());
+
+    // The images differ in the pixels that the session has lost, and in nothing else.
+    let solid = |land: &Land| land.window_pixels().iter().filter(|&&solid| solid).count() as u32;
+    let start = Session::begin(MapKind::Practice, 0);
+    let lost = solid(&start.world().land) - solid(&session.world().land);
+    let (before, after) = (fs::read(before).unwrap(), fs::read(after).unwrap());
+    assert_eq!(before.len(), after.len());
+    let changed = before.iter().zip(&after).map(|(old, new)| (old ^ new).count_ones()).sum::<u32>();
+    assert!(lost > 0);
+    assert_eq!(changed, lost);
 }
 
 #[test]

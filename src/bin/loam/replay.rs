@@ -3,6 +3,7 @@
 use crate::case::{header, write_bitmap};
 use crate::row_log::RowLog;
 use loam::session::Recording;
+use loam::Land;
 use std::fs;
 use std::path::Path;
 
@@ -11,6 +12,8 @@ use std::path::Path;
 pub struct Outputs<'a> {
     /// For an image of the whole map's land before the first frame.
     pub land: Option<&'a str>,
+    /// The same after the last frame.
+    pub land_after: Option<&'a str>,
     /// For the session frame by frame, as a shot run that `loam free` can read.
     pub rows: Option<&'a str>,
 }
@@ -22,6 +25,7 @@ impl<'a> Outputs<'a> {
         for option in options.chunks(2) {
             match *option {
                 ["--land", file] => outputs.land = Some(file),
+                ["--land-after", file] => outputs.land_after = Some(file),
                 ["--rows", file] => outputs.rows = Some(file),
                 _ => return None,
             }
@@ -60,9 +64,11 @@ pub fn replay(path: &str, outputs: Outputs) -> Result<(), String> {
     println!("{end}");
     let header = header(start.world(), log.first_wind(), &outputs.land_name());
     if let Some(file) = outputs.land {
-        let land = &start.world().land;
-        write(file, &write_bitmap(land.window_width(), land.window_pixels()))?;
+        write_land(file, &start.world().land)?;
         print!("{header}");
+    }
+    if let Some(file) = outputs.land_after {
+        write_land(file, &session.world().land)?;
     }
     if let Some(file) = outputs.rows {
         write(file, (header + &log.table(start.world().characters().count())).as_bytes())?;
@@ -71,6 +77,10 @@ pub fn replay(path: &str, outputs: Outputs) -> Result<(), String> {
         return Err(in_file(format!("the recording ends differently:\n{}", recording.end)));
     }
     Ok(())
+}
+
+fn write_land(file: &str, land: &Land) -> Result<(), String> {
+    write(file, &write_bitmap(land.window_width(), land.window_pixels()))
 }
 
 fn write(file: &str, bytes: &[u8]) -> Result<(), String> {
@@ -84,7 +94,10 @@ mod tests {
 
     #[test]
     fn options_come_in_any_order() {
-        let both = Some(Outputs { land: Some("a.pbm"), rows: Some("b.tsv") });
+        let both = Some(Outputs { land: Some("a.pbm"), rows: Some("b.tsv"), ..Outputs::default() });
+        let end = Some(Outputs { land_after: Some("c.pbm"), ..both.unwrap() });
+        let words = ["--land-after", "c.pbm", "--rows", "b.tsv", "--land", "a.pbm"];
+        assert_eq!(Outputs::parse(&words), end);
         assert_eq!(Outputs::parse(&["--land", "a.pbm", "--rows", "b.tsv"]), both);
         assert_eq!(Outputs::parse(&["--rows", "b.tsv", "--land", "a.pbm"]), both);
         assert_eq!(Outputs::parse(&[]), Some(Outputs::default()));
@@ -109,7 +122,8 @@ mod tests {
         let first = session.world().clone();
         let session = session.advance(Controls::default());
         fs::write(&recording, session.recording()).unwrap();
-        replay(&recording, Outputs { land: Some(&land), rows: Some(&rows) }).unwrap();
+        let outputs = Outputs { land: Some(&land), rows: Some(&rows), ..Outputs::default() };
+        replay(&recording, outputs).unwrap();
 
         let case = Case::load(Path::new(&rows)).unwrap();
         assert_eq!(case.rules, first.rules);

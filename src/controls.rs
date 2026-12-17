@@ -99,7 +99,10 @@ pub struct Selection {
 /// What the game around the character allows it to do right now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Situation {
+    /// It has the turn when the frame begins.
     pub has_turn: bool,
+    /// Its turn begins in this frame, before it takes a weapon in hand.
+    pub turn_starts: bool,
     pub turn_paused: bool,
     /// The weapon in hand when the frame begins.
     pub weapon: Weapon,
@@ -182,11 +185,17 @@ pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Op
 }
 
 /// Takes another weapon in hand, if the player asks for one. Whoever stands around raises it or
-/// lowers the old one at once; in all other states only the aim can change.
+/// lowers the old one at once; in all other states only the aim can change. A select does nothing to
+/// anybody who does not have the turn when the frame ends.
 fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &Rules) {
     let Some(Selection { weapon, raised_when_idle, aim }) = situation.selection else {
         return;
     };
+    if !(situation.has_turn || situation.turn_starts) || situation.turn_ends {
+        return;
+    }
+    // If the turn starts only now, idle frames count from this one on.
+    situation.has_turn = true;
     situation.weapon = weapon;
     situation.weapon_raised_when_idle = raised_when_idle;
     character.idle_frames = 0;
@@ -350,6 +359,41 @@ mod tests {
         world.advance(&[Orders { controls, situation }]).character(0).clone()
     }
 
+    /// Nothing but a select by somebody who has the turn.
+    fn in_turn(selection: Selection) -> Situation {
+        Situation { has_turn: true, selection: Some(selection), ..Situation::default() }
+    }
+
+    #[test]
+    fn a_select_acts_only_on_whoever_has_the_turn_at_the_end_of_the_frame() {
+        let after = |state, has_turn, turn_starts, turn_ends| {
+            let aim = GroundAim::from_units(24576);
+            let character = Character { aim, ..idle_for(1999, state) };
+            let situation = Situation { has_turn, turn_starts, turn_ends, ..in_turn(ROPE) };
+            let world = World::new(Rules::default(), flat_floor(), vec![character]);
+            let world = world.advance(&[Orders { controls: NOTHING, situation }]);
+            let character = world.character(0);
+            (character.state, character.idle_frames, character.aim.units())
+        };
+        use State::*;
+        for state in [Standing, Aiming, Walking] {
+            let kept = if state == Walking { Standing } else { state };
+            assert_eq!(after(state, false, false, false), (kept, 1999, 24576));
+        }
+        for state in [Standing, Aiming] {
+            assert_eq!(after(state, true, false, false), (Aiming, 1, 32768));
+            assert_eq!(after(state, false, true, false), (Aiming, 1, 32768));
+        }
+        // The last frame of a turn counts as idle, as any other.
+        assert_eq!(after(Standing, true, false, true), (Standing, 2000, 24576));
+
+        // The weapon stays the old one for the rest of the frame too.
+        let situation = Situation { has_turn: false, weapon: Weapon::Bazooka, ..in_turn(ROPE) };
+        let mut orders = Orders { controls: NOTHING, situation };
+        obey(&mut idle_for(0, Standing), &mut orders, &Rules::default());
+        assert_eq!(orders.situation, situation);
+    }
+
     #[test]
     fn a_select_starts_the_idle_count_again() {
         for state in [State::Standing, State::StandingAfterTurn, State::Aiming] {
@@ -379,7 +423,7 @@ mod tests {
         // No recorded case shows this; 03 asks for it until one does.
         for selection in [RAISED, ROPE] {
             let mut character = idle_for(0, State::Standing);
-            let situation = Situation { selection: Some(selection), ..Situation::default() };
+            let situation = in_turn(selection);
             assert!(!situation.weapons_enabled);
             obey(&mut character, &mut Orders { controls: NOTHING, situation }, &Rules::default());
             assert_eq!(character.state, State::Aiming);
@@ -417,8 +461,7 @@ mod tests {
         ] {
             for selection in [RAISED, NOT_RAISED, ROPE] {
                 let mut character = idle_for(10, state);
-                let situation = Situation { selection: Some(selection), ..Situation::default() };
-                let mut orders = Orders { controls: NOTHING, situation };
+                let mut orders = Orders { controls: NOTHING, situation: in_turn(selection) };
                 obey(&mut character, &mut orders, &Rules::default());
                 assert_eq!((character.state, character.idle_frames), (state, 0));
                 // The rest of the frame goes by the new weapon.
@@ -434,8 +477,8 @@ mod tests {
         let aim_after = |state| {
             let aim = GroundAim::from_units(24576);
             let mut character = Character { aim, ..idle_for(0, state) };
-            let situation = Situation { selection: Some(ROPE), ..Situation::default() };
-            obey(&mut character, &mut Orders { controls: NOTHING, situation }, &Rules::default());
+            let mut orders = Orders { controls: NOTHING, situation: in_turn(ROPE) };
+            obey(&mut character, &mut orders, &Rules::default());
             character.aim.units()
         };
         assert_eq!([Standing, StandingAfterTurn, Aiming].map(aim_after), [32768; 3]);

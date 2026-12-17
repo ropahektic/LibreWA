@@ -32,6 +32,7 @@ const USAGE: &str = "usage:
   loam replay <file>     play a recorded session again and print the state at its end
                          --land <file.pbm>  also write the land of the whole map at the start, and
                                             print the settings as the header lines of a case
+                         --land-after <file.pbm>  also write the land after the last frame
                          --rows <file.tsv>  also write every frame, laid out like a shot run
   loam page              build the playable page, play/index.html, from the project folder";
 

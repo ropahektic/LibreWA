@@ -15,13 +15,17 @@ Milestone 2. The code does what is written here until it is answered:
     recorded is whether the pass with a water step swings or makes the plain move. The code does the
     plain move of 02, with its contacts, and the angle rolls on.
 
-79. **A wide aim step whose key still waits** (05, `o<j>_aim_step` larger than 512): somebody steps the aim
-    up, walks off, and holds up again less than 16 frames after the step. The key "does nothing" then. Does
-    that include that the character keeps standing until the count is at 0, or does it enter aiming at
-    once, with the aim rounded? The code lets it stand.
-80. **Entering aiming with `o<j>_aim_step` 0 or -1** by the idle time, a select or the fire key: 05 says what
-    up and down do, but not whether the aim is brought into the range or rounded. The code leaves it as it
-    is.
+81. **Fire in rope_fall after a use from the rope** (06, "The character's own columns at a use from the
+    rope"): it does nothing, and 06 says that this follows from `weapon` none, `weapon_raised` 0 and
+    `weapons_on` 0. But 1c and 1e have 86 fire events in rope_fall on rows with just these values and no
+    shot flying, with the rope attached this turn and shots left -1, and all 86 shoot the rope again (for
+    example r1069, frame 8633). What else ends the roping? The code remembers the use itself until the turn
+    ends: after it, such a fire event does nothing while weapons are off.
+82. **The idle count in the frame in which a turn starts**: 03, "Weapon select", gives 1 after a first select
+    there and 0 after a late one. 1 means that step 3 counts in that frame already, though `has_turn` is
+    still 0 on the row. If so, why does a late select leave 0: does the start of a turn set the count to 0,
+    and when in the frame? And what does such a frame do without a select? The code counts in it only if
+    there is a first select, and changes nothing otherwise.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -119,10 +123,14 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 77. **Keys without a known value**: 05, "How an `other` weapon is aimed and used", values seen. Unknown is an
     aim range of 0 to 65536, charged 0, power 0, after_shot -1 and in_air 0. An after_shot of -1 is
     predicted as 0.
-78. **An `other` weapon fired from the rope**: the same place in 05. What it does is not recorded yet; a later
-    weapon spec will give it. Until then the code does nothing there, which is known to be wrong for the
-    weapons that can be used on the rope. No 1g run contains one. In rope_fall, fire shoots the rope again
-    whatever the weapon.
+78. **An `other` weapon fired from the rope**: the same place in 05. The character's `power` becomes `o<j>_power`
+    (06, "The character's own columns at a use from the rope"). What else it does, and which weapons can be
+    used there, a later weapon spec will give. In rope_fall, fire shoots the rope again whatever the
+    weapon, but see 81.
+79. **A wide aim step whose key still waits**: 05, `o<j>_aim_step`. The key still puts a standing or walking
+    character in aiming, with the rounding of an entry, only without the step. Not recorded.
+80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,
+    however aiming is entered.
 34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.

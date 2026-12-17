@@ -211,6 +211,10 @@ impl<'a> Row<'a> {
         next_row: &Row,
         others: &[OtherWeapon],
     ) -> Result<Option<Selection>, String> {
+        // Without the turn at the end of the frame, no select does anything.
+        if !next_row.flag("has_turn")? {
+            return Ok(None);
+        }
         let selects = self.number_or("in_select", 0)?.max(0);
         if selects + self.number_or("in_select_late", 0)?.max(0) > 1 {
             return Err("a character selects two weapons in one frame, of which only the last is \
@@ -259,6 +263,7 @@ impl<'a> Row<'a> {
             },
             situation: Situation {
                 has_turn: self.flag("has_turn")?,
+                turn_starts: !self.flag("has_turn")? && next_row.flag("has_turn")?,
                 turn_paused: self.flag("paused")?,
                 turn_ends: rope_run && self.flag("in_turn_end")?,
                 starts_dying: self.number_or("in_die", 0)? > 0,

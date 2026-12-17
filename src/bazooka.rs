@@ -42,13 +42,22 @@ pub fn press_trigger(
             begin_shot(character, shot_weapon);
             None
         }
-        (Rope, None) => Some(shot_from_rope(character)),
-        // The jump itself goes on as if nothing had happened, and so does its clock.
+        // The swing or the jump goes on as if nothing had happened, and so does its clock.
+        (Rope, None) => {
+            character.rope.weapon_used = true;
+            character.power = power_from_rope(character);
+            Some(shot_from_rope(character))
+        }
+        // The specs do not say yet which other weapons can be used on the rope, or what they do.
+        (Rope, Some(weapon)) => {
+            character.rope.weapon_used = true;
+            character.power = weapon.power;
+            None
+        }
         (Jumping, Some(weapon)) if weapon.works_in_jump => {
             character.power = weapon.power;
             None
         }
-        // Some other weapons do something on the rope too, but the specs do not say yet what.
         _ => None,
     }
 }
@@ -102,14 +111,17 @@ pub fn fire(character: &mut Character) -> Option<Projectile> {
     Some(shot(character.position, unit_vector(direction), character.power))
 }
 
+fn power_from_rope(character: &Character) -> Fixed {
+    character.velocity.coarse_length().fraction_of(1, FULL_SPEED)
+}
+
 /// A shot from the rope needs no aim: it goes the way the character swings, and as fast.
 fn shot_from_rope(character: &Character) -> Projectile {
-    let speed = character.velocity.coarse_length();
-    let power = speed.fraction_of(1, FULL_SPEED);
+    let power = power_from_rope(character);
     let direction = if power < WEAKEST_THROW {
         unit_vector(Angle::ZERO)
     } else {
-        character.velocity.divided_by_length(speed)
+        character.velocity.divided_by_length(character.velocity.coarse_length())
     };
     shot(character.position, direction, power)
 }
@@ -130,7 +142,8 @@ mod tests {
     use crate::aim::GroundAim;
     use crate::character::Facing;
     use crate::controls::Orders;
-    use crate::land::tests::flat_floor;
+    use crate::land::tests::{flat_floor, land_where};
+    use crate::other_weapon::AimStep;
     use crate::rules::Rules;
     use crate::world::World;
 
@@ -357,17 +370,107 @@ mod tests {
         let situation = orders(press())[0].situation;
         let mut thrown = |velocity| {
             character.velocity = velocity;
-            press_trigger(&mut character, &press(), &situation).unwrap()
+            let projectile = press_trigger(&mut character, &press(), &situation).unwrap();
+            (projectile, character.power.units())
         };
         // The coarse length is 540672, so the power is 22528 and the direction (-63550, 17846).
-        let projectile = thrown(vector(-524288, 147237));
+        let (projectile, power) = thrown(vector(-524288, 147237));
+        assert_eq!(power, 22528);
         assert_eq!(projectile.position, vector(6553600 - 14 * 63550, 6553600 + 14 * 17846));
         assert_eq!(projectile.velocity, vector(-21846 * 24, 6134 * 24));
 
         // Hanging still, it only drops, however slightly the character moves.
-        let dropped = thrown(vector(-15000, 0));
+        let (dropped, power) = thrown(vector(-15000, 0));
         assert_eq!(dropped.position, vector(6553600, 6553600 + 14 * 65536));
-        assert_eq!(dropped.velocity, vector(0, 624 * 24));
-        assert_eq!(thrown(Vector::ZERO).velocity, Vector::ZERO);
+        assert_eq!((dropped.velocity, power), (vector(0, 624 * 24), 624));
+        let (dropped, power) = thrown(Vector::ZERO);
+        assert_eq!((dropped.velocity, power), (Vector::ZERO, 0));
+    }
+
+    /// Somebody on a rope of 50 pixels under a ceiling, with down held.
+    fn on_the_rope() -> World {
+        let land = land_where(|_, row| row >= 177 || row <= 100);
+        let place = Vector::ZERO.offset_pixels(500, 150);
+        let mut hanger = Character::standing_at(place, Facing::Right);
+        hanger.state = State::RopeFall;
+        hanger.rope.chain = None;
+        hanger.rope.shot.direction = Angle::HALF_TURN;
+        (hanger.rope.attached_this_turn, hanger.rope.shots_left) = (true, -1);
+        let mut world = World::new(Rules::default(), land, vec![hanger]);
+        world = play(world, press(), 1);
+        while world.character(0).state != State::Rope {
+            world = play(world, Controls::default(), 1);
+        }
+        world
+    }
+
+    fn use_on_rope(world: World, weapon: Weapon) -> World {
+        let mut orders = orders(press());
+        orders[0].situation.weapon = weapon;
+        world.advance(&orders)
+    }
+
+    /// As the rows of a case say after such a use: no weapon in hand, and none enabled.
+    fn play_without_weapon(world: World, controls: Controls) -> World {
+        let situation = Situation { has_turn: true, ..Situation::default() };
+        world.advance(&[Orders { controls, situation }])
+    }
+
+    #[test]
+    fn a_use_from_the_rope_only_sets_the_power_of_the_character() {
+        let described = OtherWeapon {
+            lowest_aim: GroundAim::STRAIGHT_DOWN,
+            highest_aim: GroundAim::STRAIGHT_UP,
+            aim_step: AimStep::Still,
+            is_charged: false,
+            power: Fixed::from_units(3276),
+            rows_after_shot: 6,
+            works_in_jump: false,
+        };
+        // The power follows from the speed after the physics pass of the same frame.
+        let swinging = || {
+            let mut world = on_the_rope();
+            world.character_mut(0).velocity = vector(-524288, 147237);
+            world
+        };
+        let plain = swinging()
+            .advance(&[Orders { situation: orders(press())[0].situation, ..Orders::default() }]);
+        let flown = swinging().after_flight(&orders(press()));
+        let from_speed = flown.character(0).velocity.coarse_length().units() / 24;
+        assert!(from_speed > 10000);
+        for (weapon, power, shots) in
+            [(Weapon::Bazooka, from_speed, 1), (Weapon::Described(described), 3276, 0)]
+        {
+            let used = use_on_rope(swinging(), weapon);
+            assert_eq!(used.projectiles().count(), shots);
+            let mut expected = plain.character(0).clone();
+            assert_eq!((expected.state, expected.weapon_in_use), (State::Rope, false));
+            assert!(expected.rope.chain.is_some());
+            expected.power = Fixed::from_units(power);
+            expected.rope.weapon_used = true;
+            assert_eq!(*used.character(0), expected);
+        }
+    }
+
+    #[test]
+    fn after_a_use_from_the_rope_fire_does_nothing_for_the_rest_of_the_turn() {
+        let used = use_on_rope(on_the_rope(), Weapon::Bazooka);
+        let pressed = play_without_weapon(used.clone(), press());
+        assert_eq!((pressed.character(0).state, pressed.projectiles().count()), (State::Rope, 1));
+
+        let let_go = Controls { jumps: 1, ..Controls::default() };
+        let shoots_again = |world: World| {
+            let world = play_without_weapon(play_without_weapon(world, let_go), press());
+            assert_eq!(world.character(0).state, State::RopeFall);
+            world.character(0).rope.shot_flying
+        };
+        assert!(!shoots_again(used.clone()));
+        // Without such a use, it shoots the rope though no weapon is enabled: recorded often.
+        assert!(shoots_again(on_the_rope()));
+        // The next turn starts afresh.
+        let mut user = used.character(0).clone();
+        let turn_ends = Situation { turn_ends: true, ..Situation::default() };
+        crate::behaviour::react_to_turn(&mut user, &turn_ends, &Rules::default());
+        assert!(!user.rope.weapon_used);
     }
 }

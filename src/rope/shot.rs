@@ -70,7 +70,9 @@ pub fn fire(character: &mut Character, orders: &Orders, rules: &Rules) {
         Crouch | Jumping | Landing | Falling | StopPause if rope_in_hand && first_in_the_air => {
             fire_as_aimed(character, rules);
         }
-        RopeFall if another_in_the_air => {
+        // Any weapon may be in hand here, or none, and they need not be enabled: recorded often. Only
+        // a use from the rope ends this too.
+        RopeFall if another_in_the_air && !(gear.weapon_used && !situation.weapons_enabled) => {
             character.rope.start_shot(character.rope.shot.direction, rules);
         }
         _ => {}
@@ -272,7 +274,7 @@ mod tests {
         character.rope.shot.direction = Angle::from_units(27232);
         character.rope.shots_left = -1;
 
-        // No weapon is needed for this one, only a rope that has stuck before.
+        // No weapon is needed in hand for this one, only a rope that has stuck before.
         fire(&mut character, &Orders { controls: FIRE, ..Orders::default() }, &Rules::default());
         assert!(!character.rope.shot_flying);
         character.rope.attached_this_turn = true;

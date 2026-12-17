@@ -94,6 +94,10 @@ impl OtherWeapon {
             // Settling first would lead elsewhere: a wide step starts from the aim as it was.
             AimStep::Wide(step) => {
                 if !character.aim_pauses.take_step(key) {
+                    // A key that waits still raises the weapon.
+                    if !is_raised {
+                        character.raise_described(self);
+                    }
                     return;
                 }
                 step
@@ -321,12 +325,63 @@ mod tests {
         assert_eq!(pressed_after(14, UP), 32768);
         assert_eq!(pressed_after(15, UP), 40960);
         assert_eq!(pressed_after(0, DOWN), 24576);
+    }
 
-        // A key that waits does not raise the weapon either.
-        let mut stander = stepped;
-        stander.character_mut(0).state = State::Standing;
-        let stander = play(stander, holding(WIDE), UP, 1);
-        assert_eq!(stander.character(0).state, State::Standing);
+    /// The aims after each of so many frames, with down held only in some of them.
+    fn aims_with_down(frames: usize, is_held: impl Fn(usize) -> bool) -> Vec<i32> {
+        let mut world = somebody(State::Aiming, 40960);
+        let next = |frame| {
+            world =
+                play(world.clone(), holding(WIDE), if is_held(frame) { DOWN } else { NOTHING }, 1);
+            world.character(0).aim.units()
+        };
+        (0..frames).map(next).collect()
+    }
+
+    #[test]
+    fn down_held_for_17_frames_steps_in_the_first_and_the_last() {
+        // Recorded, specs/05.
+        let aims = aims_with_down(17, |_| true);
+        assert_eq!(aims[..16], [32768; 16]);
+        assert_eq!(aims[16], 24576);
+    }
+
+    #[test]
+    fn down_pressed_again_after_8_frames_does_not_step_but_after_16_it_does() {
+        // Recorded, specs/05.
+        let aims = aims_with_down(18, |frame| matches!(frame, 0..=3 | 8..=11 | 16..));
+        assert_eq!(aims[..16], [32768; 16]);
+        assert_eq!(aims[16..], [24576; 2]);
+    }
+
+    #[test]
+    fn a_key_that_waits_still_raises_the_weapon() {
+        for state in [State::Standing, State::Walking] {
+            let mut world = play(somebody(State::Aiming, 24576), holding(WIDE), UP, 1);
+            let character = world.character_mut(0);
+            (character.state, character.aim) = (state, GroundAim::from_units(33792));
+            // Rounded as on any entry. The step would lead to 40960.
+            assert_eq!(aim_after(world.clone(), WIDE, UP, 1), 32768);
+            assert_eq!(aim_after(world.clone(), WIDE, UP, 14), 32768);
+            assert_eq!(aim_after(world, WIDE, UP, 16), 40960);
+        }
+    }
+
+    #[test]
+    fn without_steps_the_aim_stays_as_it_is_however_the_weapon_is_raised() {
+        for weapon in [STILL, WITHOUT_AIM] {
+            let narrow = OtherWeapon { lowest_aim: GroundAim::from_units(50000), ..weapon };
+            let aim = 40001;
+            assert_eq!(aim_after(somebody(State::Standing, aim), narrow, NOTHING, 25), aim);
+            for state in [State::Standing, State::Aiming] {
+                let selected = select(state, aim, narrow, true, NOTHING);
+                assert_eq!(selected.character(0).state, State::Aiming);
+                assert_eq!(selected.character(0).aim.units(), aim);
+                let fired = play(somebody(state, aim), holding(narrow), PRESS, 1);
+                assert_eq!(fired.character(0).state, State::Firing);
+                assert_eq!(fired.character(0).aim.units(), aim);
+            }
+        }
     }
 
     #[test]

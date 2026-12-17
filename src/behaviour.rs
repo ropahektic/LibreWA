@@ -118,6 +118,7 @@ pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &R
     }
     if situation.turn_ends {
         character.end_shot();
+        character.rope.weapon_used = false;
         if rules.rope.turn_end_hold == TurnEndHold::Nobody {
             character.rope.attached_this_turn = false;
         }

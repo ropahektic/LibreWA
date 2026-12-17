@@ -18,6 +18,18 @@ This needs the Rust target `wasm32-unknown-unknown` and nothing else. `cargo tes
 - `src/`: the functions the script calls. They hand keys to the `loam` library and take pictures
   and text from it.
 
+## Rules of the page
+
+The page is for practice: the player always has the turn, and it never ends. So some things go on here
+that a turn of the game would end. They are in `src/session/` of the library, which stands around the
+simulation and decides what it is told in each frame. They are not rules of the simulation.
+
+- After a shot from the rope, the game takes the weapon away, and the player can neither shoot nor
+  send out the rope again for the rest of the turn. The page lets the player keep the bazooka, and send out
+  the rope again as soon as it has let go.
+- The next shot of the bazooka, from the ground or from the rope, has to wait until everything has
+  settled and whoever is out of health has died.
+
 ## Recordings
 
 "Copy recording" gives the session as text: the map and its seed, the start, the rope, the keys of every
@@ -29,6 +41,7 @@ This prints the state at the end, and fails if it is not the one the page had. T
 described in `src/session/recording.rs` of the library.
 
 With `--land <file.pbm>` it also writes the land at the start and prints the settings; with
+`--land-after <file.pbm>` it writes the land at the end, with all holes; with
 `--rows <file.tsv>` it writes every frame as a row of a shot run (`specs/05-columns.md`), which `loam
-free` can read. Give both, so that the rows name the land's file. The last row is the state at the
+free` can read. Give `--land` with the rows, so that the rows name the land's file. The last row is the state at the
 end. If the wind changes during the session, a column `wind` after `blast` gives it for each frame.
