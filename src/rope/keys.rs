@@ -6,7 +6,6 @@ use crate::controls::{Controls, Vertical};
 use crate::fixed::Fixed;
 use crate::obstacles::{Bystander, Obstacles};
 use crate::rules::Rules;
-use crate::unrecorded::OFF_ROPE_AT_PAUSE;
 use crate::vector::Vector;
 use crate::world::Scene;
 
@@ -81,11 +80,12 @@ pub fn let_go(character: &mut Character, rules: &Rules) {
     character.rotation = Angle::ZERO;
 }
 
-/// The turn stops for a while: nobody goes on swinging. Whoever hangs still simply stands.
+/// The turn stops for a while: nobody goes on swinging. A swinger falls and lands on its feet, unlike one
+/// that let go itself and slides. Whoever hangs still simply stands.
 pub fn fall_off(character: &mut Character, rules: &Rules) {
     lose_hold(character, rules);
     if character.is_moving() {
-        character.enter(OFF_ROPE_AT_PAUSE);
+        character.enter(State::Falling);
     } else {
         character.stand();
     }

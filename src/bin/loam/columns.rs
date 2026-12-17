@@ -203,9 +203,9 @@ impl<'a> Row<'a> {
     /// The weapon that this row's frame puts in the character's hand, which the next row names. Older
     /// cases have no such column, and no selects.
     ///
-    /// What the turn logic selects after the step, in `in_select_late`, has no effect in its frame.
-    /// The next row's `weapon` shows it, and that is given. So of two selects in one frame the first
-    /// would stay unknown, and such a case is refused.
+    /// What the turn logic selects after the step, in `in_select_late`, is the late weapon. The next row
+    /// names only one weapon. So of two selects in one frame the first would stay unknown, and such a case
+    /// is refused.
     fn selection(
         &self,
         turn_starts: Option<TurnStart>,
@@ -244,6 +244,15 @@ impl<'a> Row<'a> {
             None
         };
         Ok(Some(Selection { weapon, raised_when_idle: next_row.flag("weapon_raised")?, aim }))
+    }
+
+    /// What the game itself puts in the character's hand after the step, if that has the turn by then.
+    fn late_weapon(&self, next_row: &Row, others: &[OtherWeapon]) -> Result<Weapon, String> {
+        if self.number_or("in_select_late", 0)? > 0 && next_row.flag("has_turn")? {
+            next_row.weapon(others)
+        } else {
+            Ok(Weapon::None)
+        }
     }
 
     /// Whether the first select of the frame is the game's own. After a start by a key it gives the
@@ -305,6 +314,7 @@ impl<'a> Row<'a> {
                 turn_pauses: rope_run && self.flag("in_pause")?,
                 weapon: armed_row.weapon(others)?,
                 selection: self.selection(turn_starts, next_row, others)?,
+                late_weapon: self.late_weapon(next_row, others)?,
                 weapon_raised_when_idle: raising_row.flag("weapon_raised")?,
                 recorded_shot: if rope_run { None } else { Some(self.flag("shot_flying")?) },
                 weapons_enabled: armed_row.flag("weapons_on")?,

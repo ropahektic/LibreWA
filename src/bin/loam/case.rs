@@ -2,7 +2,7 @@
 
 use crate::words::{read, Words};
 use loam::aim::GroundAim;
-use loam::other_weapon::{AimInUse, AimStep};
+use loam::other_weapon::AimStep;
 use loam::{Character, Fixed, Land, OtherWeapon, Roof, RopeRules, Rules, TurnEndHold, World};
 use std::fs;
 use std::path::Path;
@@ -226,11 +226,7 @@ impl<'a> Settings<'a> {
             power: value("power").map(Fixed::from_units)?,
             rows_after_shot: value("after_shot")?,
             works_in_jump: value("in_air")? != 0,
-            aim_in_use: match later_value("aim_in_use", -1)? {
-                -1 => AimInUse::UntilShot,
-                0 => AimInUse::Never,
-                _ => AimInUse::Always,
-            },
+            is_aimed_in_use: later_value("aim_in_use", 1)? != 0,
             select_clamps: later_value("select_clamp", 0)? > 0,
         })
     }
@@ -515,7 +511,7 @@ mod tests {
                 power: Fixed::from_units(873),
                 rows_after_shot: 6,
                 works_in_jump: false,
-                aim_in_use: AimInUse::UntilShot,
+                is_aimed_in_use: true,
                 select_clamps: false,
             },
             OtherWeapon {
@@ -526,7 +522,7 @@ mod tests {
                 power: Fixed::from_units(3276),
                 rows_after_shot: 26,
                 works_in_jump: true,
-                aim_in_use: AimInUse::UntilShot,
+                is_aimed_in_use: true,
                 select_clamps: false,
             },
         ];
@@ -551,17 +547,16 @@ mod tests {
             power: Fixed::ZERO,
             rows_after_shot: -1,
             works_in_jump: false,
-            aim_in_use: AimInUse::UntilShot,
+            is_aimed_in_use: true,
             select_clamps: false,
         };
         assert_eq!(weapons(&unknown), Ok(vec![anything]));
         // Two more keys that not every case has.
-        for (value, aim_in_use, select_clamps) in
-            [(0, AimInUse::Never, false), (1, AimInUse::Always, true)]
-        {
+        for (value, is_set) in [(0, false), (1, true)] {
             let more = [format!("# o0_aim_in_use {value}"), format!("# o0_select_clamp {value}")];
             let lines = [&charged[..], &[&more[0], &more[1]]].concat();
-            let expected = OtherWeapon { aim_in_use, select_clamps, ..expected[0] };
+            let expected =
+                OtherWeapon { is_aimed_in_use: is_set, select_clamps: is_set, ..expected[0] };
             assert_eq!(weapons(&lines), Ok(vec![expected]));
         }
         // A missing key, and a missing weapon.

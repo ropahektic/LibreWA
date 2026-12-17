@@ -141,7 +141,7 @@ mod tests {
     use crate::character::Facing;
     use crate::controls::Orders;
     use crate::land::tests::{flat_floor, land_where};
-    use crate::other_weapon::{AimInUse, AimStep};
+    use crate::other_weapon::AimStep;
     use crate::rules::Rules;
     use crate::world::World;
 
@@ -435,7 +435,7 @@ mod tests {
         power: Fixed::from_units(3276),
         rows_after_shot: 6,
         works_in_jump: false,
-        aim_in_use: AimInUse::UntilShot,
+        is_aimed_in_use: true,
         select_clamps: false,
     };
 

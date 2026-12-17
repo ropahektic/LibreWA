@@ -149,7 +149,7 @@ mod tests {
     use super::*;
     use crate::words::Words;
     use loam::aim::GroundAim;
-    use loam::other_weapon::{AimInUse, AimStep};
+    use loam::other_weapon::AimStep;
     use loam::{Fixed, OtherWeapon, Rules, Vector};
 
     /// Every column the reader asks for, with the values of a character that stands at rest at
@@ -181,7 +181,7 @@ mod tests {
         power: Fixed::from_units(3276),
         rows_after_shot: 3,
         works_in_jump: false,
-        aim_in_use: AimInUse::UntilShot,
+        is_aimed_in_use: true,
         select_clamps: false,
     };
 

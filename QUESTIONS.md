@@ -1,7 +1,7 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g and 2a are exact,
-and all of 2b-settle but b277, which waits for `o<j>_select_clamp`.
+and all of 2b-settle but b277, for which see 103.
 
 ## Open
 
@@ -19,18 +19,16 @@ Milestone 2. The code does what is written here until it is answered:
 The turn (09). What 09 itself calls open or not recorded is in `src/unrecorded.rs`, with what the code does
 meanwhile. Beyond that:
 
-98. **When the damage display comes without a message** (09, part 4), and so without the hold of 100 frames.
-    The code always takes it as with one.
-99. **The largest team total** (09, part 4), of which a health bar moves 1/100 a frame: is it the total at the
-    start of the game, before the damage or after it? The code takes the one before the damage.
-100. **The turn of a team that surrenders** (09, part 6): does it end at once, as when its character is hurt? The
-    code does that. Skipping goes by the use without a retreat, so from the rope it leaves the time of
-    `rope_retreat_time`: is that right for a skip too?
-101. **`o<j>_select_clamp` and the game's own selects** (05; 03, "The game's own selects only take the weapon"):
-    does the select at a turn start, or a late one, put the aim into the range as well? The code does that only
-    for a select of the team.
-102. **Drowning before the first turn** (09, part 4): does it end "has not had its first turn" as dying does? The
-    code says yes.
+103. **The range of the swung weapon** (05, kind A; `o3_aim_high` of b277): 05 gives 32768 .. 55296, and the files
+    have that, but the select in b277 leaves the aim at 55705, which 05 itself calls the clamp before the
+    rounding. Should `o<j>_aim_high` be 55705 for this weapon? The code follows the file and predicts 55296.
+104. **Several characters hurt in the same frame** (09, part 4, step 1, "the team hurt last"): whose team is the
+    one hurt last? The code takes the last of them in the order of the characters.
+105. **A hard landing that stops at once** (09, part 2, "Losing control ends the turn at once"): somebody who comes
+    straight down in rope_fall becomes tumbling in the movement and getting_up in the behaviour step of the same
+    frame. Its state "at that moment" is then not tumbling, so in the code the turn goes on. Is that right?
+106. **`hurt_keeps_turn` and dying or drowning** (the same place): the text keeps the turn for all of the states. The
+    code then ends it when the character is gone. Is that right?
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -155,10 +153,18 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 93. **The short settling times after a turn**: 09, part 4. 12 goes before 36. For what is left see 102.
 94. **How fast the shown health counts down**: 09, part 4. All of it goes at once; what moves are the bars of the
     teams. For what is left see 98 and 99.
-95. **Giving up**: 09, part 6. Skipping is a use without a retreat, and surrendering takes the team out of the
-    game. For what is left see 100.
+95. **Giving up**: 09, part 6. Surrendering takes the team out of the game. Corrected by message 2026-12-17-07, see
+    100.
 96. **A use in rope_fall**: 09, part 2. There is none, and the 27 were turn ends.
 97. **Objects that drop in and rising water**: 09, part 6. A later spec says what they do. The code has neither.
+98. **When the damage display comes without a message**: 09, part 4, step 1. When the mark of the first display is
+    cleared is not traced (`src/unrecorded.rs`). For what is left see 104.
+99. **The largest team total**: 09, part 4, step 1. It is the largest of the whole game, and only grows.
+100. **The turn of a team that surrenders, and skipping on the rope**: 09, part 6, "Giving up". Both end the turn in
+    the frame after the fire press, with no retreat and no pause.
+101. **`o<j>_select_clamp` and the game's own selects**: 03, "The game's own selects only take the weapon". The clamp
+    comes with every select of the weapon. Not recorded.
+102. **Drowning before the first turn**: 09, part 4. Any change of state ends "has not had its first turn".
 79. **A wide aim step whose key still waits**: 05, `o<j>_aim_step`. The key still puts a standing or walking
     character in aiming, with the rounding of an entry, only without the step. Not recorded.
 80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,

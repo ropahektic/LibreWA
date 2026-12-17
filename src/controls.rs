@@ -117,6 +117,8 @@ pub struct Situation {
     pub weapon: Weapon,
     /// The weapon that takes its place during the frame.
     pub selection: Option<Selection>,
+    /// What the game itself puts in hand when the frame ends, not the player.
+    pub late_weapon: Weapon,
     /// The selected weapon is one that a character with nothing to do holds up.
     pub weapon_raised_when_idle: bool,
     pub weapons_enabled: bool,
@@ -153,6 +155,7 @@ pub struct Orders {
 pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Fired {
     if orders.situation.turn_starts == Some(TurnStart::ByKey) {
         character.begin_turn();
+        receive_weapon(character, &orders.situation.weapon);
         orders.situation.has_turn = true;
         orders.situation.weapons_enabled = true;
     }
@@ -220,8 +223,8 @@ fn can_use_at_once(character: &Character, situation: &Situation) -> bool {
 
 /// Takes another weapon in hand, if the player asks for one. Whoever stands around raises it or
 /// lowers the old one at once; in all other states only the aim can change. A select does nothing to
-/// anybody who does not have the turn. What the game itself selects when a turn starts does not come
-/// here: it is simply the weapon in hand from then on.
+/// anybody who does not have the turn. What the game itself selects does not come here: it is simply the
+/// weapon in hand from then on, after [`receive_weapon`].
 fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &Rules) {
     let Some(Selection { weapon, raised_when_idle, aim }) = situation.selection else {
         return;
@@ -238,9 +241,7 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
     if weapon == Weapon::Rope && looks_ahead {
         character.aim = character.aim.max(rules.rope.aim_floor);
     }
-    if let Weapon::Described(weapon) = weapon {
-        character.aim = weapon.aim_at_select(character.aim);
-    }
+    receive_weapon(character, &weapon);
     match character.state {
         State::Standing | State::StandingAfterTurn if raised_when_idle => {
             raise_weapon(character, situation, rules);
@@ -255,6 +256,13 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
     }
     if let Some(aim) = aim {
         character.aim = aim;
+    }
+}
+
+/// What every select does to the aim, also when the game itself hands over the weapon.
+pub(crate) fn receive_weapon(character: &mut Character, weapon: &Weapon) {
+    if let Weapon::Described(weapon) = weapon {
+        character.aim = weapon.aim_at_select(character.aim);
     }
 }
 

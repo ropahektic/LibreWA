@@ -3,19 +3,19 @@
 //!
 //! Rules: specs/09-turn.md and specs/04-rope.md, where they say "not recorded" or "open".
 
-use crate::character::State;
 use crate::controls::{Controls, Selection, Weapon};
 use crate::game::Sequel;
 use crate::rules::TurnEndHold;
 
-/// Whether the rope still holds when the turn becomes paused. Only letting go, with
-/// [`TurnEndHold::Nobody`], is recorded.
+/// Whether the rope still holds when the turn becomes paused. Recorded are [`TurnEndHold::Nobody`], which
+/// lets go, and [`TurnEndHold::Everybody`], but not the values between them.
 pub(crate) fn rope_outlasts_pause(hold: TurnEndHold, health: i32) -> bool {
     hold != TurnEndHold::Nobody && health > 0
 }
 
 /// Whether the rope still holds when the turn ends. Recorded are a swinger under
-/// [`TurnEndHold::Nobody`], and [`TurnEndHold::Everybody`].
+/// [`TurnEndHold::Nobody`], and [`TurnEndHold::Everybody`]. Not recorded are the values between them, and
+/// somebody who hangs still under [`TurnEndHold::Nobody`].
 pub(crate) fn rope_outlasts_turn(hold: TurnEndHold, is_moving: bool) -> bool {
     match hold {
         TurnEndHold::Nobody => false,
@@ -23,14 +23,6 @@ pub(crate) fn rope_outlasts_turn(hold: TurnEndHold, is_moving: bool) -> bool {
         TurnEndHold::Everybody => true,
     }
 }
-
-/// How a swinger leaves the rope at the end of the retreat. This decides its landing too, which the
-/// recordings stop short of: from here on it is a fall like any other.
-pub(crate) const OFF_ROPE_AT_PAUSE: State = State::Falling;
-
-/// Whether the end of the turn makes somebody in rope_fall tumble. Where this seems recorded, the rules of
-/// flight already give it in the same frame, so the end of the turn adds nothing.
-pub(crate) const TURN_END_TUMBLES_ROPE_FALL: bool = false;
 
 /// Whether this input ends the wait before a turn. A select does, and here every other key as well.
 /// Letting go of a key is not pressing one.
@@ -62,20 +54,15 @@ pub(crate) fn retreat_from_rope(on_the_ground: i32, setting: i32) -> i32 {
 /// Whether the player can still take another weapon in hand during the retreat.
 pub(crate) const SELECTS_COUNT_IN_RETREAT: bool = false;
 
-/// Whether somebody in this state will not have its first turn any more, so that no turn's end waits less
-/// for it. Dying does that. A drowning character is taken for dying, which nobody says.
-pub(crate) fn loses_first_turn(state: State) -> bool {
-    matches!(state, State::Dying | State::Drowning)
+/// Whether the display of damage after so many others is a first one, which always brings a message. The
+/// game keeps a mark for that, and nobody has traced when it is cleared. Here it lasts for the whole
+/// game.
+pub(crate) fn is_first_display(displays_before: u32) -> bool {
+    displays_before == 0
 }
 
-/// Whether the game says something about the damage when it shows it. Three recorded displays came
-/// without any message, and so without the hold. Nobody says when that happens.
-pub(crate) const DAMAGE_BRINGS_MESSAGE: bool = true;
-
-/// For how many frames the bars of the teams' health move to their new totals, at a hundredth of the
-/// largest total a frame. The largest is taken to be that of the moment before.
-pub(crate) fn frames_of_moving_bars(before: &[i32], after: &[i32]) -> i32 {
-    let largest = before.iter().copied().max().unwrap_or(0).max(1);
-    let way = before.iter().zip(after).map(|(before, after)| (before - after).abs()).max();
-    (way.unwrap_or(0) * 100 + largest - 1).div_euclid(largest)
+/// Who counts as hurt last when several are hurt in the same frame. Nobody says; here it is the last one
+/// in the order of the characters.
+pub(crate) fn last_of_those_hurt_together(numbers: &[usize]) -> Option<usize> {
+    numbers.last().copied()
 }

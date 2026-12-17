@@ -6,7 +6,7 @@ use crate::aim::GroundAim;
 use crate::bazooka;
 use crate::character::{Character, State};
 use crate::contact::direction_of_motion;
-use crate::controls::{Orders, Situation, TurnStart, Vertical, Weapon};
+use crate::controls::{receive_weapon, Orders, Situation, TurnStart, Vertical, Weapon};
 use crate::fixed::Fixed;
 use crate::jumping::take_off;
 use crate::obstacles::Bystander;
@@ -14,7 +14,7 @@ use crate::projectile::Projectile;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
 use crate::rules::{Rules, TurnEndHold};
-use crate::unrecorded::{rope_outlasts_pause, rope_outlasts_turn, TURN_END_TUMBLES_ROPE_FALL};
+use crate::unrecorded::{rope_outlasts_pause, rope_outlasts_turn};
 use crate::walking::walk;
 use crate::world::Scene;
 
@@ -118,6 +118,7 @@ pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &R
     if situation.turn_starts == Some(TurnStart::ByItself) {
         character.begin_turn();
     }
+    receive_weapon(character, &situation.late_weapon);
     if situation.turn_pauses
         && character.state == State::Rope
         && !rope_outlasts_pause(hold, character.health)
@@ -133,7 +134,6 @@ pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &R
             State::Rope => end_turn_on_rope(character, rules),
             // Whatever it had in hand is put away.
             state if state == State::Aiming || state.is_shooting() => character.stand(),
-            State::RopeFall if TURN_END_TUMBLES_ROPE_FALL => character.tumble(),
             _ => {}
         }
     }

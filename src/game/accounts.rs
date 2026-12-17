@@ -3,7 +3,8 @@
 //!
 //! Rules: specs/09-turn.md, part 4; who dies first in 08.
 
-use crate::unrecorded::{frames_of_moving_bars, DAMAGE_BRINGS_MESSAGE};
+use crate::character::State;
+use crate::unrecorded::{is_first_display, last_of_those_hurt_together};
 use crate::world::World;
 use std::cmp::Reverse;
 
@@ -24,8 +25,16 @@ pub enum Work {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accounts {
-    /// By the number of the character.
+    /// By the number of the character. It is more than the true health by the damage not shown yet.
     shown_health: Vec<i32>,
+    /// The true health when last looked at.
+    seen_health: Vec<i32>,
+    /// The team that took damage last.
+    hurt_last: Option<usize>,
+    /// How often damage has been shown.
+    displays: u32,
+    /// The most that any team has had so far, with the damage that was not shown yet.
+    largest_total: i32,
     /// The teams in the order in which the bars of their health are shown, the healthiest first.
     ranking: Vec<usize>,
     /// For so many frames a bar still moves.
@@ -36,11 +45,20 @@ pub struct Accounts {
 
 impl Accounts {
     pub fn of(world: &World) -> Accounts {
-        let shown_health = health_of_all(world);
-        let totals = health_of_teams(&shown_health, world);
+        let health = health_of_all(world);
+        let totals = health_of_teams(&health, world);
         let mut ranking: Vec<usize> = (0..totals.len()).collect();
         ranking.sort_by_key(|&team| Reverse(totals[team]));
-        Accounts { shown_health, ranking, bars_move_for: 0, next_death: None }
+        Accounts {
+            shown_health: health.clone(),
+            seen_health: health,
+            hurt_last: None,
+            displays: 0,
+            largest_total: largest_of(&totals),
+            ranking,
+            bars_move_for: 0,
+            next_death: None,
+        }
     }
 
     pub fn shown_health(&self, number: usize) -> i32 {
@@ -56,8 +74,35 @@ impl Accounts {
         self.next_death = None;
     }
 
+    /// Whether the character has lost health that is not shown yet.
+    pub fn has_open_damage(&self, number: usize, world: &World) -> bool {
+        world.character(number).health < self.shown_health[number]
+    }
+
     pub fn are_open(&self, world: &World) -> bool {
-        self.shown_health != health_of_all(world) || world.next_to_die().is_some()
+        self.any_open_damage(world) || world.next_to_die().is_some()
+    }
+
+    fn any_open_damage(&self, world: &World) -> bool {
+        (0..self.shown_health.len()).any(|number| self.has_open_damage(number, world))
+    }
+
+    /// Follows in every frame what happens to everybody's health. Only damage waits to be shown.
+    pub fn watch(&mut self, world: &World) {
+        let health = health_of_all(world);
+        let mut hurt = Vec::new();
+        for (number, (&now, &before)) in health.iter().zip(&self.seen_health).enumerate() {
+            self.shown_health[number] += (now - before).max(0);
+            if now < before {
+                hurt.push(number);
+            }
+        }
+        if let Some(number) = last_of_those_hurt_together(&hurt) {
+            self.hurt_last = Some(world.character(number).team);
+        }
+        self.seen_health = health;
+        let totals = health_of_teams(&self.shown_health, world);
+        self.largest_total = self.largest_total.max(largest_of(&totals));
     }
 
     /// The world is busy while a bar moves.
@@ -70,18 +115,12 @@ impl Accounts {
 
     /// Takes one step: all damage at once, then one swap after the other, then one death after the other.
     /// Each of them keeps the world busy, so that the next step has to wait until it is over.
-    pub fn settle_next(&mut self, world: &mut World) -> Work {
-        let health = health_of_all(world);
-        let totals = health_of_teams(&health, world);
-        if self.shown_health != health {
-            let before = health_of_teams(&self.shown_health, world);
-            self.bars_move_for = frames_of_moving_bars(&before, &totals);
-            self.shown_health = health;
-            if DAMAGE_BRINGS_MESSAGE {
-                world.hold_for(FRAMES_OF_MESSAGE);
-            }
+    pub fn settle_next(&mut self, world: &mut World, team_in_play: usize) -> Work {
+        if self.any_open_damage(world) {
+            self.show_damage(world, team_in_play);
             return Work::Damage;
         }
+        let totals = health_of_teams(&self.shown_health, world);
         let is_out_of_order = |pair: &[usize]| totals[pair[0]] < totals[pair[1]];
         if let Some(upper) = self.ranking.windows(2).position(is_out_of_order) {
             self.ranking.swap(upper, upper + 1);
@@ -95,6 +134,48 @@ impl Accounts {
             Work::Nothing
         }
     }
+
+    fn show_damage(&mut self, world: &mut World, team_in_play: usize) {
+        if self.damage_brings_message(world, team_in_play) {
+            world.hold_for(FRAMES_OF_MESSAGE);
+        }
+        let health = health_of_all(world);
+        let before = health_of_teams(&self.shown_health, world);
+        let after = health_of_teams(&health, world);
+        self.bars_move_for = frames_of_moving_bars(&before, &after, self.largest_total);
+        self.shown_health = health;
+        self.displays += 1;
+    }
+
+    /// Whether the game says something about the damage. Mostly it does, but not about a team that the
+    /// damage has wiped out.
+    fn damage_brings_message(&self, world: &World, team_in_play: usize) -> bool {
+        let totals = health_of_teams(&health_of_all(world), world);
+        let has_health = |team: usize| totals[team] > 0;
+        let hurt: Vec<_> = world
+            .characters()
+            .enumerate()
+            .filter(|&(number, _)| self.has_open_damage(number, world))
+            .map(|(_, character)| character)
+            .collect();
+        let hurt_itself = hurt.iter().any(|character| character.team == team_in_play);
+        hurt_itself && has_health(team_in_play)
+            || is_first_display(self.displays)
+            || hurt.iter().any(|character| character.state == State::Drowning)
+            || self.hurt_last.is_some_and(has_health)
+    }
+}
+
+/// The bars of the teams' health move to their new totals all at the same time, at a hundredth of the
+/// largest total a frame.
+fn frames_of_moving_bars(before: &[i32], after: &[i32], largest_total: i32) -> i32 {
+    let largest = largest_total.max(1);
+    let way = before.iter().zip(after).map(|(before, after)| (before - after).abs()).max();
+    (way.unwrap_or(0) * 100 + largest - 1).div_euclid(largest)
+}
+
+fn largest_of(totals: &[i32]) -> i32 {
+    totals.iter().copied().max().unwrap_or(0)
 }
 
 fn health_of_all(world: &World) -> Vec<i32> {
