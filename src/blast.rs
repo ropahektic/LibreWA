@@ -16,6 +16,26 @@ const BLOWN_SPEED: Fixed = Fixed::from_pixels(7);
 /// How much of a push a grave takes: 32768.
 const GRAVE_SHARE: Fixed = Fixed::ratio(1, 2);
 
+const LAUNCHER_DAMAGE: i32 = 50;
+const DEATH_DAMAGE: i32 = 30;
+/// A character goes off this many pixels below its anchor, near its feet.
+const DEATH_DEPTH: i32 = 10;
+const FULL_STRENGTH: i32 = 100;
+
+/// A blast reaches this many pixels for each point of its damage, and for a few points more than it has.
+const REACH_PER_POINT: i32 = 2;
+const EXTRA_POINTS_OF_REACH: i32 = 2;
+/// So many points of damage push at one pixel per frame.
+const DAMAGE_PER_PUSHED_PIXEL: i32 = 5;
+
+/// Holes come in sizes: the full damage of 100 makes one of size 15.
+const LARGEST_HOLE_SIZE: i32 = 15;
+const DAMAGE_OF_LARGEST_HOLE: i32 = 100;
+/// The largest size adds this many pixels to the radius of the smallest hole, and the others their part
+/// of it.
+const GROWTH_OF_LARGEST_HOLE: i32 = 94;
+const SMALLEST_HOLE_RADIUS: i32 = 6;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Blast {
     pub center: Vector,
@@ -30,12 +50,13 @@ pub struct Blast {
 
 impl Blast {
     pub fn of_launcher(center: Vector) -> Blast {
-        Blast { center, damage: 50, strength: 100, factor: 1 }
+        Blast { center, damage: LAUNCHER_DAMAGE, strength: FULL_STRENGTH, factor: 1 }
     }
 
     /// The end of a character at `position`.
     pub fn of_death(position: Vector) -> Blast {
-        Blast { center: position.offset_pixels(0, 10), damage: 30, strength: 100, factor: 1 }
+        let center = position.offset_pixels(0, DEATH_DEPTH);
+        Blast { center, damage: DEATH_DAMAGE, strength: FULL_STRENGTH, factor: 1 }
     }
 
     /// What it takes at the center, all told.
@@ -45,13 +66,14 @@ impl Blast {
 
     /// How far characters feel it.
     fn reach(&self) -> Fixed {
-        Fixed::from_pixels((self.full_damage() + 2) * 2)
+        Fixed::from_pixels((self.full_damage() + EXTRA_POINTS_OF_REACH) * REACH_PER_POINT)
     }
 
     /// The radius of the hole, in pixels: near the damage. This odd way to get there is the rule, with
     /// every division rounding down before the next step.
     pub fn hole_radius(&self) -> i32 {
-        self.full_damage() * 15 / 100 * 94 / 15 + 6
+        let size = self.full_damage() * LARGEST_HOLE_SIZE / DAMAGE_OF_LARGEST_HOLE;
+        size * GROWTH_OF_LARGEST_HOLE / LARGEST_HOLE_SIZE + SMALLEST_HOLE_RADIUS
     }
 
     pub fn dig(&self, land: &mut Land) {
@@ -101,13 +123,14 @@ impl Blast {
 
     /// The speed given in `direction`, a vector of length 1.
     fn push(&self, direction: Vector, damage: i32, share: Fixed) -> Vector {
-        let along = |part: Fixed| self.share_of_push(part.fraction_of(damage, 5), share);
+        let full = |part: Fixed| part.fraction_of(damage, DAMAGE_PER_PUSHED_PIXEL);
+        let along = |part: Fixed| self.share_of_push(full(part), share);
         Vector::new(along(direction.x), along(direction.y))
     }
 
     /// The share comes before the strength, and each of the two rounds on its own.
     fn share_of_push(&self, full: Fixed, share: Fixed) -> Fixed {
-        full.scaled_by(share).fraction_of(self.strength, 100)
+        full.scaled_by(share).fraction_of(self.strength, FULL_STRENGTH)
     }
 
     /// Takes health and breaks off whatever the character was doing.

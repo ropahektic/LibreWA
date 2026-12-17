@@ -5,6 +5,7 @@ use crate::columns::Row;
 use loam::{Fixed, Grave, Vector, World};
 
 const NAMES: [&str; 4] = ["x", "y", "vx", "vy"];
+const PLACE: &str = "list_index";
 
 fn column_name(number: usize, name: &str) -> String {
     format!("g{number}_{name}")
@@ -50,9 +51,16 @@ impl Row<'_> {
     }
 
     fn grave_place(&self, number: usize) -> Result<Option<i32>, String> {
-        let column = column_name(number, "list_index");
+        let column = column_name(number, PLACE);
         self.has(&column).then(|| self.number(&column)).transpose()
     }
+}
+
+/// The plain name of the column with a grave's place in the movement order, if `column` is one. It is the
+/// only one that a case gives.
+pub fn grave_place_name(column: &str) -> Option<&str> {
+    let (number, name) = column.strip_prefix('g')?.split_once('_')?;
+    (number.parse::<usize>().is_ok() && name == PLACE).then_some(name)
 }
 
 /// The value of a grave column, or `None` if `column` is not one.

@@ -553,13 +553,16 @@ impl Flow {
                 self.phase = Phase::DamagePause;
                 self.order_pause(orders);
             }
-            Phase::DamagePause => {
-                if self.accounts.settle_next(world, self.team) == Work::Nothing {
-                    self.phase = Phase::Running;
-                }
-            }
+            Phase::DamagePause => self.go_on_in_pause(world),
             Phase::BetweenTurns => self.go_on_between_turns(world),
             _ => {}
+        }
+    }
+
+    /// Once there is nothing left to deal with, the turn goes on.
+    fn go_on_in_pause(&mut self, world: &mut World) {
+        if self.accounts.settle_next(world, self.team) == Work::Nothing {
+            self.phase = Phase::Running;
         }
     }
 

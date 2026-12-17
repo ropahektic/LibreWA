@@ -118,11 +118,14 @@ impl Grave {
         }
     }
 
-    /// What it does after its team has acted. Returns whether it is still there: it is gone at the
-    /// kill line.
-    pub fn act(&mut self, rules: &Rules) -> bool {
+    /// What it does after its team has acted.
+    pub fn act(&mut self) {
         self.lost |= self.in_water;
-        self.position.y.pixel() < rules.kill_row
+    }
+
+    /// Whether it has sunk as far as anything can, where it leaves the world.
+    pub fn is_at_kill_line(&self, rules: &Rules) -> bool {
+        self.position.y.pixel() >= rules.kill_row
     }
 }
 
@@ -216,12 +219,15 @@ mod tests {
         // 327680 * 52428 / 65536 + 19660 is 281800, and 39321 / 65536 of that come back.
         assert_eq!(grave.speed_down.units(), -169077);
         assert!(grave.position.y.pixel() <= 174);
-        assert!(grave.in_water && !grave.lost && grave.act(&rules) && grave.lost);
+        assert!(grave.in_water && !grave.lost);
+        grave.act();
+        assert!(grave.lost);
 
         // From -169077 on: each product rounds down.
         let mut speeds = Vec::new();
-        while grave.act(&rules) {
+        while !grave.is_at_kill_line(&rules) {
             fly(&mut grave, 2, &land, &rules);
+            grave.act();
             speeds.push(grave.speed_down.units());
         }
         assert_eq!(speeds[..4], [-115600, -72819, -38595, -11216]);
@@ -235,7 +241,7 @@ mod tests {
         let mut grave = grave_at(150 * 65536, 10 * 65536);
         fly(&mut grave, 1, &Land::empty(1000, 400), &rules);
         assert_eq!((grave.position.y.units(), grave.in_water), (153 * 65536, true));
-        assert!(!grave.act(&rules));
+        assert!(grave.is_at_kill_line(&rules));
     }
 
     #[test]

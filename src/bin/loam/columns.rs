@@ -30,6 +30,47 @@ const WEAPON_WORDS: [(Weapon, &str); 4] = [
     (Weapon::JumpWeapon, "jump_weapon"),
 ];
 
+/// The columns of a character that a case gives, by their plain names: its input, and what the turn
+/// around it has decided. The simulation goes by them and does not predict them.
+const GIVEN: [&str; 29] = [
+    "list_index",
+    "weapon",
+    "weapon_raised",
+    "weapon_in_use",
+    "weapons_on",
+    "other_kind",
+    "input_lock",
+    "has_turn",
+    "paused",
+    "in_left",
+    "in_right",
+    "in_up",
+    "in_down",
+    "in_face_left",
+    "in_face_right",
+    "in_no_turn",
+    "in_jump",
+    "in_backjump",
+    "in_fire",
+    "in_fire_up",
+    "in_select",
+    "in_select_late",
+    "in_pause",
+    "in_turn_end",
+    "in_die",
+    "in_heal",
+    "in_idle_restart",
+    // These two belong to nobody.
+    "wind",
+    "gravity_now",
+];
+
+/// Whether a case gives this column, called by its plain name. Only runs with the columns of a rope have
+/// its shots predicted.
+pub fn is_given(column: &str, rope_run: bool) -> bool {
+    GIVEN.contains(&column) || (column == "shot_flying" && !rope_run)
+}
+
 /// One row of a case, with its values reachable by column name.
 #[derive(Clone, Copy)]
 pub struct Row<'a> {

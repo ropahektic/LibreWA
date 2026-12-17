@@ -94,12 +94,12 @@ mod tests {
 
     #[test]
     fn options_come_in_any_order() {
-        let both = Some(Outputs { land: Some("a.pbm"), rows: Some("b.tsv"), ..Outputs::default() });
-        let end = Some(Outputs { land_after: Some("c.pbm"), ..both.unwrap() });
+        let both = Outputs { land: Some("a.pbm"), rows: Some("b.tsv"), ..Outputs::default() };
+        let end = Outputs { land_after: Some("c.pbm"), ..both };
         let words = ["--land-after", "c.pbm", "--rows", "b.tsv", "--land", "a.pbm"];
-        assert_eq!(Outputs::parse(&words), end);
-        assert_eq!(Outputs::parse(&["--land", "a.pbm", "--rows", "b.tsv"]), both);
-        assert_eq!(Outputs::parse(&["--rows", "b.tsv", "--land", "a.pbm"]), both);
+        assert_eq!(Outputs::parse(&words), Some(end));
+        assert_eq!(Outputs::parse(&["--land", "a.pbm", "--rows", "b.tsv"]), Some(both));
+        assert_eq!(Outputs::parse(&["--rows", "b.tsv", "--land", "a.pbm"]), Some(both));
         assert_eq!(Outputs::parse(&[]), Some(Outputs::default()));
         assert_eq!(Outputs::parse(&["--rows"]), None);
         assert_eq!(Outputs::parse(&["--land", "a.pbm"]).unwrap().land_name(), "a.pbm");

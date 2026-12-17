@@ -71,11 +71,13 @@ fn line(texts: &[String]) -> String {
     texts.join("\t") + "\n"
 }
 
-/// Prints the column names and one predicted row for every row of the run except the last. Writes
-/// the land as it is then to `land_file`, if there is one.
+/// Prints the column names and one predicted row for every row of the run except the last, and names the
+/// columns that are not predicted, apart from that table. Writes the land as it is then to `land_file`,
+/// if there is one.
 fn answer(path: &str, mode: Mode, land_file: Option<&str>) -> Result<(), String> {
     let case = Case::load(Path::new(path))?;
     let predicted = predict::predict(&case, mode)?;
+    eprintln!("columns taken from the case: {}", predict::given_columns(&case).join(" "));
     if let Some(file) = land_file {
         let image = write_bitmap(predicted.land.window_width(), predicted.land.window_pixels());
         fs::write(file, image).map_err(|error| format!("{file}: {error}"))?;

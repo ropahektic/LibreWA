@@ -81,7 +81,7 @@ fn a_shot_run_with_two_characters() {
     let gone: Vec<&str> = gone.split_whitespace().step_by(2).collect();
     add_columns("c2_", &(gone.join(" 0 ") + " 0"), &mut names, &mut first);
     let (names, first) = (names.join("\t"), first.join("\t"));
-    let rows = vec![first.as_str(); ROWS].join("\n");
+    let rows = [first.as_str(); ROWS].join("\n");
     fs::write(&case, format!("{HEADER}{names}\n{rows}\n")).unwrap();
 
     let free = run(&["free", path_text(&case), "--land-after", path_text(&land_free)]);
@@ -169,7 +169,7 @@ fn each_character_sinks_by_its_own_damping() {
     let header = HEADER.replace("bodies 3", "bodies 2")
         + "# c0_water_damping 49152\n# c1_water_damping 52377\n";
     let (names, first) = (names.join("\t"), first.join("\t"));
-    let rows = vec![first.as_str(); ROWS].join("\n");
+    let rows = [first.as_str(); ROWS].join("\n");
     fs::write(&case, format!("{header}{names}\n{rows}\n")).unwrap();
 
     let free = run(&["free", path_text(&case)]);
@@ -217,7 +217,7 @@ fn a_slide_into_somebody_is_a_knock_in_both_modes() {
 
     let header = HEADER.replace("bodies 3", "bodies 2");
     let (names, first) = (names.join("\t"), first.join("\t"));
-    let rows = vec![first.as_str(); ROWS].join("\n");
+    let rows = [first.as_str(); ROWS].join("\n");
     fs::write(&case, format!("{header}{names}\n{rows}\n")).unwrap();
     let free = run(&["free", path_text(&case)]);
     let table: Vec<Vec<&str>> = free.lines().map(|line| line.split('\t').collect()).collect();
