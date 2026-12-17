@@ -371,12 +371,39 @@ mod tests {
                 let rows = after_rows(&[STANDING, idle], &[select, next], wanted, mode);
                 rows.map(|mut rows| rows.remove(0))
             };
-            // The turn starts in the frame of the select, or it is somebody else's.
-            assert_eq!(after("has_turn 0 in_select 1", rope).unwrap(), "aiming 1 32768");
+            // The turn starts in the frame of the select, or it is somebody else's. The first select
+            // at a start is the game's own, which raises nothing; another one is the player's.
+            assert_eq!(after("has_turn 0 in_select 1", rope).unwrap(), "standing 1 24576");
+            assert_eq!(after("has_turn 0 in_select 2", rope).unwrap(), "aiming 1 32768");
+            assert!(after("has_turn 0 in_select 3", rope).is_err());
             for selects in ["in_select 1", "in_select 2", "in_select_late 1"] {
                 let row = format!("has_turn 0 {selects}");
                 assert_eq!(after(&row, "has_turn 0").unwrap(), "standing 211 24576");
             }
+        }
+    }
+
+    #[test]
+    fn the_weapon_of_a_turn_start_is_raised_by_idling() {
+        let waiting =
+            "in_right 0 in_select 0 in_select_late 0 idle_count 47 has_turn 0 weapons_on 0 \
+            weapon none weapon_raised 0";
+        let playing = "has_turn 1 weapons_on 1 weapon rope weapon_raised 1";
+        let mut rows = vec!["in_select 1"];
+        rows.extend([playing; 25]);
+        let after = after_rows(&[STANDING, waiting], &rows, "state idle_count", Mode::Free);
+        let after = after.unwrap();
+        assert_eq!(after[0], "standing 1");
+        assert_eq!(after[23..25], ["standing 24", "aiming 25"]);
+    }
+
+    #[test]
+    fn a_select_in_the_last_frame_of_a_turn_is_refused_as_no_row_names_the_weapon() {
+        let idle = "in_right 0 in_select 0 in_select_late 0 in_turn_end 1";
+        for (select, is_fine) in [("in_select 0", true), ("in_select 1", false)] {
+            let rows = [select, "has_turn 0 weapon none"];
+            let after = after_rows(&[STANDING, idle], &rows, "state", Mode::Step);
+            assert_eq!(after.is_ok(), is_fine);
         }
     }
 

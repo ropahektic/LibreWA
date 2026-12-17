@@ -220,12 +220,13 @@ fn can_use_at_once(character: &Character, situation: &Situation) -> bool {
 
 /// Takes another weapon in hand, if the player asks for one. Whoever stands around raises it or
 /// lowers the old one at once; in all other states only the aim can change. A select does nothing to
-/// anybody who does not have the turn when the frame ends.
+/// anybody who does not have the turn. What the game itself selects when a turn starts does not come
+/// here: it is simply the weapon in hand from then on.
 fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &Rules) {
     let Some(Selection { weapon, raised_when_idle, aim }) = situation.selection else {
         return;
     };
-    if !situation.has_turn || situation.turn_ends {
+    if !situation.has_turn {
         return;
     }
     situation.weapon = weapon;
@@ -397,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn a_select_acts_only_on_whoever_has_the_turn_at_the_end_of_the_frame() {
+    fn a_select_acts_only_on_whoever_has_the_turn() {
         let after = |state, has_turn, turn_starts, turn_ends| {
             let aim = GroundAim::from_units(24576);
             let character = Character { aim, ..idle_for(1999, state) };
@@ -416,8 +417,10 @@ mod tests {
             assert_eq!(after(state, true, None, false), (Aiming, 1, 32768));
             assert_eq!(after(state, false, Some(TurnStart::ByKey), false), (Aiming, 1, 32768));
         }
-        // The last frame of a turn counts as idle, as any other.
-        assert_eq!(after(Standing, true, None, true), (Standing, 2000, 24576));
+        // In the last frame of the turn it acts as ever. Then the end puts the weapon away.
+        for state in [Standing, Aiming] {
+            assert_eq!(after(state, true, None, true), (Standing, 1, 32768));
+        }
 
         // The weapon stays the old one for the rest of the frame too.
         let situation = Situation { has_turn: false, weapon: Weapon::Bazooka, ..in_turn(ROPE) };

@@ -208,14 +208,25 @@ impl<'a> Row<'a> {
     /// would stay unknown, and such a case is refused.
     fn selection(
         &self,
+        turn_starts: Option<TurnStart>,
         next_row: &Row,
         others: &[OtherWeapon],
     ) -> Result<Option<Selection>, String> {
-        // Without the turn at the end of the frame, no select does anything.
+        let mut selects = self.number_or("in_select", 0)?.max(0);
         if !next_row.flag("has_turn")? {
-            return Ok(None);
+            // Without the turn no select does anything. With it, the end of the turn has already put
+            // away again what was selected.
+            return if selects > 0 && self.flag("has_turn")? {
+                Err("a character selects a weapon in the last frame of its turn, and no row tells \
+                    which"
+                    .into())
+            } else {
+                Ok(None)
+            };
         }
-        let selects = self.number_or("in_select", 0)?.max(0);
+        if self.game_selects(turn_starts)? {
+            selects -= 1;
+        }
         if selects + self.number_or("in_select_late", 0)?.max(0) > 1 {
             return Err("a character selects two weapons in one frame, of which only the last is \
                 known"
@@ -233,6 +244,12 @@ impl<'a> Row<'a> {
             None
         };
         Ok(Some(Selection { weapon, raised_when_idle: next_row.flag("weapon_raised")?, aim }))
+    }
+
+    /// Whether the first select of the frame is the game's own. After a start by a key it gives the
+    /// character its last weapon, which is then simply in hand: nobody raises it for that.
+    fn game_selects(&self, turn_starts: Option<TurnStart>) -> Result<bool, String> {
+        Ok(turn_starts == Some(TurnStart::ByKey) && self.number_or("in_select", 0)? > 0)
     }
 
     /// Whether the turn begins in this frame, and what began it. A late select comes only with a wait
@@ -272,11 +289,14 @@ impl<'a> Row<'a> {
             jumps: count("in_jump")?,
             back_jumps: count("in_backjump")?,
         };
+        let turn_starts = self.turn_start(next_row, &controls)?;
+        let (armed_row, raising_row) =
+            if self.game_selects(turn_starts)? { (next_row, next_row) } else { (armed_row, self) };
         Ok(Orders {
             controls,
             situation: Situation {
                 has_turn: self.flag("has_turn")?,
-                turn_starts: self.turn_start(next_row, &controls)?,
+                turn_starts,
                 turn_paused: self.flag("paused")?,
                 turn_ends: rope_run && self.flag("in_turn_end")?,
                 starts_dying: self.number_or("in_die", 0)? > 0,
@@ -284,8 +304,8 @@ impl<'a> Row<'a> {
                 idling_restarts: self.number_or("in_idle_restart", 0)? > 0,
                 turn_pauses: rope_run && self.flag("in_pause")?,
                 weapon: armed_row.weapon(others)?,
-                selection: self.selection(next_row, others)?,
-                weapon_raised_when_idle: self.flag("weapon_raised")?,
+                selection: self.selection(turn_starts, next_row, others)?,
+                weapon_raised_when_idle: raising_row.flag("weapon_raised")?,
                 recorded_shot: if rope_run { None } else { Some(self.flag("shot_flying")?) },
                 weapons_enabled: armed_row.flag("weapons_on")?,
                 input_locked: self.flag("input_lock")?,
