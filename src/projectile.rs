@@ -1,19 +1,20 @@
-//! The launcher's projectile: how it flies, and when that ends.
+//! Thrown bodies: how they fly, what they do where they touch something, and when they go off. Their
+//! weapon's record has all the values.
 //!
-//! Rules: specs/06-projectile.md.
+//! Rules: specs/06-projectile.md; specs/10-weapons.md, "Block B".
 
 use crate::blast::Blast;
 use crate::fixed::Fixed;
+use crate::flight::is_wake_up_frame;
 use crate::land::Land;
 use crate::outline::{CHARACTER, PROJECTILE};
 use crate::rules::Rules;
-use crate::sweep::{move_until_contact, MAX_CONTACTS_PER_FRAME};
+use crate::sweep::{move_until_contact, Face, MAX_CONTACTS_PER_FRAME};
 use crate::vector::Vector;
 use crate::water;
+use crate::weapon_record::{percent, Bounce, OnContact, ThrowSettings, WeaponRecord};
 use crate::world::Scene;
 
-/// The projectile goes off by itself after this many milliseconds.
-const FUSE: i32 = 9000;
 const MILLISECONDS_PER_FRAME: i32 = 20;
 
 /// How much speed is left after each frame in the water: 52428.
@@ -24,14 +25,25 @@ const LOST_DISTANCE: i32 = 12500;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Projectile {
+    pub record: &'static WeaponRecord,
     pub position: Vector,
     /// Pixels per frame.
     pub velocity: Vector,
     pub in_water: bool,
-    /// Milliseconds until it goes off by itself.
+    /// Milliseconds on the fuse.
     pub fuse: i32,
-    /// It has touched something, and goes off in the same frame.
+    /// Milliseconds it still has to lie still once the fuse has burnt down.
+    pub rest_left: i32,
+    /// How much speed floors and ceilings give back.
+    pub floor_bounce: Fixed,
+    /// Lies still: flight can be skipped until it is time to look at the world again.
+    pub resting: bool,
+    /// It goes off in this frame.
     pub spent: bool,
+    /// Its place in the movement order, from 1 on.
+    pub place_in_order: i32,
+    /// How often it ran into something in the latest frame. Only for those who watch.
+    pub contacts: usize,
 }
 
 /// What becomes of a projectile at the end of a frame.
@@ -44,12 +56,35 @@ pub enum Fate {
 }
 
 impl Projectile {
-    pub fn launch(position: Vector, velocity: Vector) -> Projectile {
-        Projectile { position, velocity, in_water: false, fuse: FUSE, spent: false }
+    pub fn launch(
+        record: &'static WeaponRecord,
+        settings: ThrowSettings,
+        position: Vector,
+        velocity: Vector,
+    ) -> Projectile {
+        Projectile {
+            record,
+            position,
+            velocity,
+            in_water: false,
+            fuse: record.fuse_at_start(settings),
+            rest_left: record.rest_time,
+            floor_bounce: record.floor_bounce(settings),
+            resting: false,
+            spent: false,
+            place_in_order: 0,
+            contacts: 0,
+        }
     }
 
     /// Moves through one frame, past or into land and the characters at `obstacles`.
     pub fn fly(&mut self, obstacles: &[Vector], scene: &Scene) {
+        self.contacts = 0;
+        if self.resting && !is_wake_up_frame(self.place_in_order, scene) {
+            return;
+        }
+        self.resting = false;
+
         let rules = scene.rules;
         let was_in_water = std::mem::take(&mut self.in_water);
         let under_water = self.position.y.pixel() > rules.water_row;
@@ -59,8 +94,9 @@ impl Projectile {
             self.in_water = true;
             self.position = self.position.saturating_add(self.velocity);
         } else {
-            self.velocity.y += rules.gravity;
+            self.fall(obstacles, scene);
             self.drift(obstacles, scene);
+            self.velocity = self.velocity.scaled_by(percent(self.record.air_keep));
             self.travel(obstacles, scene);
         }
 
@@ -69,6 +105,7 @@ impl Projectile {
             self.in_water = true;
         }
         self.velocity = self.velocity.limited_to(rules.speed_cap);
+        self.resting = !self.in_water && self.lies_still(obstacles, scene);
     }
 
     /// Bounces off the water if it comes in fast and flat. Returns whether it did.
@@ -84,29 +121,66 @@ impl Projectile {
         true
     }
 
-    /// The wind does not press a projectile against what is right beside it.
-    fn drift(&mut self, obstacles: &[Vector], scene: &Scene) {
-        let wind = scene.rules.wind;
-        let downwind = if wind > Fixed::ZERO { 1 } else { -1 };
-        if !self.is_blocked(self.position.offset_pixels(downwind, 0), obstacles, scene) {
-            self.velocity.x += wind;
+    fn fall(&mut self, obstacles: &[Vector], scene: &Scene) {
+        if !self.lies_still(obstacles, scene) {
+            self.velocity.y += scene.rules.gravity.fraction_of(self.record.gravity_share, 100);
         }
     }
 
-    /// A contact spends the projectile but takes none of its speed: for the rest of the frame it
-    /// still pushes on, and where it ends up is where it goes off.
+    /// Something under it holds it. What goes off on contact never comes to rest: gravity presses it
+    /// onto what is there, and that sets it off.
+    fn lies_still(&self, obstacles: &[Vector], scene: &Scene) -> bool {
+        self.record.on_contact != OnContact::GoesOff
+            && self.velocity.is_zero()
+            && self.is_blocked(self.position.offset_pixels(0, 1), obstacles, scene)
+    }
+
+    /// The wind does not press a projectile against what is right beside it.
+    fn drift(&mut self, obstacles: &[Vector], scene: &Scene) {
+        if self.record.wind_share == 0 {
+            return;
+        }
+        let wind = scene.rules.wind;
+        let downwind = if wind > Fixed::ZERO { 1 } else { -1 };
+        if !self.is_blocked(self.position.offset_pixels(downwind, 0), obstacles, scene) {
+            self.velocity.x += wind.fraction_of(self.record.wind_share, 100);
+        }
+    }
+
+    /// Covers the frame's distance. After a contact, the rest of the frame goes on at the speed that the
+    /// contact has left.
     fn travel(&mut self, obstacles: &[Vector], scene: &Scene) {
         let mut time_left = Fixed::ONE;
-        for _ in 0..MAX_CONTACTS_PER_FRAME {
+        while self.contacts < MAX_CONTACTS_PER_FRAME {
             let start = self.position;
             let in_the_way = obstacles_apart_from(start, obstacles);
             let blocked = |place| is_blocked(place, &in_the_way, scene.land).then_some(());
             let contact =
                 move_until_contact(&mut self.position, self.velocity, &mut time_left, blocked);
-            if contact.is_none() {
+            let Some((face, ())) = contact else {
                 return;
+            };
+            self.contacts += 1;
+            match self.record.on_contact {
+                // This takes none of its speed: for the rest of the frame it still pushes on, and where it
+                // ends up is where it goes off.
+                OnContact::GoesOff => self.spent = true,
+                OnContact::Bounces(bounce) => self.bounce_off(face, bounce, scene.rules),
             }
-            self.spent = true;
+        }
+    }
+
+    /// Land and characters throw it back alike. Only characters step over small edges.
+    fn bounce_off(&mut self, face: Face, bounce: Bounce, rules: &Rules) {
+        let friction = rules.friction_share(bounce.friction_share);
+        let Vector { x, y } = self.velocity;
+        self.velocity = if face.is_side() {
+            Vector::new(-x.scaled_by(percent(bounce.wall)), y.scaled_by(friction))
+        } else {
+            Vector::new(x.scaled_by(friction), -y.scaled_by(self.floor_bounce))
+        };
+        if self.velocity.x.abs() + self.velocity.y.abs() < rules.stop_threshold {
+            self.velocity = Vector::ZERO;
         }
     }
 
@@ -117,24 +191,27 @@ impl Projectile {
     /// Tells what comes of the projectile. Nothing goes off under water.
     pub fn act(&mut self, land: &Land, rules: &Rules) -> Fate {
         if !self.in_water {
-            self.burn_fuse();
+            self.run_clocks();
             self.spent |= (self.position.x.pixel() - land.width() / 2).abs() >= LOST_DISTANCE;
         }
 
         if self.position.y.pixel() >= rules.kill_row {
             Fate::Sinks
         } else if self.spent && !self.in_water {
-            Fate::GoesOff(Blast::of_launcher(self.position))
+            Fate::GoesOff(Blast::of_weapon(self.record, self.position))
         } else {
             Fate::FliesOn
         }
     }
 
-    fn burn_fuse(&mut self) {
-        if self.fuse == 0 {
-            self.spent = true;
-        } else {
+    /// First the fuse burns down, then the time at rest runs out, and in the frame after that it goes off.
+    fn run_clocks(&mut self) {
+        if self.fuse > 0 {
             self.fuse = (self.fuse - MILLISECONDS_PER_FRAME).max(0);
+        } else if self.rest_left == 0 {
+            self.spent = true;
+        } else if self.resting {
+            self.rest_left = (self.rest_left - MILLISECONDS_PER_FRAME).max(0);
         }
     }
 }
@@ -151,158 +228,4 @@ fn is_blocked(place: Vector, characters: &[Vector], land: &Land) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::land::tests::{flat_floor, land_where};
-
-    fn vector(x: i32, y: i32) -> Vector {
-        Vector::new(Fixed::from_units(x), Fixed::from_units(y))
-    }
-
-    fn fly(projectile: &mut Projectile, obstacles: &[Vector], land: &Land, rules: &Rules) {
-        projectile.fly(obstacles, &Scene { frame: 1, land, rules });
-    }
-
-    /// Flies one frame through empty air, under these rules.
-    fn flown(position: Vector, velocity: Vector, rules: &Rules) -> Projectile {
-        let mut projectile = Projectile::launch(position, velocity);
-        fly(&mut projectile, &[], &Land::empty(1000, 400), rules);
-        projectile
-    }
-
-    #[test]
-    fn a_projectile_stops_at_a_character() {
-        // The worked example of specs/06, "Contact".
-        let rules = Rules { wind: Fixed::from_units(5617), ..Rules::default() };
-        let mut projectile = Projectile::launch(vector(35165103, 6545866), vector(-660566, -26848));
-        let land = Land::empty(1920, 696);
-        fly(&mut projectile, &[vector(34144256, 6684672)], &land, &rules);
-        assert!(projectile.spent);
-        assert_eq!(projectile.position, vector(34668544, 6537435));
-        assert_eq!(projectile.velocity, vector(-654949, -11120));
-        let blast = Blast::of_launcher(vector(34668544, 6537435));
-        assert_eq!(projectile.act(&land, &rules), Fate::GoesOff(blast));
-    }
-
-    #[test]
-    fn a_character_that_overlaps_the_projectile_does_not_stop_it() {
-        let start = vector(6553600, 6553600);
-        let mut projectile = Projectile::launch(start, vector(655360, 0));
-        fly(&mut projectile, &[start], &Land::empty(1000, 400), &Rules::default());
-        assert_eq!((projectile.spent, projectile.position.x.pixel()), (false, 110));
-    }
-
-    #[test]
-    fn wind_blows_unless_something_is_in_the_lee() {
-        let wall = land_where(|column, _| column >= 104);
-        let after_wind = |wind, land: &Land| {
-            let rules = Rules { wind: Fixed::from_units(wind), ..Rules::default() };
-            let mut projectile =
-                Projectile::launch(Vector::ZERO.offset_pixels(100, 100), Vector::ZERO);
-            fly(&mut projectile, &[], land, &rules);
-            projectile.velocity
-        };
-        assert_eq!(after_wind(1872, &flat_floor()), vector(1872, 15728));
-        assert_eq!(after_wind(1872, &wall), vector(0, 15728));
-        assert_eq!(after_wind(-1872, &wall), vector(-1872, 15728));
-    }
-
-    #[test]
-    fn the_speed_is_capped_after_the_move() {
-        let rules = Rules { wind: Fixed::from_units(1000), ..Rules::default() };
-        let start = Vector::ZERO.offset_pixels(100, 100);
-        let projectile = flown(start, vector(2097152, 0), &rules);
-        assert_eq!(projectile.position.x, start.x + Fixed::from_units(2098152));
-        assert_eq!(projectile.velocity, vector(2097152, 15728));
-    }
-
-    #[test]
-    fn water_slows_a_projectile_or_throws_it_back() {
-        let rules = Rules { water_row: 100, ..Rules::default() };
-        let start = Vector::ZERO.offset_pixels(100, 101);
-
-        let slow = flown(start, vector(100000, 65536), &rules);
-        // 65536 * 0.8 and 100000 * 0.8 round down.
-        assert_eq!((slow.velocity, slow.in_water), (vector(79998, 52428 + 19660), true));
-
-        let flat = vector(655360, 65536);
-        let skimming = flown(start, flat, &rules);
-        assert_eq!(skimming.velocity, vector(524280, -65536 + 15728));
-        assert!(!skimming.in_water);
-        assert_eq!(skimming.position.y, Fixed::from_pixels(100) + skimming.velocity.y);
-
-        let mut sunken = Projectile { in_water: true, ..Projectile::launch(start, flat) };
-        fly(&mut sunken, &[], &Land::empty(1000, 400), &rules);
-        assert!(sunken.in_water);
-    }
-
-    #[test]
-    fn a_projectile_under_the_kill_line_is_gone_without_a_blast() {
-        let rules = Rules { kill_row: 120, ..Rules::default() };
-        let start = Vector::ZERO.offset_pixels(100, 115);
-        let mut projectile = flown(start, vector(0, 655360), &rules);
-        assert_eq!(projectile.position.y, Fixed::from_pixels(120));
-        assert!(projectile.in_water);
-        assert_eq!(projectile.act(&Land::empty(1000, 400), &rules), Fate::Sinks);
-    }
-
-    #[test]
-    fn nothing_stops_a_projectile_in_water_or_sets_it_off() {
-        let rules = Rules { water_row: 100, kill_row: 300, ..Rules::default() };
-        // Both the ground and a character are within reach of the first frame in the water.
-        let land = land_where(|_, row| row >= 115);
-        let start = Vector::ZERO.offset_pixels(100, 101);
-        let mut projectile = Projectile::launch(start, vector(0, 2000000));
-        let in_the_way = [start.offset_pixels(0, 20)];
-        fly(&mut projectile, &in_the_way, &land, &rules);
-        // 2000000 * 52428 / 65536 rounds down to 1599975.
-        assert_eq!(projectile.velocity, vector(0, 1599975 + 19660));
-        assert_eq!(projectile.position, start + projectile.velocity);
-        assert_eq!(projectile.act(&land, &rules), Fate::FliesOn);
-        assert_eq!(projectile.fuse, FUSE);
-
-        let fates = std::iter::from_fn(|| {
-            fly(&mut projectile, &in_the_way, &land, &rules);
-            Some(projectile.act(&land, &rules))
-        });
-        let last = fates.take(1000).find(|fate| *fate != Fate::FliesOn);
-        assert_eq!(last, Some(Fate::Sinks));
-    }
-
-    #[test]
-    fn a_projectile_in_water_does_not_go_off_whatever_came_before() {
-        let act = |column, fuse, spent| {
-            let place = Vector::ZERO.offset_pixels(column, 0);
-            let launched = Projectile::launch(place, Vector::ZERO);
-            let mut projectile = Projectile { in_water: true, fuse, spent, ..launched };
-            projectile.act(&Land::empty(1000, 400), &Rules::default())
-        };
-        assert_eq!(act(100, 0, false), Fate::FliesOn);
-        assert_eq!(act(100, FUSE, true), Fate::FliesOn);
-        assert_eq!(act(13000, FUSE, false), Fate::FliesOn);
-    }
-
-    #[test]
-    fn the_fuse_ends_the_flight_after_451_frames() {
-        let (land, rules) = (Land::empty(1000, 400), Rules::default());
-        let frames_until_blast = |mut projectile: Projectile| {
-            (1..1000).find(|_| projectile.act(&land, &rules) != Fate::FliesOn)
-        };
-        let projectile = Projectile::launch(Vector::ZERO, Vector::ZERO);
-        assert_eq!(frames_until_blast(projectile.clone()), Some(451));
-        // Water puts the fuse out.
-        assert_eq!(frames_until_blast(Projectile { in_water: true, ..projectile }), None);
-    }
-
-    #[test]
-    fn a_projectile_far_beside_the_map_goes_off() {
-        let fate_at = |column| {
-            let place = Vector::ZERO.offset_pixels(column, 0);
-            let mut projectile = Projectile::launch(place, Vector::ZERO);
-            projectile.act(&Land::empty(1000, 400), &Rules::default())
-        };
-        assert_eq!(fate_at(12999), Fate::FliesOn);
-        assert!(matches!(fate_at(13000), Fate::GoesOff(_)));
-        assert!(matches!(fate_at(-12000), Fate::GoesOff(_)));
-    }
-}
+pub(crate) mod tests;

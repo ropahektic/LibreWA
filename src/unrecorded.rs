@@ -1,11 +1,12 @@
 //! What no recording shows yet about the turn. Each open point has its answer here and nowhere else, so
 //! that it can be changed alone once the answer is known.
 //!
-//! Rules: specs/09-turn.md and specs/04-rope.md, where they say "not recorded" or "open".
+//! Rules: specs/04-rope.md, 09-turn.md and 10-weapons.md, where they say "not recorded" or "open".
 
 use crate::controls::{Controls, Selection, Weapon};
 use crate::game::Sequel;
 use crate::rules::TurnEndHold;
+use crate::weapon_record::ThrowSettings;
 
 /// Whether the rope still holds when the turn becomes paused. Recorded are [`TurnEndHold::Nobody`], which
 /// lets go, and [`TurnEndHold::Everybody`], but not the values between them.
@@ -59,6 +60,15 @@ pub(crate) const SELECTS_COUNT_IN_RETREAT: bool = false;
 pub(crate) fn is_first_display(has_displayed: bool) -> bool {
     !has_displayed
 }
+
+/// What everybody has set for thrown weapons when a game begins. The recorded runs give the settings of
+/// every frame, but not where they come from.
+pub(crate) const THROW_SETTINGS_AT_START: ThrowSettings =
+    ThrowSettings { fuse_seconds: 3, bounces_high: false };
+
+/// How many frames more than one somebody stays as it is after throwing a bouncer. The spec says that this
+/// depends on the weapon, and not yet what it is for this one: until then it is as for the launcher.
+pub(crate) const BOUNCER_WAIT_AFTER_SHOT: i32 = 0;
 
 /// For so long the world is active after every display of damage. That is what a display without a message
 /// takes until the next step, 84 frames later, less the 12 that the world then needs to be still. Nobody

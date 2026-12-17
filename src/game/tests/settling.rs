@@ -16,7 +16,7 @@ fn a_death_in_the_pause_is_over_before_the_turn_goes_on() {
 
 #[test]
 fn the_pause_waits_for_the_end_of_a_use_and_for_whoever_is_on_the_rope() {
-    let mut charging = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&keys(FIRE));
+    let mut charging = in_turn(&[0, 1]).advance(&select(Weapon::LAUNCHER)).advance(&keys(FIRE));
     hurt(&mut charging, 1, 30);
     charging.world.unrest = 0;
     assert_eq!(charging.advance(&NOTHING).phase(), Phase::Running);

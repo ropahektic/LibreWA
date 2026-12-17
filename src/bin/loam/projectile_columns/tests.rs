@@ -1,0 +1,36 @@
+use super::*;
+use loam::{Bodies, Land, Rules};
+
+/// What a row with these columns says about its projectile, written back.
+fn read_and_shown(row: &str) -> Result<String, String> {
+    let words = |nth: usize| -> Vec<String> {
+        row.split_whitespace().skip(nth).step_by(2).map(str::to_string).collect()
+    };
+    let (columns, values) = (words(0), words(1));
+    let projectile = Row { columns: &columns, values: &values, prefix: "" }.projectile()?;
+    let mut world = World::new(Rules::default(), Land::empty(100, 100), Vec::new());
+    world.bodies = Bodies::with_places(Vec::new(), |_| unreachable!(), projectile);
+    let shown = columns
+        .iter()
+        .map(|column| format!("{column} {}", projectile_value(&world, None, column).unwrap()));
+    Ok(shown.collect::<Vec<_>>().join(" "))
+}
+
+#[test]
+fn a_row_tells_all_about_a_bouncer() {
+    let row = "p_on 1 p_x 100 p_y 200 p_vx 0 p_vy 0 p_in_water 0 p_fuse 1980 p_kind bouncer \
+        p_floor_bounce 19660 p_resting 1 p_list_index 7";
+    assert_eq!(read_and_shown(row), Ok(row.to_string()));
+}
+
+#[test]
+fn without_a_projectile_there_is_no_kind_and_the_rest_is_zero() {
+    let row = "p_on 0 p_x 0 p_fuse 0 p_kind none p_floor_bounce 0 p_resting 0 p_list_index 0";
+    assert_eq!(read_and_shown(row), Ok(row.to_string()));
+}
+
+#[test]
+fn an_unknown_kind_is_refused() {
+    let row = "p_on 1 p_x 100 p_y 200 p_vx 0 p_vy 0 p_in_water 0 p_fuse 20 p_kind anvil";
+    assert!(read_and_shown(row).unwrap_err().contains("anvil"));
+}

@@ -51,8 +51,8 @@ fn play_alike(mut one: Game, mut other: Game) {
 
 #[test]
 fn a_game_taken_up_between_turns_goes_on_as_it_would_have() {
-    let mut game = in_later_turn(&[0, 1, 0, 1]).advance(&select(Weapon::Launcher));
-    let launcher = Selection { weapon: Weapon::Launcher, raised_when_idle: true, aim: None };
+    let mut game = in_later_turn(&[0, 1, 0, 1]).advance(&select(Weapon::LAUNCHER));
+    let launcher = Selection { weapon: Weapon::LAUNCHER, raised_when_idle: true, aim: None };
     (0..2).for_each(|team| game.set_usable_weapons(team, vec![launcher]));
     game.set_sick_dose(2, 5);
     // The bar of team 1 has to move down, and somebody has to die.

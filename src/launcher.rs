@@ -1,7 +1,7 @@
-//! Firing the launcher: the longer the fire key is held, the faster the shot. Other weapons go through
+//! Shooting and throwing: the longer the fire key is held, the faster the shot. Other weapons go through
 //! the same states, some of them without being charged.
 //!
-//! Rules: specs/06-projectile.md; other weapons in 05.
+//! Rules: specs/06-projectile.md; thrown weapons in 10, other weapons in 05.
 
 use crate::angle::Angle;
 use crate::character::{Character, State};
@@ -10,16 +10,22 @@ use crate::fixed::Fixed;
 use crate::other_weapon::OtherWeapon;
 use crate::projectile::Projectile;
 use crate::vector::Vector;
+use crate::weapon_record::WeaponRecord;
 
 /// Power gained per frame: 873. At full power, 1.0, the shot goes by itself: in the 76th frame, as 75 of
 /// these steps, rounded down, fall just short of it.
 const CHARGE: Fixed = Fixed::ratio(1, 75);
-/// How far in front of the character a shot starts, in pixels.
-const MUZZLE_DISTANCE: i32 = 14;
 /// Pixels per frame at full power.
 const FULL_SPEED: i32 = 24;
 /// A shot from the rope that would be weaker than this (655) is dropped.
 const WEAKEST_THROW: Fixed = Fixed::ratio(1, 100);
+
+/// What goes through the shot states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShotWeapon {
+    Thrown(&'static WeaponRecord),
+    Described(OtherWeapon),
+}
 
 /// The fire key goes down. On the ground that begins a shot, on the rope it is one already.
 pub fn press_trigger(
@@ -29,8 +35,8 @@ pub fn press_trigger(
 ) -> Option<Projectile> {
     let shot_weapon = match situation.weapon {
         _ if !situation.weapons_enabled => return None,
-        Weapon::Launcher => None,
-        Weapon::Described(weapon) => Some(weapon),
+        Weapon::Thrown(record) => ShotWeapon::Thrown(record),
+        Weapon::Described(weapon) => ShotWeapon::Described(weapon),
         _ => return None,
     };
     use State::*;
@@ -43,16 +49,16 @@ pub fn press_trigger(
             None
         }
         // The swing or the jump goes on as if nothing had happened, and so does its clock.
-        (Rope, None) => {
+        (Rope, ShotWeapon::Thrown(record)) => {
             character.power = power_from_rope(character);
-            Some(shot_from_rope(character))
+            Some(shot_from_rope(character, record))
         }
         // The specs do not say yet which other weapons can be used on the rope, or what they do.
-        (Rope, Some(weapon)) => {
+        (Rope, ShotWeapon::Described(weapon)) => {
             character.power = weapon.power;
             None
         }
-        (Jumping, Some(weapon)) if weapon.works_in_jump => {
+        (Jumping, ShotWeapon::Described(weapon)) if weapon.works_in_jump => {
             character.power = weapon.power;
             None
         }
@@ -60,14 +66,14 @@ pub fn press_trigger(
     }
 }
 
-fn begin_shot(character: &mut Character, shot_weapon: Option<OtherWeapon>) {
+fn begin_shot(character: &mut Character, shot_weapon: ShotWeapon) {
     character.shot_weapon = shot_weapon;
     match shot_weapon {
-        None => character.raise_launcher(),
-        Some(weapon) => character.raise_described(&weapon),
+        ShotWeapon::Thrown(_) => character.raise_thrown(),
+        ShotWeapon::Described(weapon) => character.raise_described(&weapon),
     }
     match shot_weapon {
-        Some(weapon) if !weapon.is_charged => {
+        ShotWeapon::Described(weapon) if !weapon.is_charged => {
             character.enter(State::Firing);
             character.power = weapon.power;
         }
@@ -83,30 +89,36 @@ pub fn release_trigger(character: &mut Character) {
 }
 
 pub fn charge(character: &mut Character) {
-    let step = character.shot_weapon.map_or(CHARGE, |weapon| weapon.power);
+    let step = match character.shot_weapon {
+        ShotWeapon::Thrown(_) => CHARGE,
+        ShotWeapon::Described(weapon) => weapon.power,
+    };
     character.power = (character.power + step).min(Fixed::ONE);
     if character.power == Fixed::ONE {
         character.enter(State::Firing);
     }
 }
 
-/// One frame of firing. The shot leaves in the second one. What any weapon but the launcher sends off
-/// is not known.
+/// One frame of firing. The shot leaves in the second one. What a weapon without a record sends off is
+/// not known.
 pub fn fire(character: &mut Character) -> Option<Projectile> {
     if !character.about_to_shoot {
         character.about_to_shoot = true;
         return None;
     }
-    if let Some(weapon) = character.shot_weapon {
-        let lingers = weapon.rows_after_shot > 0;
-        character.enter(if lingers { State::AfterShot } else { State::ShotDone });
-        character.wait_after_shot = (weapon.rows_after_shot - 1).max(0);
-        return None;
-    }
-    character.wait_after_shot = 0;
+    let record = match character.shot_weapon {
+        ShotWeapon::Thrown(record) => record,
+        ShotWeapon::Described(weapon) => {
+            let lingers = weapon.rows_after_shot > 0;
+            character.enter(if lingers { State::AfterShot } else { State::ShotDone });
+            character.wait_after_shot = (weapon.rows_after_shot - 1).max(0);
+            return None;
+        }
+    };
+    character.wait_after_shot = record.wait_after_shot;
     let direction = character.aim.direction(character.facing);
     character.enter(State::AfterShot);
-    Some(shot(character.position, unit_vector(direction), character.power))
+    Some(shot(character, record, unit_vector(direction), character.power))
 }
 
 fn power_from_rope(character: &Character) -> Fixed {
@@ -114,19 +126,25 @@ fn power_from_rope(character: &Character) -> Fixed {
 }
 
 /// A shot from the rope needs no aim: it goes the way the character swings, and as fast.
-fn shot_from_rope(character: &Character) -> Projectile {
+fn shot_from_rope(character: &Character, record: &'static WeaponRecord) -> Projectile {
     let power = power_from_rope(character);
     let direction = if power < WEAKEST_THROW {
         unit_vector(Angle::ZERO)
     } else {
         character.velocity.divided_by_length(character.velocity.coarse_length())
     };
-    shot(character.position, direction, power)
+    shot(character, record, direction, power)
 }
 
-fn shot(from: Vector, direction: Vector, power: Fixed) -> Projectile {
-    let muzzle = from + direction.times(MUZZLE_DISTANCE);
-    Projectile::launch(muzzle, direction.scaled_by(power).times(FULL_SPEED))
+fn shot(
+    character: &Character,
+    record: &'static WeaponRecord,
+    direction: Vector,
+    power: Fixed,
+) -> Projectile {
+    let muzzle = character.position + direction.times(record.muzzle);
+    let velocity = direction.scaled_by(power).times(FULL_SPEED);
+    Projectile::launch(record, character.throw_settings, muzzle, velocity)
 }
 
 /// An angle of 0 points down.
@@ -143,6 +161,7 @@ mod tests {
     use crate::land::tests::{flat_floor, land_where};
     use crate::other_weapon::AimStep;
     use crate::rules::Rules;
+    use crate::weapon_record::{ThrowSettings, BOUNCER, LAUNCHER};
     use crate::world::World;
 
     fn vector(x: i32, y: i32) -> Vector {
@@ -152,7 +171,7 @@ mod tests {
     fn orders(controls: Controls) -> [Orders; 1] {
         let situation = Situation {
             has_turn: true,
-            weapon: Weapon::Launcher,
+            weapon: Weapon::LAUNCHER,
             weapon_raised_when_idle: true,
             weapons_enabled: true,
             ..Situation::default()
@@ -191,6 +210,84 @@ mod tests {
         assert_eq!(projectile.velocity, vector(-785208, -785208));
         assert_eq!((projectile.fuse, projectile.in_water), (9000, false));
         assert_eq!(character.state, State::AfterShot);
+    }
+
+    #[test]
+    fn a_bouncer_starts_at_the_thrower_itself_with_what_the_thrower_has_set() {
+        // As above, but for the start: specs/10, "The start of the flight".
+        let start = vector(62488576, 33554432);
+        let mut character = Character::standing_at(start, Facing::Left);
+        character.aim = GroundAim::from_units(49152);
+        character.power = Fixed::from_units(46269);
+        character.shot_weapon = ShotWeapon::Thrown(BOUNCER);
+        character.throw_settings = ThrowSettings { fuse_seconds: 2, bounces_high: true };
+        fire(&mut character);
+        let thrown = fire(&mut character).unwrap();
+        // Later changes of the settings do not reach it.
+        character.throw_settings.fuse_seconds = 5;
+        assert_eq!((thrown.position, thrown.velocity), (start, vector(-785208, -785208)));
+        assert_eq!((thrown.fuse, thrown.floor_bounce.units()), (2000, 39321));
+        assert_eq!((thrown.in_water, thrown.resting), (false, false));
+    }
+
+    #[test]
+    fn a_bouncer_from_the_rope_starts_at_the_thrower_itself_too() {
+        let mut character = Character::standing_at(vector(6553600, 6553600), Facing::Right);
+        character.state = State::Rope;
+        character.velocity = vector(-524288, 147237);
+        let situation = Situation { weapon: Weapon::BOUNCER, ..orders(press())[0].situation };
+        let thrown = press_trigger(&mut character, &press(), &situation).unwrap();
+        // The speed is that of the launcher's shot from there.
+        assert_eq!(thrown.position, vector(6553600, 6553600));
+        assert_eq!(thrown.velocity, vector(-21846 * 24, 6134 * 24));
+        assert_eq!(thrown.record, BOUNCER);
+    }
+
+    /// The frame in which the key goes down is the first.
+    fn frames_until_bouncer_goes_off(mut world: World, with_weapon: &[Orders]) -> usize {
+        world.character_mut(0).throw_settings.fuse_seconds = 1;
+        world = world.advance(with_weapon);
+        let thrown_at = (0..).find(|_| {
+            let is_out = world.projectiles().count() == 1;
+            if !is_out {
+                world = world.clone().advance(&orders(release()));
+            }
+            is_out
+        });
+        assert!(thrown_at.is_some());
+        let without = [Orders::default()];
+        (1..)
+            .find(|_| {
+                world = world.clone().advance(&without);
+                !world.blasts.is_empty()
+            })
+            .expect("the fuse is short")
+    }
+
+    #[test]
+    fn the_fuse_begins_to_burn_a_frame_earlier_when_thrown_from_the_rope() {
+        let mut with_bouncer = orders(press());
+        with_bouncer[0].situation.weapon = Weapon::BOUNCER;
+        assert_eq!(frames_until_bouncer_goes_off(on_floor(), &with_bouncer), 51);
+        assert_eq!(frames_until_bouncer_goes_off(on_the_rope(), &with_bouncer), 50);
+    }
+
+    #[test]
+    fn the_record_says_how_long_the_thrower_waits_after_the_shot() {
+        static SLOW: WeaponRecord = WeaponRecord { wait_after_shot: 5, ..*BOUNCER };
+        let rows_after = |record| {
+            let mut world = on_floor();
+            let mut begin = orders(Controls { fire_release: true, ..press() });
+            begin[0].situation.weapon = Weapon::Thrown(record);
+            world = world.advance(&begin);
+            let mut rows = 0;
+            while world.character(0).state != State::ShotDone {
+                world = play(world, Controls::default(), 1);
+                rows += usize::from(world.character(0).state == State::AfterShot);
+            }
+            rows
+        };
+        assert_eq!((rows_after(LAUNCHER), rows_after(&SLOW)), (1, 6));
     }
 
     #[test]
@@ -256,10 +353,13 @@ mod tests {
         assert_eq!((shooter.state, shooter.aim.units()), (State::AfterShot, 32768 + 1536));
         // The shot went with the aim of its own frame.
         let expected = shot(
-            shooter.position,
+            shooter,
+            LAUNCHER,
             unit_vector(shooter.aim.direction(Facing::Right)),
             shooter.power,
         );
+        // It comes after the shooter in the movement order.
+        let expected = Projectile { place_in_order: 2, ..expected };
         assert_eq!(world.projectiles().next(), Some(&expected));
     }
 
@@ -379,7 +479,7 @@ mod tests {
             assert_eq!(character.state, state);
         }
         let mut character = on_floor().character(0).clone();
-        let disabled = Situation { weapon: Weapon::Launcher, ..Situation::default() };
+        let disabled = Situation { weapon: Weapon::LAUNCHER, ..Situation::default() };
         press_trigger(&mut character, &press(), &disabled);
         assert_eq!(character.state, Standing);
     }
@@ -466,7 +566,7 @@ mod tests {
         let from_speed = flown.character(0).velocity.coarse_length().units() / 24;
         assert!(from_speed > 10000);
         for (weapon, power, shots) in
-            [(Weapon::Launcher, from_speed, 1), (Weapon::Described(DESCRIBED), 3276, 0)]
+            [(Weapon::LAUNCHER, from_speed, 1), (Weapon::Described(DESCRIBED), 3276, 0)]
         {
             let used = use_on_rope(swinging(), weapon);
             assert_eq!(used.projectiles().count(), shots);
@@ -481,7 +581,7 @@ mod tests {
     #[test]
     fn after_a_use_from_the_rope_fire_uses_nothing_more_but_still_shoots_the_rope_again() {
         let let_go = Controls { jumps: 1, ..Controls::default() };
-        for (weapon, shots) in [(Weapon::Launcher, 1), (Weapon::Described(DESCRIBED), 0)] {
+        for (weapon, shots) in [(Weapon::LAUNCHER, 1), (Weapon::Described(DESCRIBED), 0)] {
             let used = use_on_rope(on_the_rope(), weapon);
             let power = used.character(0).power;
             let pressed = play_without_weapon(used, press());

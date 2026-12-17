@@ -11,10 +11,13 @@ pub use state::{Group, State};
 use crate::aim::GroundAim;
 use crate::angle::Angle;
 use crate::fixed::Fixed;
+use crate::launcher::ShotWeapon;
 use crate::other_weapon::{AimPauses, OtherWeapon};
 use crate::rope::RopeGear;
+use crate::unrecorded::THROW_SETTINGS_AT_START;
 use crate::vector::Vector;
 use crate::walking::Walk;
+use crate::weapon_record::{ThrowSettings, LAUNCHER};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Facing {
@@ -109,9 +112,11 @@ pub struct Character {
     pub aim_pauses: AimPauses,
     /// How far the next shot is charged, up to 1.0.
     pub power: Fixed,
-    /// What the latest shot from the ground was begun with, unless it was the launcher. The weapon in
-    /// hand may be gone before the shot is over.
-    pub shot_weapon: Option<OtherWeapon>,
+    /// What the player has set for the bodies that this character throws.
+    pub throw_settings: ThrowSettings,
+    /// What the latest shot from the ground was begun with. The weapon in hand may be gone before the
+    /// shot is over.
+    pub shot_weapon: ShotWeapon,
     /// The first of the two frames of firing has passed.
     pub about_to_shoot: bool,
     /// So many more frames than one it stays as it is after the shot.
@@ -156,7 +161,8 @@ impl Character {
             aim: GroundAim::default(),
             aim_pauses: AimPauses::default(),
             power: Fixed::ZERO,
-            shot_weapon: None,
+            throw_settings: THROW_SETTINGS_AT_START,
+            shot_weapon: ShotWeapon::Thrown(LAUNCHER),
             about_to_shoot: false,
             wait_after_shot: 0,
             frames_dying: 0,
@@ -281,8 +287,8 @@ impl Character {
         self.clock = Some(Clock::start(clock));
     }
 
-    /// Starts aiming the launcher, if the character does not do so yet.
-    pub fn raise_launcher(&mut self) {
+    /// Starts aiming a thrown weapon, if the character does not aim yet. All of them are aimed alike.
+    pub fn raise_thrown(&mut self) {
         if self.state != State::Aiming {
             self.aim = self.aim.on_notch();
             self.enter(State::Aiming);

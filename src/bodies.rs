@@ -144,6 +144,7 @@ impl Bodies {
         let known = self.order.iter().filter_map(|body| match body {
             Body::Character(number) => Some(self.characters[*number].place_in_order),
             Body::Grave(grave) => Some(grave.place_in_order),
+            Body::Projectile(projectile) => Some(projectile.place_in_order),
             _ => None,
         });
         known.max().unwrap_or(0).max(self.order.len() as i32) + 1
@@ -158,11 +159,25 @@ impl Bodies {
 
     /// The end of a frame: everybody moves up to fill the empty places.
     pub(crate) fn close_gaps(&mut self) {
+        self.move_projectiles_up();
         self.order.retain(|body| *body != Body::Empty);
         for (place, body) in (1..).zip(&mut self.order) {
             match body {
                 Body::Character(number) => self.characters[*number].place_in_order = place,
                 Body::Grave(grave) => grave.place_in_order = place,
+                _ => {}
+            }
+        }
+    }
+
+    /// A projectile comes up by as many places as are empty before it. Counting it through like the others
+    /// would lose its place among bodies that nobody told about.
+    fn move_projectiles_up(&mut self) {
+        let mut empty_places = 0;
+        for body in &mut self.order {
+            match body {
+                Body::Empty => empty_places += 1,
+                Body::Projectile(projectile) => projectile.place_in_order -= empty_places,
                 _ => {}
             }
         }
@@ -230,7 +245,8 @@ impl Bodies {
     }
 
     pub(crate) fn add_projectile(&mut self, projectile: Projectile) {
-        self.order.push(Body::Projectile(projectile));
+        let place_in_order = self.next_place();
+        self.order.push(Body::Projectile(Projectile { place_in_order, ..projectile }));
     }
 
     /// Goes on without the projectiles, for a world that is to hold nothing but characters.
@@ -285,6 +301,7 @@ impl Bodies {
 mod tests {
     use super::*;
     use crate::character::{Facing, State};
+    use crate::projectile::tests::launch;
 
     fn in_place(place_in_order: i32) -> Character {
         let place = Vector::ZERO.offset_pixels(place_in_order, 0);
@@ -292,7 +309,7 @@ mod tests {
     }
 
     fn projectile() -> Projectile {
-        Projectile::launch(Vector::ZERO, Vector::ZERO)
+        launch(Vector::ZERO, Vector::ZERO)
     }
 
     /// The numbers of the characters in the movement order, with -1 for a projectile.
@@ -367,6 +384,22 @@ mod tests {
         bodies.close_gaps();
         assert_eq!(places(&bodies), [5, 7]);
         assert_eq!(bodies.graves().next().unwrap().place_in_order, 2);
+    }
+
+    #[test]
+    fn a_projectile_moves_up_when_somebody_before_it_goes_to_the_back() {
+        // Something that nobody has described is somewhere before the fourth place.
+        let mut bodies =
+            Bodies::with_places([1, 4].map(in_place).to_vec(), |_| Standing::BeforeProjectiles, []);
+        bodies.add_projectile(projectile());
+        let place = |bodies: &Bodies| bodies.projectiles().next().unwrap().place_in_order;
+        assert_eq!(place(&bodies), 5);
+        bodies.characters[1].enter(State::Sliding);
+        bodies.regroup(1);
+        // Until the end of the frame its place stays.
+        assert_eq!((place(&bodies), bodies.characters[1].place_in_order), (5, 6));
+        bodies.close_gaps();
+        assert_eq!(place(&bodies), 4);
     }
 
     #[test]

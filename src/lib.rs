@@ -19,6 +19,7 @@
 //! - [`controls`], [`behaviour`], [`walking`], [`jumping`]: the rest of a frame, where the
 //!   character obeys the player and changes state.
 //! - [`aim`], [`launcher`], [`projectile`], [`blast`]: aiming, a shot from the key to the hole it makes.
+//! - [`weapon_record`]: the values that tell one thrown weapon from another.
 //! - [`other_weapon`]: how all other weapons are aimed and used, as far as a case describes them.
 //! - [`grave`]: what is left of a character that has died.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
@@ -55,6 +56,7 @@ mod unrecorded;
 pub mod vector;
 pub mod walking;
 pub mod water;
+pub mod weapon_record;
 pub mod world;
 
 pub use angle::Angle;
@@ -71,4 +73,5 @@ pub use projectile::Projectile;
 pub use rope::RopeGear;
 pub use rules::{RopeRules, Rules, TurnEndHold};
 pub use vector::Vector;
+pub use weapon_record::{ThrowSettings, WeaponRecord};
 pub use world::World;

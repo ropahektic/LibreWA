@@ -6,6 +6,7 @@ use crate::controls::{Controls, Situation, Weapon};
 use crate::fixed::Fixed;
 use crate::grave::Grave;
 use crate::land::tests::{flat_floor, land_where};
+use crate::projectile::tests::launch;
 use crate::vector::Vector;
 
 mod death;

@@ -170,7 +170,7 @@ fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Ru
 pub(crate) fn raise_weapon(character: &mut Character, situation: &Situation, rules: &Rules) {
     let from_rest = matches!(character.state, State::Standing | State::Waiting | State::StopPause);
     match situation.weapon {
-        Weapon::Launcher => character.raise_launcher(),
+        Weapon::Thrown(_) => character.raise_thrown(),
         Weapon::Rope if from_rest => {
             character.aim = character.aim.settled(rules.rope.aim_floor);
             character.enter(State::Aiming);
@@ -198,7 +198,7 @@ fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rul
     }
     let floor = match situation.weapon {
         Weapon::Rope => rules.rope.aim_floor,
-        Weapon::Launcher => GroundAim::STRAIGHT_DOWN,
+        Weapon::Thrown(_) => GroundAim::STRAIGHT_DOWN,
         Weapon::Described(weapon) => return weapon.move_aim(character, key),
         Weapon::None | Weapon::JumpWeapon | Weapon::Other => return,
     };

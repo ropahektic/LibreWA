@@ -1,7 +1,8 @@
 //! The columns of shot runs that belong to no character: the projectile and its blast.
 
 use crate::columns::Row;
-use loam::{Projectile, Vector, World};
+use loam::weapon_record::LAUNCHER;
+use loam::{Fixed, Projectile, Vector, WeaponRecord, World};
 
 impl Row<'_> {
     /// The projectile at the start of the row's frame, if there is one.
@@ -9,23 +10,46 @@ impl Row<'_> {
         if !self.has("p_on") || !self.flag("p_on")? {
             return Ok(None);
         }
+        let record = self.projectile_record()?;
         Ok(Some(Projectile {
+            record,
             position: Vector::new(self.fixed("p_x")?, self.fixed("p_y")?),
             velocity: Vector::new(self.fixed("p_vx")?, self.fixed("p_vy")?),
             in_water: self.flag("p_in_water")?,
             fuse: self.number("p_fuse")?,
+            rest_left: record.rest_time,
+            floor_bounce: Fixed::from_units(self.number_or("p_floor_bounce", 0)?),
+            resting: self.number_or("p_resting", 0)? > 0,
             // A spent projectile does not live to see the next row.
             spent: false,
+            place_in_order: self.projectile_place()?.unwrap_or(0),
+            contacts: 0,
         }))
+    }
+
+    /// The weapon that it comes from. The first cases knew only one, and do not tell.
+    fn projectile_record(&self) -> Result<&'static WeaponRecord, String> {
+        if !self.has("p_kind") {
+            return Ok(LAUNCHER);
+        }
+        let name = self.text("p_kind")?;
+        WeaponRecord::named(name).ok_or_else(|| format!("unknown kind of projectile {name:?}"))
+    }
+
+    /// The projectile's place in the movement order, if there is one and the case tells.
+    pub fn projectile_place(&self) -> Result<Option<i32>, String> {
+        let tells = self.has("p_list_index") && self.flag("p_on")?;
+        tells.then(|| self.number("p_list_index")).transpose()
     }
 }
 
-/// The value of a projectile column, or `None` if `column` is not one. `flown_to` is where the
-/// projectile's flight of this frame ended, also if it then went off.
-pub fn projectile_value(world: &World, flown_to: Option<Vector>, column: &str) -> Option<String> {
+/// The value of a projectile column, or `None` if `column` is not one. `flown` is the projectile as it
+/// was when its flight of this frame ended, also if it then went off.
+pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str) -> Option<String> {
     let projectile = world.projectiles().next();
     let shown = |value: fn(&Projectile) -> i32| projectile.map_or(0, value);
     let number = match column {
+        "p_kind" => return Some(projectile.map_or("none", |it| it.record.name).to_string()),
         "p_on" => projectile.is_some().into(),
         "p_x" => shown(|projectile| projectile.position.x.units()),
         "p_y" => shown(|projectile| projectile.position.y.units()),
@@ -33,10 +57,17 @@ pub fn projectile_value(world: &World, flown_to: Option<Vector>, column: &str) -
         "p_vy" => shown(|projectile| projectile.velocity.y.units()),
         "p_in_water" => shown(|projectile| projectile.in_water.into()),
         "p_fuse" => shown(|projectile| projectile.fuse),
-        "p_mid_x" => flown_to.map_or(0, |place| place.x.units()),
-        "p_mid_y" => flown_to.map_or(0, |place| place.y.units()),
+        "p_floor_bounce" => shown(|projectile| projectile.floor_bounce.units()),
+        "p_resting" => shown(|projectile| projectile.resting.into()),
+        "p_list_index" => shown(|projectile| projectile.place_in_order),
+        "p_contacts" => flown.map_or(0, |projectile| projectile.contacts as i32),
+        "p_mid_x" => flown.map_or(0, |projectile| projectile.position.x.units()),
+        "p_mid_y" => flown.map_or(0, |projectile| projectile.position.y.units()),
         "blast" => (!world.blasts.is_empty()).into(),
         _ => return None,
     };
     Some(number.to_string())
 }
+
+#[cfg(test)]
+mod tests;

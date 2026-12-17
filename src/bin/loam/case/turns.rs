@@ -34,7 +34,7 @@ impl Arsenal {
     pub fn with_others(others: impl IntoIterator<Item = (OtherWeapon, bool)>) -> Arsenal {
         let held = |weapon, raised_when_idle| Selection { weapon, raised_when_idle, aim: None };
         let mut weapons = vec![
-            ("launcher".to_string(), held(Weapon::Launcher, true)),
+            ("launcher".to_string(), held(Weapon::LAUNCHER, true)),
             ("rope".to_string(), held(Weapon::Rope, true)),
         ];
         weapons.extend(others.into_iter().map(|(weapon, is_raised)| {

@@ -36,7 +36,7 @@ pub fn numbers(before: &Bodies, session: &Session, blasts: &[OldBlast]) -> Vec<i
     let player = session.character();
     let player_before = before.characters().next().unwrap_or(player);
 
-    let mut numbers = vec![world.frame, (session.weapon() == Weapon::Launcher).into()];
+    let mut numbers = vec![world.frame, (session.weapon() == Weapon::LAUNCHER).into()];
     numbers.push(if player.state.is_preparing_shot() { player.power.units() } else { 0 });
     numbers.extend(pair(player.velocity));
     numbers.extend(pair(sight(player)));

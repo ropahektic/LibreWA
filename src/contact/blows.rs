@@ -293,7 +293,7 @@ mod tests {
         // Its own contact with the floor has taken some of the speed already.
         assert_eq!(
             struck.velocity.x,
-            Fixed::from_units(-62988).scaled_by(Rules::default().friction)
+            Fixed::from_units(-62988).scaled_by(Rules::default().full_friction())
         );
         assert!(struck.position.x < stander.position.x);
     }

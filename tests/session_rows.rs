@@ -69,7 +69,7 @@ fn play(session: Session, controls: Controls, frames: usize) -> Session {
 fn a_player_that_dies_comes_back_row_by_row() {
     let nothing = Controls::default();
     let mut session = Session::begin(MapKind::Hills, 0);
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     // Straight down, until the player has no health left.
     let mut session = play(session, Controls { down: true, ..nothing }, 70);
     while !session.is_over() {
@@ -148,7 +148,7 @@ fn roping_goes_on_after_a_shot_from_the_rope() {
         session = play(session, nothing, 1);
         assert!(session.world().frame < 500);
     }
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     session = play(session, Controls { up: true, left: true, ..nothing }, 10);
     session = play(session, fire, 1);
     assert!(!session.may_shoot());
@@ -156,7 +156,7 @@ fn roping_goes_on_after_a_shot_from_the_rope() {
     assert_eq!(state(&session), State::RopeFall);
     session = play(session, fire, 1);
     assert!(session.character().rope.shot_flying || state(&session) == State::Rope);
-    assert_eq!(session.weapon(), Weapon::Launcher);
+    assert_eq!(session.weapon(), Weapon::LAUNCHER);
 
     let table = Table::parse(&rows_of(&play(session, nothing, 40), "rope_shot_rows"));
     let shot = table.column("p_on").iter().position(|on| *on == "1").unwrap();
@@ -169,7 +169,7 @@ fn roping_goes_on_after_a_shot_from_the_rope() {
 fn the_land_after_a_session_has_its_holes() {
     let nothing = Controls::default();
     let mut session = Session::begin(MapKind::Practice, 0);
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     let session = play(session, Controls { down: true, ..nothing }, 5);
     let session = play(session, Controls { fire: true, fire_release: true, ..nothing }, 1);
     let session = play(session, nothing, 100);
@@ -199,16 +199,16 @@ fn the_land_after_a_session_has_its_holes() {
 fn weapon_selects_come_back_row_by_row() {
     let nothing = Controls::default();
     let mut session = play(Session::begin(MapKind::Practice, 0), nothing, 5);
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     let mut session = play(session, Controls { down: true, ..nothing }, 10);
     // Two changes between two frames that come to nothing.
     session.select_weapon(Weapon::Rope);
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     let mut session = play(session, nothing, 5);
     session.select_weapon(Weapon::Rope);
     let mut session = play(session, nothing, 5);
     session = play(session, Controls { jumps: 1, ..nothing }, 1);
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     let session = play(session, nothing, 60);
 
     let table = Table::parse(&rows_of(&session, "select_rows"));
@@ -230,7 +230,7 @@ fn a_wind_that_changes_during_a_shot_has_its_own_column() {
     let fire = Controls { fire: true, ..nothing };
     let mut session = Session::begin(MapKind::Practice, 0);
     session.set_wind(Fixed::from_units(1872));
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     let mut session = play(play(session, fire, 1), nothing, 25);
     session = play(session, Controls { fire_release: true, ..nothing }, 1);
     session = play(session, nothing, 5);

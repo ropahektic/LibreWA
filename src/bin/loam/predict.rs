@@ -48,6 +48,7 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
             let character = world.character_mut(number);
             character.place_in_order = row.place_in_order()?;
             character.weapon_in_use = row.weapon_in_use()?;
+            character.throw_settings = row.throw_settings()?;
             let row_before =
                 index.checked_sub(2).map(|before| Row { values: &case.rows[before], ..row });
             let next_row = Row { values: next_row, ..row };
@@ -59,7 +60,7 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         world.bodies.sort_by_place();
         let after_flight = world.after_flight(&orders);
         let flown: Vec<Character> = after_flight.characters().cloned().collect();
-        let flown_to = after_flight.projectiles().next().map(|projectile| projectile.position);
+        let flown_projectile = after_flight.projectiles().next().cloned();
         world = after_flight.after_orders(&orders);
         if !case.describes_projectiles() {
             // The run ends before any blast could matter, and does not tell the wind. A shot that
@@ -71,7 +72,7 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
             if column == "frame" {
                 return Some(world.frame.to_string());
             }
-            let of_others = projectile_value(&world, flown_to, column);
+            let of_others = projectile_value(&world, flown_projectile.as_ref(), column);
             of_others.or_else(|| grave_value(&world, column)).or_else(|| {
                 let (number, column) = case.owner(column)?;
                 let (character, after_flight) = (world.character(number), &flown[number]);
@@ -132,6 +133,8 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
     // Whoever is there in the frame before and gone on the row has died without the program
     // expecting it. A grave that is new on the row is theirs.
     let mut unexpected_dead = None;
+    let whole_row = Row { columns: &case.columns, values, prefix: "" };
+    let projectile_place = whole_row.projectile_place()?;
     for (number, row) in character_rows(case, values).enumerate() {
         let mut character = character_in_row(case, number, &row)?;
         let known = world.characters().nth(number);
@@ -148,17 +151,17 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         if known.is_some() && world.bodies.is_present(number) && !row.is_present()? {
             unexpected_dead.get_or_insert(number);
         }
-        // The case does not tell the projectile's place either.
-        let standing = match known {
-            _ if !row.is_present()? => Standing::Gone,
-            Some(_) if world.bodies.standing(number) == Standing::BehindProjectiles => {
-                Standing::BehindProjectiles
-            }
-            _ => Standing::BeforeProjectiles,
+        // Not every case tells the projectile's place.
+        let is_behind = match projectile_place {
+            Some(place) => row.place_in_order()? > place,
+            None => known.is_some() && world.bodies.standing(number) == Standing::BehindProjectiles,
         };
-        standings.push(standing);
+        standings.push(match is_behind {
+            _ if !row.is_present()? => Standing::Gone,
+            true => Standing::BehindProjectiles,
+            false => Standing::BeforeProjectiles,
+        });
     }
-    let whole_row = Row { columns: &case.columns, values, prefix: "" };
     world.frame = whole_row.number("frame")?;
     let known: Vec<Grave> = world.bodies.graves().cloned().collect();
     let team_of_dead = case.teams[unexpected_dead.unwrap_or(0)];

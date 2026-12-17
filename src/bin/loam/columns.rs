@@ -4,11 +4,13 @@ use crate::case::parse_number;
 use crate::rope_columns::rope_value;
 use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
+use loam::launcher::ShotWeapon;
 use loam::other_weapon::AimPauses;
 use loam::walking::Walk;
+use loam::weapon_record::LAUNCHER;
 use loam::{
     Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, OtherWeapon,
-    Selection, Situation, State, TurnStart, Vector, Weapon,
+    Selection, Situation, State, ThrowSettings, TurnStart, Vector, Weapon, WeaponRecord,
 };
 
 const CLOCK_WORDS: [(ClockKind, &str); 9] = [
@@ -23,16 +25,13 @@ const CLOCK_WORDS: [(ClockKind, &str); 9] = [
     (ClockKind::LandAfterFire, "land_after_fire"),
 ];
 
-const WEAPON_WORDS: [(Weapon, &str); 4] = [
-    (Weapon::None, "none"),
-    (Weapon::Rope, "rope"),
-    (Weapon::Launcher, "launcher"),
-    (Weapon::JumpWeapon, "jump_weapon"),
-];
+/// Thrown weapons have their names in their records.
+const WEAPON_WORDS: [(Weapon, &str); 3] =
+    [(Weapon::None, "none"), (Weapon::Rope, "rope"), (Weapon::JumpWeapon, "jump_weapon")];
 
 /// The columns of a character that a case gives, by their plain names: its input, and what the turn
 /// around it has decided. The simulation goes by them and does not predict them.
-const GIVEN: [&str; 29] = [
+const GIVEN: [&str; 31] = [
     "list_index",
     "weapon",
     "weapon_raised",
@@ -60,6 +59,8 @@ const GIVEN: [&str; 29] = [
     "in_die",
     "in_heal",
     "in_idle_restart",
+    "fuse_setting",
+    "bounce_high",
     // These two belong to nobody.
     "wind",
     "gravity_now",
@@ -116,6 +117,14 @@ impl<'a> Row<'a> {
         self.flag("weapon_in_use")
     }
 
+    /// What the player has set for thrown weapons. Where a case does not tell, nothing depends on it.
+    pub fn throw_settings(&self) -> Result<ThrowSettings, String> {
+        Ok(ThrowSettings {
+            fuse_seconds: self.number_or("fuse_setting", 0)? + 1,
+            bounces_high: self.number_or("bounce_high", 0)? > 0,
+        })
+    }
+
     /// Whether the character is still in the world. If it is not, its other columns say nothing.
     pub fn is_present(&self) -> Result<bool, String> {
         Ok(self.number_or("present", 1)? > 0)
@@ -163,7 +172,8 @@ impl<'a> Row<'a> {
             aim: GroundAim::from_units(self.number_or("aim", GroundAim::LEVEL.units())?),
             aim_pauses: AimPauses::default(),
             power: Fixed::from_units(self.number_or("power", 0)?),
-            shot_weapon: None,
+            throw_settings: self.throw_settings()?,
+            shot_weapon: ShotWeapon::Thrown(LAUNCHER),
             about_to_shoot: false,
             wait_after_shot: 0,
             frames_dying: 0,
@@ -193,7 +203,7 @@ impl<'a> Row<'a> {
     }
 
     /// The value of a column that not all groups of cases have.
-    fn number_or(&self, column: &str, default: i32) -> Result<i32, String> {
+    pub fn number_or(&self, column: &str, default: i32) -> Result<i32, String> {
         if self.has(column) {
             self.number(column)
         } else {
@@ -210,7 +220,7 @@ impl<'a> Row<'a> {
     /// The weapon in hand. `others` are those that the case describes.
     fn weapon(&self, others: &[OtherWeapon]) -> Result<Weapon, String> {
         let other = self.other_weapon(others)?.map_or(Weapon::Other, |&it| Weapon::Described(it));
-        Ok(find_by_word(&WEAPON_WORDS, self.text("weapon")?).unwrap_or(other))
+        Ok(weapon_named(self.text("weapon")?).unwrap_or(other))
     }
 
     /// The row that tells what the fire key of this row uses, and whether it may. A weapon that is used
@@ -486,11 +496,14 @@ fn shown_clock(character: &Character) -> (&'static str, Fixed) {
 
 /// The weapon of this name, if it is one that has a name of its own.
 pub fn weapon_named(word: &str) -> Option<Weapon> {
-    find_by_word(&WEAPON_WORDS, word)
+    find_by_word(&WEAPON_WORDS, word).or_else(|| WeaponRecord::named(word).map(Weapon::Thrown))
 }
 
 pub fn word_for_weapon(weapon: Weapon) -> &'static str {
-    word_for(&WEAPON_WORDS, weapon)
+    match weapon {
+        Weapon::Thrown(record) => record.name,
+        _ => word_for(&WEAPON_WORDS, weapon),
+    }
 }
 
 fn find_by_word<T: Copy>(words: &[(T, &str)], wanted: &str) -> Option<T> {

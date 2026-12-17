@@ -151,7 +151,7 @@ pub(super) fn write(start: &Start, events: &[Event], end: &str) -> String {
 }
 
 /// The weapons a session has, with their names in recordings.
-const WEAPONS: [(Weapon, &str); 2] = [(Weapon::Rope, "rope"), (Weapon::Launcher, "launcher")];
+const WEAPONS: [(Weapon, &str); 2] = [(Weapon::Rope, "rope"), (Weapon::LAUNCHER, "launcher")];
 
 fn write_event(event: &Event) -> String {
     match event {

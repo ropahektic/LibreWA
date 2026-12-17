@@ -24,8 +24,8 @@ fn a_turn_starts_with_a_wait_in_which_only_its_clock_stands_still() {
 fn the_first_key_ends_the_wait_and_has_its_effect() {
     let mut waiting = until(game_with(&[0, 1], RULES), is_next_wait);
     waiting.world.character_mut(0).idle_frames = 1999;
-    let selected = waiting.clone().advance(&select(Weapon::Launcher));
-    assert_eq!((selected.phase(), selected.weapon()), (Phase::Running, Weapon::Launcher));
+    let selected = waiting.clone().advance(&select(Weapon::LAUNCHER));
+    assert_eq!((selected.phase(), selected.weapon()), (Phase::Running, Weapon::LAUNCHER));
     assert_eq!((player(&selected).state, player(&selected).idle_frames), (State::Aiming, 1));
     let jumping = waiting.clone().advance(&keys(JUMP));
     let walking = waiting.clone().advance(&keys(RIGHT));
@@ -61,7 +61,7 @@ fn only_the_player_obeys_and_only_in_its_turn() {
 
 #[test]
 fn every_turn_starts_with_the_last_weapon_of_the_character_itself() {
-    let game = in_turn(&[0, 1, 0]).advance(&select(Weapon::Launcher)).advance(&SKIP);
+    let game = in_turn(&[0, 1, 0]).advance(&select(Weapon::LAUNCHER)).advance(&SKIP);
     // Neither the other team nor the team mate has chosen any.
     for number in [1, 2] {
         assert_eq!(until_wait_of(game.clone(), number).weapon(), Weapon::None);
@@ -69,14 +69,14 @@ fn every_turn_starts_with_the_last_weapon_of_the_character_itself() {
     // Nobody raises it for that: the character does so once it has been idle for 25 frames, whether the
     // clock runs or not.
     let waiting = until_wait_of(game, 0);
-    assert_eq!((waiting.weapon(), player(&waiting).state), (Weapon::Launcher, State::Standing));
+    assert_eq!((waiting.weapon(), player(&waiting).state), (Weapon::LAUNCHER, State::Standing));
     let (frames, aiming) = frames_until(waiting, |game| player(game).state == State::Aiming);
     assert_eq!((frames, is_next_wait(&aiming)), (25, true));
 }
 
 #[test]
 fn the_first_key_of_a_turn_already_finds_the_last_weapon() {
-    let game = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&SKIP);
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::LAUNCHER)).advance(&SKIP);
     let mut waiting = until_wait_of(game, 0);
     let chosen = waiting.clone().advance(&select(Weapon::Rope));
     assert_eq!((chosen.weapon(), player(&chosen).state), (Weapon::Rope, State::Aiming));
@@ -88,30 +88,30 @@ fn the_first_key_of_a_turn_already_finds_the_last_weapon() {
 fn somebody_whose_last_weapon_is_used_up_gets_the_first_one_that_its_team_can_use() {
     let held = |weapon| Selection { weapon, raised_when_idle: true, aim: None };
     let weapon_at_start = |usable: &[Weapon]| {
-        let mut game = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&SKIP);
+        let mut game = in_turn(&[0, 1]).advance(&select(Weapon::LAUNCHER)).advance(&SKIP);
         game.set_usable_weapons(0, usable.iter().map(|&weapon| held(weapon)).collect());
         until_wait_of(game, 0).weapon()
     };
     let described = Weapon::Described(QUICK_WEAPON);
     assert_eq!(weapon_at_start(&[described, Weapon::Rope]), described);
-    assert_eq!(weapon_at_start(&[described, Weapon::Launcher]), Weapon::Launcher);
+    assert_eq!(weapon_at_start(&[described, Weapon::LAUNCHER]), Weapon::LAUNCHER);
     assert_eq!(weapon_at_start(&[]), Weapon::None);
 
     // The same goes for somebody who has never chosen any.
     let mut game = game_with(&[0, 1], RULES);
-    game.set_usable_weapons(0, vec![held(Weapon::Rope), held(Weapon::Launcher)]);
+    game.set_usable_weapons(0, vec![held(Weapon::Rope), held(Weapon::LAUNCHER)]);
     assert_eq!(until(game, is_next_wait).weapon(), Weapon::Rope);
 }
 
 #[test]
 fn a_weapon_that_the_game_picks_does_not_become_the_last_one_chosen() {
     let held = |weapon| Selection { weapon, raised_when_idle: true, aim: None };
-    let mut game = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&SKIP);
+    let mut game = in_turn(&[0, 1]).advance(&select(Weapon::LAUNCHER)).advance(&SKIP);
     game.set_usable_weapons(0, vec![held(Weapon::Rope)]);
     let mut waiting = until_wait_of(game, 0);
     assert_eq!(waiting.weapon(), Weapon::Rope);
-    waiting.set_usable_weapons(0, vec![held(Weapon::Rope), held(Weapon::Launcher)]);
-    assert_eq!(until_wait_of(waiting.advance(&SKIP), 0).weapon(), Weapon::Launcher);
+    waiting.set_usable_weapons(0, vec![held(Weapon::Rope), held(Weapon::LAUNCHER)]);
+    assert_eq!(until_wait_of(waiting.advance(&SKIP), 0).weapon(), Weapon::LAUNCHER);
 }
 
 #[test]

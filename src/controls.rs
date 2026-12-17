@@ -14,6 +14,7 @@ use crate::projectile::Projectile;
 use crate::rope::keys::let_go;
 use crate::rope::shot::fire;
 use crate::rules::Rules;
+use crate::weapon_record::{self, WeaponRecord};
 use select::select_weapon;
 
 /// The input events of one character in one frame.
@@ -81,13 +82,19 @@ pub enum Weapon {
     #[default]
     None,
     Rope,
-    Launcher,
+    /// A weapon that sends off a body, with the record of that body.
+    Thrown(&'static WeaponRecord),
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
     /// Any other weapon, as far as somebody describes it.
     Described(OtherWeapon),
     /// Any other weapon of which nothing is known.
     Other,
+}
+
+impl Weapon {
+    pub const LAUNCHER: Weapon = Weapon::Thrown(weapon_record::LAUNCHER);
+    pub const BOUNCER: Weapon = Weapon::Thrown(weapon_record::BOUNCER);
 }
 
 /// A weapon that the player takes in hand.
@@ -219,7 +226,7 @@ pub struct Fired {
 fn can_use_at_once(character: &Character, situation: &Situation) -> bool {
     situation.weapons_enabled
         && match (character.state, situation.weapon) {
-            (State::Rope, Weapon::Launcher | Weapon::Described(_)) => true,
+            (State::Rope, Weapon::Thrown(_) | Weapon::Described(_)) => true,
             (State::Jumping, Weapon::JumpWeapon) => true,
             (State::Jumping, Weapon::Described(weapon)) => weapon.works_in_jump,
             _ => false,
@@ -325,7 +332,7 @@ mod tests {
         assert_eq!(disabled, (State::Jumping, None));
         let started = Some(Clock::start(ClockKind::JumpAfterFire));
         assert_eq!(after_fire(State::Jumping, Weapon::JumpWeapon), (State::Jumping, started));
-        for weapon in [Weapon::None, Weapon::Rope, Weapon::Launcher, Weapon::Other] {
+        for weapon in [Weapon::None, Weapon::Rope, Weapon::LAUNCHER, Weapon::Other] {
             assert_eq!(after_fire(State::Jumping, weapon), (State::Jumping, None));
         }
         for state in [State::Standing, State::Falling, State::Tumbling, State::RopeFall] {

@@ -68,7 +68,7 @@ fn the_clock_running_out_on_the_rope_ends_the_turn_without_a_pause() {
 fn being_hurt_ends_the_turn_at_once_unless_the_settings_keep_it() {
     for hurt_keeps_turn in [true, false] {
         let game = in_turn_with(&[0, 1], TurnRules { hurt_keeps_turn, ..RULES });
-        let mut game = game.advance(&select(Weapon::Launcher)).advance(&keys(FIRE));
+        let mut game = game.advance(&select(Weapon::LAUNCHER)).advance(&keys(FIRE));
         assert_eq!(player(&game).state, State::Charging);
         game.world.character_mut(0).health -= 1;
         let after = game.advance(&NOTHING);

@@ -145,7 +145,7 @@ fn a_blast_moves_a_grave_again_and_the_world_waits_for_it() {
     }
     let before = the_grave(&world).clone();
     let center = before.position.offset_pixels(10, 20);
-    let spent = Projectile { fuse: 0, ..Projectile::launch(center, Vector::ZERO) };
+    let spent = Projectile { fuse: 0, ..launch(center, Vector::ZERO) };
     world.rules.gravity = Fixed::ZERO;
     world.bodies.add_projectile(spent);
     let world = world.advance(&orders);
@@ -163,9 +163,7 @@ fn a_grave_and_the_others_pass_through_each_other() {
     let place = Vector::ZERO.offset_pixels(100, 150);
     let mut world = World::new(Rules::default(), flat_floor(), vec![standing_at(100)]);
     world.bodies.add_grave(place, 0);
-    world
-        .bodies
-        .add_projectile(Projectile::launch(place.offset_pixels(-10, 0), vector(20 * 65536, 0)));
+    world.bodies.add_projectile(launch(place.offset_pixels(-10, 0), vector(20 * 65536, 0)));
     let mut world = world.advance(&[Orders::default()]);
     let projectile = world.projectiles().next().unwrap();
     assert_eq!(projectile.position.x, place.offset_pixels(10, 0).x);

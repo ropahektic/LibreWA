@@ -10,7 +10,7 @@ use crate::flow_columns::{
     columns_of, input_of_frame, value_of_event, Column, Source, Start, MILLISECONDS_PER_FRAME,
 };
 use crate::predict::{character_in_row, character_rows, Predicted};
-use loam::{Bodies, Game, Interlude, Phase, Vector, Weapon, World};
+use loam::{Bodies, Game, Interlude, Phase, Projectile, Weapon, World};
 
 /// What came out, and what the case does not tell although the game had to know it.
 pub struct Played {
@@ -26,7 +26,7 @@ pub fn play(case: &Case) -> Result<Played, String> {
     let columns = columns_of(case);
     let mut game = game_at_start(case, turns)?;
     let mut flown: Bodies = game.world().bodies.clone();
-    let mut flown_to: Option<Vector> = None;
+    let mut flown_projectile: Option<Projectile> = None;
     let mut rows = Vec::with_capacity(case.rows.len());
     let mut land = case.land.clone();
     let mut not_told = Vec::new();
@@ -41,7 +41,8 @@ pub fn play(case: &Case) -> Result<Played, String> {
                 .push(format!("row {index}: how the selected weapon, {name}, is aimed and used"));
         }
 
-        let start = Start { game: &game, flown: &flown, flown_to };
+        let start =
+            Start { game: &game, flown: &flown, flown_projectile: flown_projectile.as_ref() };
         let mut row = row_at_start(case, &columns, values, &start)?;
         if index + 1 == case.rows.len() {
             // The frame of the last row is only played for the events in it.
@@ -67,7 +68,7 @@ pub fn play(case: &Case) -> Result<Played, String> {
             rows.push(row);
         }
         (game, flown) = (frame.game, frame.flown);
-        flown_to = flown.projectiles().next().map(|projectile| projectile.position);
+        flown_projectile = flown.projectiles().next().cloned();
         // The tool for it ends the turn in the frame after the one of the fire key.
         if let Some((_, team)) = player.filter(|_| whole_row.flag("in_surrender") == Ok(true)) {
             game.surrender(team);

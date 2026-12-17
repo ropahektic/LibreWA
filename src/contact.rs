@@ -146,10 +146,10 @@ fn rebound(character: &mut Character, face: Face, around: &mut Around) {
     let Vector { x, y } = character.velocity;
     if !face.is_side() {
         character.velocity =
-            Vector::new(x.scaled_by(rules.friction), -y.scaled_by(rules.floor_bounce));
+            Vector::new(x.scaled_by(rules.full_friction()), -y.scaled_by(rules.floor_bounce));
     } else if character.state == State::Jumping || !step_over_edge(character, face, around) {
         character.velocity =
-            Vector::new(-x.scaled_by(rules.wall_bounce), y.scaled_by(rules.friction));
+            Vector::new(-x.scaled_by(rules.wall_bounce), y.scaled_by(rules.full_friction()));
     }
     if character.velocity.x.abs() + character.velocity.y.abs() < rules.stop_threshold {
         character.stop();

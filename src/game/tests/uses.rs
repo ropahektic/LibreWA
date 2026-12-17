@@ -18,7 +18,7 @@ fn the_turn_ends_in_the_frame_its_clock_runs_out() {
 fn a_use_freezes_the_clock_or_at_least_outlasts_it() {
     for use_freezes_clock in [true, false] {
         let rules = TurnRules { use_freezes_clock, turn_time: 60, ..RULES };
-        let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::Launcher));
+        let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::LAUNCHER));
         let game = play(game, NOTHING, 49);
         assert_eq!(game.clock(), 9);
         let charging = play(game, keys(FIRE), 30);
@@ -53,14 +53,14 @@ fn the_clock_goes_on_once_a_rope_shot_holds() {
 
 #[test]
 fn the_retreat_begins_when_the_shooter_is_done_and_does_not_wait_for_the_projectile() {
-    let game = in_turn(&[0, 1]).advance(&select(Weapon::Launcher));
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::LAUNCHER));
     let up = keys(Controls { up: true, ..Controls::NONE });
     let charged = play(play(game, up, 40), keys(FIRE), 40);
     let release = Controls { fire_release: true, ..Controls::NONE };
     let mut game = charged.advance(&keys(release));
     while game.phase() == Phase::Running {
         assert!(player(&game).weapon_in_use);
-        assert_eq!(game.weapon(), Weapon::Launcher);
+        assert_eq!(game.weapon(), Weapon::LAUNCHER);
         // From the key until the retreat, selects do nothing.
         game = game.advance(&select(Weapon::Rope));
     }
@@ -76,7 +76,7 @@ fn in_the_retreat_the_player_moves_but_uses_nothing() {
     let clock = retreat.clock();
     let fired = play(retreat.clone(), keys(FIRE), 3);
     assert_eq!(player(&fired).state, State::Standing);
-    let selected = retreat.clone().advance(&select(Weapon::Launcher));
+    let selected = retreat.clone().advance(&select(Weapon::LAUNCHER));
     assert_eq!(selected.weapon(), Weapon::None);
     let jumped = retreat.clone().advance(&keys(JUMP));
     assert_eq!(player(&jumped).state, State::Crouch);
@@ -106,7 +106,7 @@ fn a_use_in_a_jump_or_from_the_rope_begins_the_retreat_in_the_frame_of_the_key()
     assert_eq!(used.phase(), Phase::Retreat { frames_left: 150 });
     assert_eq!((used.weapon(), player(&used).state), (Weapon::None, State::Jumping));
 
-    let game = on_rope(&[0, 1], TurnEndHold::Nobody, 0).advance(&select(Weapon::Launcher));
+    let game = on_rope(&[0, 1], TurnEndHold::Nobody, 0).advance(&select(Weapon::LAUNCHER));
     let used = game.advance(&keys(FIRE));
     assert_eq!(used.phase(), Phase::Retreat { frames_left: 200 });
     assert_eq!((used.weapon(), player(&used).state), (Weapon::None, State::Rope));
@@ -170,7 +170,7 @@ fn the_turn_goes_on_after_a_tool_that_does_no_damage() {
 fn only_what_was_fired_holds_up_the_end_of_the_retreat() {
     // The shot is still in the air when the short retreat is over.
     let rules = TurnRules { retreat_time: 5, ..RULES };
-    let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::Launcher));
+    let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::LAUNCHER));
     let up = keys(Controls { up: true, ..Controls::NONE });
     let charged = play(play(game, up, 40), keys(FIRE), 40);
     let release = Controls { fire_release: true, ..Controls::NONE };
@@ -209,7 +209,7 @@ fn a_weapon_without_a_retreat_pauses_the_turn_one_frame_after_its_use_and_ends_i
 
 #[test]
 fn skipping_ends_the_turn_in_the_next_frame_without_a_retreat_or_a_pause() {
-    let aiming = in_turn(&[0, 1, 2]).advance(&select(Weapon::Launcher));
+    let aiming = in_turn(&[0, 1, 2]).advance(&select(Weapon::LAUNCHER));
     let clock = aiming.clock();
     let mut skipped = aiming.advance(&SKIP);
     assert_eq!((skipped.phase(), skipped.clock()), (Phase::Running, clock));
@@ -220,12 +220,12 @@ fn skipping_ends_the_turn_in_the_next_frame_without_a_retreat_or_a_pause() {
     assert_eq!((ended.weapon(), ended.world().character(0).state), (Weapon::None, State::Standing));
     // The team is still in the game, and the weapon is still the one it chose last.
     assert_eq!(ended.teams_left(), [0, 1, 2]);
-    assert_eq!(start_turn(until_wait_of(ended, 0)).weapon(), Weapon::Launcher);
+    assert_eq!(start_turn(until_wait_of(ended, 0)).weapon(), Weapon::LAUNCHER);
 }
 
 #[test]
 fn nobody_skips_the_turn_during_a_shot() {
-    let charging = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&keys(FIRE));
+    let charging = in_turn(&[0, 1]).advance(&select(Weapon::LAUNCHER)).advance(&keys(FIRE));
     let later = play(charging, SKIP, 5);
     assert_eq!((later.phase(), player(&later).state), (Phase::Running, State::Charging));
 }

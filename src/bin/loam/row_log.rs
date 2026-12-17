@@ -4,7 +4,7 @@ use crate::columns::{given_value, Prediction};
 use crate::grave_columns::{grave_columns, grave_value};
 use crate::projectile_columns::projectile_value;
 use loam::session::{Session, Watcher};
-use loam::{Character, Controls, Fixed, Orders, Vector, World};
+use loam::{Character, Controls, Fixed, Orders, Projectile, World};
 use std::fmt::Write;
 
 const PROJECTILE_COLUMNS: &str =
@@ -41,7 +41,7 @@ struct LoggedRow {
 
 struct Flown {
     characters: Vec<Character>,
-    projectile: Option<Vector>,
+    projectile: Option<Projectile>,
 }
 
 impl Watcher for RowLog {
@@ -64,7 +64,7 @@ impl Watcher for RowLog {
     fn bodies_moved(&mut self, world: &World) {
         self.flown = Some(Flown {
             characters: world.characters().cloned().collect(),
-            projectile: world.projectiles().next().map(|projectile| projectile.position),
+            projectile: world.projectiles().next().cloned(),
         });
     }
 }
@@ -118,7 +118,7 @@ impl RowLog {
 fn projectile_part(world: &World, flown: &Flown) -> String {
     let mut text = world.frame.to_string();
     for column in PROJECTILE_COLUMNS.split_whitespace().skip(1) {
-        let value = projectile_value(world, flown.projectile, column);
+        let value = projectile_value(world, flown.projectile.as_ref(), column);
         text = text + "\t" + &value.expect("every column after the frame is a projectile's");
     }
     text
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn every_column_has_a_meaning() {
-        let character = Character::standing_at(Vector::ZERO, loam::Facing::Right);
+        let character = Character::standing_at(loam::Vector::ZERO, loam::Facing::Right);
         let shown = Prediction {
             character: &character,
             after_flight: &character,

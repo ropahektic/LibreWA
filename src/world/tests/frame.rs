@@ -136,7 +136,7 @@ fn projectiles_go_off_after_they_moved_and_before_characters_act() {
     let dropping_from = |row| {
         let velocity = Vector::new(Fixed::ZERO, Fixed::PIXEL);
         let place = Vector::ZERO.offset_pixels(100, row);
-        Projectile { fuse: 0, ..Projectile::launch(place, velocity) }
+        Projectile { fuse: 0, ..launch(place, velocity) }
     };
     let mut world = world_with(flat_floor(), standing_at(160));
     for row in [50, 100] {

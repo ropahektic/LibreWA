@@ -15,7 +15,7 @@ fn some_play() -> Session {
     let session = play(session, Controls { fire: true, ..NOTHING }, 1);
     let mut session = play(session, Controls { up: true, left: true, ..NOTHING }, 50);
     session.set_wind(Fixed::from_units(1872));
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     let session = play(session, Controls { fire: true, ..NOTHING }, 1);
     let session = play(session, NOTHING, 30);
     play(session, Controls { fire_release: true, ..NOTHING }, 1)
@@ -45,7 +45,7 @@ fn every_rope_length_comes_back_from_its_recording() {
     let fire = Controls { fire: true, ..NOTHING };
     for reach in [462, 378, 336] {
         let mut session = some_play().with_rope_reach(Fixed::from_pixels(reach));
-        assert_eq!((session.world.frame, session.weapon()), (0, Weapon::Launcher));
+        assert_eq!((session.world.frame, session.weapon()), (0, Weapon::LAUNCHER));
         session.select_weapon(Weapon::Rope);
         let session = play(play(session, fire, 1), NOTHING, 2);
         assert_eq!(session.character().rope.shot.reach.pixel(), reach);
@@ -62,7 +62,7 @@ fn every_rope_length_comes_back_from_its_recording() {
 #[test]
 fn a_restart_goes_back_to_the_first_frame() {
     let mut fresh = Session::begin(MapKind::Caves, 3);
-    fresh.select_weapon(Weapon::Launcher);
+    fresh.select_weapon(Weapon::LAUNCHER);
     fresh.set_wind(Fixed::from_units(1872));
     assert_eq!(some_play().restarted().recording(), fresh.recording());
 }
@@ -73,7 +73,7 @@ fn the_launcher_digs_holes_and_hurts_targets() {
     let release = Controls { fire_release: true, ..NOTHING };
     let down = Controls { down: true, ..NOTHING };
     let mut session = Session::begin(MapKind::Practice, 0);
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     session.set_wind(Fixed::from_units(-1872));
     // One target stands where the shot will hit, right in front of the player.
     let place = session.character().position.offset_pixels(60, 0);
@@ -83,7 +83,7 @@ fn the_launcher_digs_holes_and_hurts_targets() {
     assert!(!session.clone().restarted().character().weapon_in_use);
     let mut session = play(play(session, NOTHING, 20), release, 1);
     session.select_weapon(Weapon::Rope);
-    assert_eq!(session.weapon(), Weapon::Launcher, "the player is busy");
+    assert_eq!(session.weapon(), Weapon::LAUNCHER, "the player is busy");
     let session = play(session, NOTHING, 60);
     assert!(session.world.character(1).health < 100);
     assert_ne!(check_land(&session.world.land), session.start.land_check);
@@ -91,7 +91,7 @@ fn the_launcher_digs_holes_and_hurts_targets() {
 
     let restarted = session.restarted();
     assert_eq!(check_land(&restarted.world.land), restarted.start.land_check);
-    assert_eq!((restarted.weapon(), restarted.wind().units()), (Weapon::Launcher, -1872));
+    assert_eq!((restarted.weapon(), restarted.wind().units()), (Weapon::LAUNCHER, -1872));
     let lines: Vec<String> = restarted.recording().lines().map(String::from).collect();
     assert_eq!(lines[4..7], ["rope 462", "weapon launcher", "wind -1872"]);
 }
@@ -113,7 +113,7 @@ fn a_session_is_over_in_the_water() {
 #[test]
 fn the_dead_go_one_by_one_before_the_next_shot() {
     let mut session = Session::begin(MapKind::Practice, 0);
-    session.select_weapon(Weapon::Launcher);
+    session.select_weapon(Weapon::LAUNCHER);
     // The second and the third character have no health left, and the third is further left.
     for (number, distance) in [(1, 300), (2, 250)] {
         let place = session.character().position.offset_pixels(distance, 0);

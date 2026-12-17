@@ -42,7 +42,7 @@ fn the_dead_and_teams_without_anybody_are_passed_over() {
 #[test]
 fn a_shot_at_a_bystander_goes_through_every_phase_of_the_turn() {
     // At full power the shot flies level and hits the next character, 150 pixels away.
-    let aiming = in_turn(&[0, 1]).advance(&select(Weapon::Launcher));
+    let aiming = in_turn(&[0, 1]).advance(&select(Weapon::LAUNCHER));
     let mut game = aiming.advance(&keys(FIRE));
     let mut phases = vec![game.phase()];
     while phases.len() < 5 {
@@ -65,7 +65,7 @@ fn a_shot_at_a_bystander_goes_through_every_phase_of_the_turn() {
 #[test]
 fn the_same_input_gives_the_same_game() {
     let run = || {
-        let game = play(in_turn(&[0, 1, 0]), keys(RIGHT), 30).advance(&select(Weapon::Launcher));
+        let game = play(in_turn(&[0, 1, 0]), keys(RIGHT), 30).advance(&select(Weapon::LAUNCHER));
         play(play(game, keys(FIRE), 80), NOTHING, 900)
     };
     assert_eq!(run(), run());

@@ -9,7 +9,7 @@ use crate::columns::{word_for_weapon, Prediction, Row};
 use crate::grave_columns::grave_value;
 use crate::projectile_columns::projectile_value;
 use loam::game::Stroke;
-use loam::{Bodies, Fixed, Game, Orders, Phase, TeamInput, Vector, Weapon};
+use loam::{Bodies, Fixed, Game, Orders, Phase, Projectile, TeamInput, Weapon};
 
 pub const MILLISECONDS_PER_FRAME: i32 = 20;
 
@@ -110,8 +110,8 @@ pub struct Start<'a> {
     pub game: &'a Game,
     /// Everybody after the first half of the frame before.
     pub flown: &'a Bodies,
-    /// Where the projectile had got to by then.
-    pub flown_to: Option<Vector>,
+    /// The projectile by then.
+    pub flown_projectile: Option<&'a Projectile>,
 }
 
 impl Start<'_> {
@@ -121,7 +121,7 @@ impl Start<'_> {
         let Some(number) = column.owner else {
             return self
                 .value_of_turn(column.name)
-                .or_else(|| projectile_value(world, self.flown_to, column.name))
+                .or_else(|| projectile_value(world, self.flown_projectile, column.name))
                 .or_else(|| grave_value(world, column.name));
         };
         let present = world.bodies.is_present(number);

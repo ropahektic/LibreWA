@@ -126,7 +126,7 @@ mod tests {
         }
 
         // The weapon stays the old one for the rest of the frame too.
-        let situation = Situation { has_turn: false, weapon: Weapon::Launcher, ..in_turn(ROPE) };
+        let situation = Situation { has_turn: false, weapon: Weapon::LAUNCHER, ..in_turn(ROPE) };
         let mut orders = Orders { controls: NOTHING, situation };
         obey(&mut idle_for(0, Standing), &mut orders, &Rules::default());
         assert_eq!(orders.situation, situation);

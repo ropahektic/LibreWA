@@ -11,8 +11,8 @@ use crate::fixed::Fixed;
 pub struct Rules {
     /// Added to the downward speed each frame of flight.
     pub gravity: Fixed,
-    /// How much speed along a surface survives hitting it.
-    pub friction: Fixed,
+    /// How much speed along a surface survives hitting it, in percent.
+    pub friction: i32,
     /// How much speed a wall gives back.
     pub wall_bounce: Fixed,
     /// How much speed a floor or ceiling gives back.
@@ -78,17 +78,28 @@ pub enum TurnEndHold {
 }
 
 impl Rules {
+    /// How much speed along a surface is left to a body that has `share` percent of the friction. Both
+    /// divisions round, each on its own.
+    pub fn friction_share(&self, share: i32) -> Fixed {
+        Fixed::ratio(self.friction * share / 100, 100)
+    }
+
+    /// The same for a character: 62914 with the standard friction.
+    pub fn full_friction(&self) -> Fixed {
+        self.friction_share(100)
+    }
+
     /// How much speed survives stepping over a one-pixel edge: 58981 with the standard friction.
     pub fn step_friction(&self) -> Fixed {
-        self.friction.fraction_of(30, 32)
+        self.full_friction().fraction_of(30, 32)
     }
 }
 
 impl Default for Rules {
     fn default() -> Rules {
         Rules {
-            gravity: Fixed::ratio(24, 100),   // 15728
-            friction: Fixed::ratio(96, 100),  // 62914
+            gravity: Fixed::ratio(24, 100), // 15728
+            friction: 96,
             wall_bounce: Fixed::ratio(6, 10), // 39321
             floor_bounce: Fixed::ZERO,
             stop_threshold: Fixed::ratio(4, 10), // 26214
@@ -136,8 +147,16 @@ mod tests {
     #[test]
     fn the_standard_numbers_are_those_of_the_specs() {
         let rules = Rules::default();
-        let flight = [rules.gravity, rules.friction, rules.wall_bounce, rules.stop_threshold];
+        let flight =
+            [rules.gravity, rules.full_friction(), rules.wall_bounce, rules.stop_threshold];
         assert_eq!(flight.map(Fixed::units), [15728, 62914, 39321, 26214]);
         assert_eq!([rules.rope.damping, rules.rope.bounce].map(Fixed::units), [64552, 39321]);
+    }
+
+    #[test]
+    fn a_share_of_the_friction_is_first_a_whole_percentage() {
+        // 96 * 33 / 100 is 31.68, and 31 * 65536 / 100 is 20316.16.
+        let shares = [100, 33, 0].map(|share| Rules::default().friction_share(share).units());
+        assert_eq!(shares, [62914, 20316, 0]);
     }
 }

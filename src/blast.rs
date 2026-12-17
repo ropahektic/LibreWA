@@ -10,13 +10,13 @@ use crate::land::Land;
 use crate::rope::keys::{let_go, lose_hold};
 use crate::rules::Rules;
 use crate::vector::Vector;
+use crate::weapon_record::{WeaponRecord, LAUNCHER};
 
 /// Characters pushed this fast (horizontal plus vertical) fly off; slower ones tumble.
 const BLOWN_SPEED: Fixed = Fixed::from_pixels(7);
 /// How much of a push a grave takes: 32768.
 const GRAVE_SHARE: Fixed = Fixed::ratio(1, 2);
 
-const LAUNCHER_DAMAGE: i32 = 50;
 const DEATH_DAMAGE: i32 = 30;
 /// A character goes off this many pixels below its anchor, near its feet.
 const DEATH_DEPTH: i32 = 10;
@@ -49,8 +49,14 @@ pub struct Blast {
 }
 
 impl Blast {
+    /// A thrown weapon goes off at `position`.
+    pub fn of_weapon(record: &WeaponRecord, position: Vector) -> Blast {
+        let center = position.offset_pixels(0, record.blast_depth());
+        Blast { center, damage: record.damage, strength: record.strength, factor: 1 }
+    }
+
     pub fn of_launcher(center: Vector) -> Blast {
-        Blast { center, damage: LAUNCHER_DAMAGE, strength: FULL_STRENGTH, factor: 1 }
+        Blast::of_weapon(LAUNCHER, center)
     }
 
     /// The end of a character at `position`.
