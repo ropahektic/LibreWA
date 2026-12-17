@@ -120,13 +120,20 @@ those of `1c-rope/` plus `wind`, `carve_left`, `carve_top`, `carve_right`, `carv
 
 ## Whole turns (`1g-turns/`)
 
-Columns as `1c-rope/` plus `health`, `power`, `in_fire_up` (as `2a-bazooka/`), `in_select` and
-`in_heal` (05, "Whole turns"). Header keys: those of `1c-rope/` plus `ends`, which says how the
-run ends (`turn_end`, `to_shot`, `to_weapon`, `to_throw`, `to_contact`; 05).
+Columns as `1c-rope/` plus `health`, `power`, `in_fire_up` (as `2a-bazooka/`), `in_select`,
+`in_select_late`, `in_heal`, `in_idle_restart` and `other_kind` (05, "Whole turns"). Header keys:
+those of `1c-rope/` plus `ends`, which says how the run ends (`turn_end`, `to_shot`, `to_weapon`,
+`to_throw`, `to_contact`; 05), and one set `o<j>_aim_low`, `o<j>_aim_high`, `o<j>_aim_step`,
+`o<j>_charged`, `o<j>_power`, `o<j>_after_shot`, `o<j>_in_air` for each `other` weapon of the
+run (05, "How an `other` weapon is aimed and used").
+
+- `in_select` counts only the selects that come first in their frame; `in_select_late` counts
+  the late ones (03, "Late selects").
+- `in_idle_restart` is read from the result of its frame, so it is given, not a check: it is 1 in
+  one row of one run, and that row says nothing about whether a program would predict it.
 
 - Only the character of the turn is in the run; `health` is compared on every row.
 - These files use the new case words (`shot_done`, `standing_alt`, `land_gentle`, the column
   `double_back_jump`); the other groups still use the old ones (`idle_d`, `standing_b`,
   `land_chute`, `backflip`). Accept both until those groups are exported again (05, "Case words").
-- A weapon select comes before every other input event of its frame (03, "Input events"), except
-  the late selects (03, "Late selects"), which `in_select` still counts until the next export.
+- A weapon select in `in_select` comes before every other input event of its frame (03, "Input events").

@@ -273,20 +273,20 @@ with the rope columns (1c), `health`, `power`, `in_fire_up` (2a) and the followi
 
 | column | meaning | unit | carried / given | file |
 |---|---|---|---|---|
-| in_select | weapon selects in this frame (as above; 03, "Input events"). For now it also counts the late selects of 03, "Late selects"; the next export moves those to a column of their own | integer | input | 03 |
+| in_select | weapon selects in this frame (as above; 03, "Input events"). Only the selects that come first; the late ones are in `in_select_late` | integer | input | 03 |
 | in_heal | health gained in this frame from outside the movement (0 else); `health` on row N + 1 = `health` on row N + `in_heal` | whole points | input | 08 |
 
-### Coming with the next export (given input columns)
+### More given input columns
 
 | column | meaning | unit | file |
 |---|---|---|---|
-| in_select_late | late weapon selects in this frame (03, "Late selects"); `in_select` then counts only the selects that come first | integer | 03 |
+| in_select_late | late weapon selects in this frame (03, "Late selects") | integer | 03 |
 | in_idle_restart | 1 in a frame whose idle count is set back to 0 at its start (03, step 3, "Idle restart") | 0/1 | 03 |
 | other_kind | the j of the selected `other` weapon (below), -1 for none | integer | 05 |
 
 Two selects of one character in one frame (both columns 1, or either one 2) are not recorded: 0 in the 8,390 selects of the 38 games of the 1g turns. No further column is needed; a case that shows it may be refused.
 
-### How an `other` weapon is aimed and used (header keys, coming with the next export)
+### How an `other` weapon is aimed and used (header keys)
 
 So that the weapons that are not the rope or the bazooka can stay `other` in the cases, a run
 carries one set of keys for each `other` weapon used in it, `o<j>_...` (j = 0, 1, ... in the order
@@ -295,7 +295,8 @@ they are first selected), and the given column `other_kind` (the j of the select
 
 | key | meaning |
 |---|---|
-| o<j>_aim_low, o<j>_aim_high | the aim's range while aiming. As for the rope (04, "Aiming on the ground"): entering aiming (a key, the idle time, or a select that puts the character in aiming) keeps the aim within the range and rounds it down to a multiple of 512, before the key's step; up and down then step by 512 and the aim is kept within the range. A weapon whose aim does not move has low = high |
+| o<j>_aim_low, o<j>_aim_high | the aim's range while aiming (how it is kept there: `o<j>_aim_step`). A weapon whose aim does not move has low = high |
+| o<j>_aim_step | how entering aiming and the up / down keys treat the aim. **512** (most weapons): as for the rope (04, "Aiming on the ground"): entering aiming (a key, the idle time, or a select that puts the character in aiming or keeps it there) keeps the aim within the range and rounds it down to a multiple of 512; up and down step it by 512 in every frame they are held, and the aim is kept within the range. **A larger step** (several weapons share this rule, each with its own step and range; only 8192 is recorded): the aim takes only the multiples of the step inside the range (8192 with range 24576 .. 40960: 24576, 32768, 40960). Entering aiming without a key rounds the aim to the nearest of them (a tie going up; no tie is recorded), and below or above the range to its end (from standing 8192 gives 24576; 33792 gives 32768; 38400 and 39936 give 40960; 48128 .. 61440 give 40960). In a frame with a key the step is added first and the sum is then rounded the same way and kept within the range (walking with up from 35840: 44032, rounded 40960; from 8192 with up: 16384, rounded 24576, not 32768). A select comes before the keys of its frame (03), so a select into aiming with a key rounds first and then steps (aiming at 52224, a select with down: 40960, then 32768). Such a key steps in the frame it is pressed and then once every 16 frames while it is held; each of up and down has its own count: a step sets it to 16, it goes down by one at the start of every frame (whether the key is held or not), and the key steps only in a frame where its count has reached 0, so pressing it again less than 16 frames after its last step does nothing (the separate counts and a second press within 16 frames are not recorded; the step every 16 frames with the key held is). **0**: up and down put the character in aiming as usual but leave the aim as it is (not recorded with a key). **-1**: the weapon has no aim: up and down do nothing at all (no step, and they do not put the character in aiming) |
 | o<j>_charged | 1: the fire key charges as for the bazooka (06), the power growing by `o<j>_power` a frame; 0: it fires on the press, and the power becomes `o<j>_power` |
 | o<j>_power | see `o<j>_charged` |
 | o<j>_after_shot | the rows of after_shot after the shot; then shot_done for one row, then standing |
@@ -303,21 +304,30 @@ they are first selected), and the given column `other_kind` (the j of the select
 
 Values seen in the recordings (unknown where no run reaches them, and no waiting run depends on
 those):
-- kind A (t004, t051, t096): range 32768 .. 55296, not charged, power 0, after_shot 26. Measured:
+- kind A (t004, t051, t096): range 32768 .. 55296, step 512, not charged, power 0, after_shot 26. Measured:
   50 steps, 8 frames held at each limit, a select in aiming at 57344 brought to 55296, three shots
   firing 1, after_shot 26, shot_done 1.
-- kind B (t005, t076): range 40960 .. 40960 (30 frames with up held stay at 40960; entering
-  aiming from 32768 and 38400 gives 40960). Never fired.
-- kind C (t013, t014): charged, power 873 a frame (873 .. 5238 in t013), after_shot 6; range not
+- kind B (t005, t076, t104, t105, t109): range 24576 .. 40960, step 8192. Measured in the games
+  of these runs (every character, the whole game): 15 entries into aiming by a select, the idle
+  time or a key (8192, 3072, 20992, 28160 -> 24576; 33792 -> 32768; 35840 with up, 37376, 38400,
+  44032, 51712, 55296, 56832, 58368 -> 40960; 52224 and 64000 with down -> 32768) and 47 key steps,
+  each to the next multiple, a held key 16 frames after the last (with up held at 40960 the aim
+  stays: t005, 30 frames). The old note "entering aiming from 32768 gives 40960" was the up key.
+  Not fired in any of these runs.
+- kind C (t013, t014): step 512, charged, power 873 a frame (873 .. 5238 in t013), after_shot 6; range not
   reached (10 up steps).
-- kind D (t016, t030): not charged, power 3276, after_shot 6, in_air 1.
-- kind E (t081, t082): not charged, power 0. Its after_shot is not seen: the turn ends in the frame
+- kind D (t016, t030): step 0, not charged, power 3276, after_shot 6, in_air 1.
+- kind E (t081, t082): step -1, not charged, power 0. Its after_shot is not seen: the turn ends in the frame
   of the press, and the end of a turn makes a character in a shot state stand (04, "When the turn
   ends"). So `o<j>_after_shot` of 0 is not what those rows show.
-- other kinds in t039, t060, t076 are only selected, held up, or stepped by 512 a few times
-  (t039 59904 -> 60416, t060 43008 -> 43520), never fired and never at a limit: the full range
-  serves for them.
-- An unknown value stands as: aim range 0 .. 65536 (claims nothing), charged 0, power 0,
+- the other kinds in t039, t060, t076: two of them are measured elsewhere as well: one charged,
+  power 873 a frame, after_shot 6, step 512; one not charged, power 3276, after_shot 6, step 0.
+  A third (t060) has step -1: up and down do nothing with it (t069: aiming at 51712 with the
+  rope, a select of it and up in one frame: the select makes the character stand, as for any
+  weapon that is not held up (03), and the up key then does nothing: standing, 51712; held 10
+  more frames, still standing at 51712). None of them is fired in those runs and none reaches a
+  limit there; their measured values change nothing in those runs.
+- An unknown value stands as: aim range 0 .. 65536 (claims nothing), step 512, charged 0, power 0,
   after_shot -1, in_air 0. A run in which an unknown value would matter is dropped from the
   export. Should a program still meet `o<j>_after_shot` -1, it predicts as with 0 and reports
   the difference there; it does not refuse the case.

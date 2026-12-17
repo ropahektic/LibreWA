@@ -70,11 +70,9 @@ checked by a case.
 **Late selects.** The 98 late ones are not input: the turn logic selects a weapon itself, after the
 character's step of that frame, and in the recordings this happened after a fire event or at the
 end of a weapon's use. That description is not shown to pick out every late select without
-exception, so do not build a rule on it. `in_select` now counts both kinds, and a case row cannot
-tell them apart. The next export splits them: `in_select` will count only the selects that come
-first, and a separate given column will carry the late ones. Until then, a row whose select is a
-late one can differ from what the rule above predicts; report such rows as differences, and do not
-change the rule for them. Seen so far (not a rule): t024 frame 36386 and t094 frame 21933 are late selects,
+exception, so do not build a rule on it. The cases give the two kinds apart: `in_select` counts
+only the selects that come first, `in_select_late` the late ones (05). (The earlier 1g files counted both
+in `in_select`.) Seen so far (not a rule): t024 frame 36386 and t094 frame 21933 are late selects,
 right after the rope took hold from the air, and left the idle count as it was (5, 4); of 72
 recorded air attaches with a select in the frame, 70 kept the count, and the 2 that went to 0 had an
 input event in the frame (a fire, or a select that came first, with up held).
@@ -128,9 +126,9 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
     then moved by its up key, one walking by the end of the frame) and in standing 1 of 1; kept in
     walking 8 of 8, jumping 2 of 2, crouch 1 of 1, landing 1 of 1, and in 2 states outside milestone
     1. Not recorded, so open (the rule above keeps the aim): getting_up, sliding, falling, tumbling,
-    blown, stop_pause, `idle_d`, rope_shot, rope_fall and the shot states. standing_b is not recorded either; it is raised like standing because the same thing happens to it: the select puts it in aiming and 04's entry clamp on entering aiming from standing_b raises the aim (04, "Aiming on the ground"). Some other weapons set the aim to a value of their own; until their specs
-    exist that value is taken from the next row's `aim`. An up / down key in the same frame still
-    moves the aim by its usual step.
+    blown, stop_pause, `idle_d`, rope_shot, rope_fall and the shot states. standing_b is not recorded either; it is raised like standing because the same thing happens to it: the select puts it in aiming and 04's entry clamp on entering aiming from standing_b raises the aim (04, "Aiming on the ground"). Some other weapons round the aim to steps of their own when the select puts the character in
+    aiming (05, `o<j>_aim_step`). An up / down key in the same frame still moves the aim by its
+    usual step, after the select.
 
   Measured (979 selects in whole turns: 169 to the rope, 810 to other weapons, 107 of them on the
   rope): idle states 566, all with idle count 1 on the row; standing to aiming 65 (23 of them from a
@@ -154,7 +152,7 @@ In this order (parts for the rope are in 04):
    is standing or standing_b, the state becomes aiming (with the rope selected: see 04, "Aim"). Input events for left, right, jump,
    back jump, fire, face left / right (and up / down when weapons are enabled) set the idle count
    back to 0 when they are applied.
-   **Idle restart** (given event `in_idle_restart`, coming with the next export): in a frame
+   **Idle restart** (given event `in_idle_restart`, 05): in a frame
    whose row has `in_idle_restart` 1, the idle count is set to 0 at the very start of the frame,
    before the physics pass; step 3 then adds one as usual (the row after shows 1). What causes it
    lies outside the rules of movement, so the cases give it. It has come only to a character that
@@ -169,7 +167,8 @@ In this order (parts for the rope are in 04):
 7. **Direction keys**:
    - If left and right are both held, both count as not held; the same for up and down.
    - No left / right held: if the state is walking it becomes standing. If up or down is held and
-     the state is idle, the aim moves (04, "Aim"; nothing happens without a weapon).
+     the state is idle, the aim moves (04, "Aim"; for the `other` weapons 05, `o<j>_aim_step`;
+     nothing happens without a weapon or with one whose `o<j>_aim_step` is -1).
    - Left or right held: if a rope shot is flying nothing happens; if the state is not idle
      nothing happens; otherwise exactly one walk step ("Walking"). (A fast-walk utility, not part
      of milestone 1, would allow more than one step per frame.)
