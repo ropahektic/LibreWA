@@ -29,7 +29,7 @@ pub struct Blast {
 }
 
 impl Blast {
-    pub fn of_bazooka(center: Vector) -> Blast {
+    pub fn of_launcher(center: Vector) -> Blast {
         Blast { center, damage: 50, strength: 100, factor: 1 }
     }
 
@@ -156,7 +156,7 @@ mod tests {
         character
     }
 
-    /// 104 pixels is where the bazooka's blast ends.
+    /// 104 pixels is where the launcher's blast ends.
     fn standing_away(pixels: i32) -> Character {
         Character::standing_at(Vector::ZERO.offset_pixels(pixels, 0), Facing::Left)
     }
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn a_close_hit_throws_the_character_away() {
         // The first worked example of specs/07, "Damage and push".
-        let blast = Blast::of_bazooka(vector(34668544, 6537435));
+        let blast = Blast::of_launcher(vector(34668544, 6537435));
         let before = Character::standing_at(vector(34144256, 6684672), Facing::Right);
         let after = hit(blast, &before);
         assert_eq!((after.health, after.velocity), (54, vector(-584660, 164183)));
@@ -175,7 +175,7 @@ mod tests {
     #[test]
     fn a_grave_takes_half_the_push_rounded_down() {
         let pushed = |strength, push, share| {
-            let blast = Blast { strength, ..Blast::of_bazooka(Vector::ZERO) };
+            let blast = Blast { strength, ..Blast::of_launcher(Vector::ZERO) };
             blast.share_of_push(Fixed::from_units(push), share).units()
         };
         // The four recorded pairs.
@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn a_grave_only_gets_the_push_up_or_down() {
         // The same place as in the first worked example, where a character gets (-584660, 164183).
-        let blast = Blast::of_bazooka(vector(34668544, 6537435));
+        let blast = Blast::of_launcher(vector(34668544, 6537435));
         let place = vector(34144256, 6684672);
         let before = Grave { speed_down: Fixed::from_units(1000), ..Grave::rising_from(place, 0) };
         let mut grave = before.clone();
@@ -202,7 +202,7 @@ mod tests {
             let position = before.position.offset_pixels(far, 0);
             let before = Grave { position, lost, ..before.clone() };
             let mut grave = before.clone();
-            Blast::of_bazooka(place.offset_pixels(0, 10)).push_grave(&mut grave);
+            Blast::of_launcher(place.offset_pixels(0, 10)).push_grave(&mut grave);
             assert_eq!(grave, before);
         }
     }
@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn a_distant_hit_makes_the_character_tumble() {
         // The second worked example.
-        let blast = Blast::of_bazooka(vector(55688501, 35782655));
+        let blast = Blast::of_launcher(vector(55688501, 35782655));
         let mut before = Character::standing_at(vector(49643520, 35848192), Facing::Left);
         before.state = State::Walking;
         let after = hit(blast, &before);
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn a_blast_right_on_the_character_hurts_most_but_does_not_push() {
-        let after = hit(Blast::of_bazooka(Vector::ZERO), &standing_away(0));
+        let after = hit(Blast::of_launcher(Vector::ZERO), &standing_away(0));
         assert_eq!((after.health, after.velocity), (50, Vector::ZERO));
         assert_eq!(after.state, State::Tumbling);
     }
@@ -229,7 +229,7 @@ mod tests {
     fn at_the_edge_of_its_reach_a_blast_does_nothing() {
         for pixels in [103, 104, 105, 500] {
             let before = standing_away(pixels);
-            assert_eq!(hit(Blast::of_bazooka(Vector::ZERO), &before), before, "{pixels}");
+            assert_eq!(hit(Blast::of_launcher(Vector::ZERO), &before), before, "{pixels}");
         }
     }
 
@@ -237,7 +237,7 @@ mod tests {
     fn health_stops_at_zero_and_is_not_given_back() {
         let health_after = |health| {
             let before = Character { health, ..standing_away(10) };
-            hit(Blast::of_bazooka(Vector::ZERO), &before).health
+            hit(Blast::of_launcher(Vector::ZERO), &before).health
         };
         assert_eq!([20, 0, -3].map(health_after), [0, 0, -3]);
     }
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn the_drowning_are_left_alone() {
         let before = Character { state: State::Drowning, ..standing_away(10) };
-        assert_eq!(hit(Blast::of_bazooka(Vector::ZERO), &before), before);
+        assert_eq!(hit(Blast::of_launcher(Vector::ZERO), &before), before);
     }
 
     /// Hangs 200 pixels below an anchor, far to the right of the map's corner.
@@ -262,17 +262,17 @@ mod tests {
     #[test]
     fn a_blast_near_the_rope_cuts_it_without_hurting() {
         let near_anchor = |right| hanging().position.offset_pixels(right, -200);
-        let after = hit(Blast::of_bazooka(near_anchor(103)), &hanging());
+        let after = hit(Blast::of_launcher(near_anchor(103)), &hanging());
         assert_eq!((after.state, after.health), (State::RopeFall, 100));
         assert_eq!((after.rope.chain, after.velocity), (None, Vector::ZERO));
 
-        let missed = hit(Blast::of_bazooka(near_anchor(104)), &hanging());
+        let missed = hit(Blast::of_launcher(near_anchor(104)), &hanging());
         assert_eq!(missed, hanging());
     }
 
     #[test]
     fn a_character_that_is_hit_lets_go_of_the_rope() {
-        let blast = Blast::of_bazooka(hanging().position.offset_pixels(-10, 0));
+        let blast = Blast::of_launcher(hanging().position.offset_pixels(-10, 0));
         let after = hit(blast, &hanging());
         assert_eq!((after.state, after.rope.chain), (State::Blown, None));
         assert_eq!(after.fall_hurt, Rules::default().fall_damage);
@@ -281,12 +281,12 @@ mod tests {
 
     #[test]
     fn the_hole_grows_with_the_damage() {
-        let radius = |damage| Blast { damage, ..Blast::of_bazooka(Vector::ZERO) }.hole_radius();
+        let radius = |damage| Blast { damage, ..Blast::of_launcher(Vector::ZERO) }.hole_radius();
         assert_eq!([50, 75, 100].map(radius), [49, 74, 100]);
     }
 
     fn doubled() -> Blast {
-        Blast { factor: 2, ..Blast::of_bazooka(Vector::ZERO) }
+        Blast { factor: 2, ..Blast::of_launcher(Vector::ZERO) }
     }
 
     #[test]
@@ -314,7 +314,7 @@ mod tests {
     fn doubled_damage_cuts_the_rope_and_moves_graves_from_further_away() {
         let blast = |factor| {
             let center = hanging().position.offset_pixels(203, -200);
-            Blast { factor, ..Blast::of_bazooka(center) }
+            Blast { factor, ..Blast::of_launcher(center) }
         };
         assert_eq!(
             [1, 2].map(|it| hit(blast(it), &hanging()).state),

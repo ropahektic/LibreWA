@@ -1,4 +1,4 @@
-//! Firing the bazooka: the longer the fire key is held, the faster the shot. Other weapons go through
+//! Firing the launcher: the longer the fire key is held, the faster the shot. Other weapons go through
 //! the same states, some of them without being charged.
 //!
 //! Rules: specs/06-projectile.md; other weapons in 05.
@@ -29,13 +29,13 @@ pub fn press_trigger(
 ) -> Option<Projectile> {
     let shot_weapon = match situation.weapon {
         _ if !situation.weapons_enabled => return None,
-        Weapon::Bazooka => None,
+        Weapon::Launcher => None,
         Weapon::Described(weapon) => Some(weapon),
         _ => return None,
     };
     use State::*;
     match (character.state, shot_weapon) {
-        (Standing | StandingAfterTurn | Aiming | Walking, _) if !character.weapon_in_use => {
+        (Standing | Waiting | Aiming | Walking, _) if !character.weapon_in_use => {
             if let (Some(direction), false) = (controls.direction(), controls.no_turn) {
                 character.facing = direction;
             }
@@ -63,7 +63,7 @@ pub fn press_trigger(
 fn begin_shot(character: &mut Character, shot_weapon: Option<OtherWeapon>) {
     character.shot_weapon = shot_weapon;
     match shot_weapon {
-        None => character.raise_bazooka(),
+        None => character.raise_launcher(),
         Some(weapon) => character.raise_described(&weapon),
     }
     match shot_weapon {
@@ -90,7 +90,7 @@ pub fn charge(character: &mut Character) {
     }
 }
 
-/// One frame of firing. The shot leaves in the second one. What any weapon but the bazooka sends off
+/// One frame of firing. The shot leaves in the second one. What any weapon but the launcher sends off
 /// is not known.
 pub fn fire(character: &mut Character) -> Option<Projectile> {
     if !character.about_to_shoot {
@@ -152,7 +152,7 @@ mod tests {
     fn orders(controls: Controls) -> [Orders; 1] {
         let situation = Situation {
             has_turn: true,
-            weapon: Weapon::Bazooka,
+            weapon: Weapon::Launcher,
             weapon_raised_when_idle: true,
             weapons_enabled: true,
             ..Situation::default()
@@ -342,7 +342,7 @@ mod tests {
     }
 
     #[test]
-    fn the_bazooka_aims_all_the_way_down_and_up() {
+    fn the_launcher_aims_all_the_way_down_and_up() {
         let hold = |controls| play(on_floor(), controls, 200);
         let down = hold(Controls { down: true, ..Controls::default() });
         assert_eq!((down.character(0).aim.units(), down.character(0).state), (0, State::Aiming));
@@ -379,7 +379,7 @@ mod tests {
             assert_eq!(character.state, state);
         }
         let mut character = on_floor().character(0).clone();
-        let disabled = Situation { weapon: Weapon::Bazooka, ..Situation::default() };
+        let disabled = Situation { weapon: Weapon::Launcher, ..Situation::default() };
         press_trigger(&mut character, &press(), &disabled);
         assert_eq!(character.state, Standing);
     }
@@ -426,7 +426,7 @@ mod tests {
         world
     }
 
-    /// Some other weapon than the bazooka. Nothing flies off when it is used.
+    /// Some other weapon than the launcher. Nothing flies off when it is used.
     const DESCRIBED: OtherWeapon = OtherWeapon {
         lowest_aim: GroundAim::STRAIGHT_DOWN,
         highest_aim: GroundAim::STRAIGHT_UP,
@@ -465,7 +465,7 @@ mod tests {
         let from_speed = flown.character(0).velocity.coarse_length().units() / 24;
         assert!(from_speed > 10000);
         for (weapon, power, shots) in
-            [(Weapon::Bazooka, from_speed, 1), (Weapon::Described(DESCRIBED), 3276, 0)]
+            [(Weapon::Launcher, from_speed, 1), (Weapon::Described(DESCRIBED), 3276, 0)]
         {
             let used = use_on_rope(swinging(), weapon);
             assert_eq!(used.projectiles().count(), shots);
@@ -480,7 +480,7 @@ mod tests {
     #[test]
     fn after_a_use_from_the_rope_fire_uses_nothing_more_but_still_shoots_the_rope_again() {
         let let_go = Controls { jumps: 1, ..Controls::default() };
-        for (weapon, shots) in [(Weapon::Bazooka, 1), (Weapon::Described(DESCRIBED), 0)] {
+        for (weapon, shots) in [(Weapon::Launcher, 1), (Weapon::Described(DESCRIBED), 0)] {
             let used = use_on_rope(on_the_rope(), weapon);
             let power = used.character(0).power;
             let pressed = play_without_weapon(used, press());

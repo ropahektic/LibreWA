@@ -28,7 +28,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
     let bystanders = bodies.bystanders(number);
     let character = &mut bodies.characters[number];
     let stays_at_rest = character.resting && !character.is_moving();
-    if stays_at_rest && !is_wake_up_frame(character.list_position, scene) {
+    if stays_at_rest && !is_wake_up_frame(character.place_in_order, scene) {
         return;
     }
     character.resting = false;
@@ -66,9 +66,9 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
     character.resting = !character.is_moving();
 }
 
-/// Whether the body at this place in the list is looked at in this frame even if it rests.
-pub(crate) fn is_wake_up_frame(list_position: i32, scene: &Scene) -> bool {
-    scene.frame.wrapping_add(list_position) % WAKE_INTERVAL == 0
+/// Whether the body at this place in the movement order is looked at in this frame even if it rests.
+pub(crate) fn is_wake_up_frame(place_in_order: i32, scene: &Scene) -> bool {
+    scene.frame.wrapping_add(place_in_order) % WAKE_INTERVAL == 0
 }
 
 fn is_below_water_line(character: &Character, scene: &Scene) -> bool {
@@ -95,7 +95,7 @@ fn skim(character: &mut Character, bystanders: &[Bystander], scene: &Scene) -> b
     if character.state == State::Rope {
         lose_hold(character, scene.rules);
     }
-    character.enter(State::BlownOffWater);
+    character.enter(State::Skimmed);
     true
 }
 
@@ -189,9 +189,9 @@ mod tests {
     }
 
     fn fly_alone(character: &mut Character, scene: &Scene) {
-        let list_position = character.list_position;
+        let place_in_order = character.place_in_order;
         let mut bodies = Bodies::new(vec![character.clone()]);
-        bodies.characters[0].list_position = list_position;
+        bodies.characters[0].place_in_order = place_in_order;
         fly(&mut bodies, 0, &[Orders::default()], scene);
         *character = bodies.characters.remove(0);
     }
@@ -280,7 +280,7 @@ mod tests {
             swinger
         };
         let free = fly_over(&Land::empty(1000, 400));
-        assert_eq!((free.state, free.velocity), (State::BlownOffWater, at(668798, -207470)));
+        assert_eq!((free.state, free.velocity), (State::Skimmed, at(668798, -207470)));
         assert_eq!(free.fall_hurt, 25);
 
         let bounced = fly_over(&land_where(|column, _| column >= 110));
@@ -299,7 +299,7 @@ mod tests {
         fly_alone(&mut tumbler, &Scene { frame: 1, land: &land, rules: &rules });
         assert_eq!(tumbler.position, at(38423921, 45381554));
         assert_eq!(tumbler.velocity, at(339853, -231502));
-        assert_eq!((tumbler.state, tumbler.in_water), (State::BlownOffWater, false));
+        assert_eq!((tumbler.state, tumbler.in_water), (State::Skimmed, false));
         assert_eq!((tumbler.health, tumbler.fall_hurt), (100, 7));
         assert_eq!(tumbler.facing, Facing::Right);
     }
@@ -368,7 +368,7 @@ mod tests {
     fn a_resting_body_notices_missing_ground_only_on_its_wake_up_frame() {
         let mut character = Character::standing_at(at(6553600, 6553600), Facing::Right);
         character.resting = true;
-        character.list_position = 3;
+        character.place_in_order = 3;
         fly_over_floor(&mut character, 22);
         assert!(character.resting);
         fly_over_floor(&mut character, 23);

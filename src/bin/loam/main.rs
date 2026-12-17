@@ -12,7 +12,6 @@ mod projectile_columns;
 mod replay;
 mod rope_columns;
 mod row_log;
-mod words;
 
 use case::{write_bitmap, Case};
 use predict::Mode;
@@ -67,6 +66,11 @@ fn main() -> ExitCode {
     }
 }
 
+/// One line of a table.
+fn line(texts: &[String]) -> String {
+    texts.join("\t") + "\n"
+}
+
 /// Prints the column names and one predicted row for every row of the run except the last. Writes
 /// the land as it is then to `land_file`, if there is one.
 fn answer(path: &str, mode: Mode, land_file: Option<&str>) -> Result<(), String> {
@@ -76,9 +80,9 @@ fn answer(path: &str, mode: Mode, land_file: Option<&str>) -> Result<(), String>
         let image = write_bitmap(predicted.land.window_width(), predicted.land.window_pixels());
         fs::write(file, image).map_err(|error| format!("{file}: {error}"))?;
     }
-    let mut text = case.line(&case.columns);
+    let mut text = line(&case.columns);
     for row in &predicted.rows {
-        text += &case.line(row);
+        text += &line(row);
     }
     io::stdout().write_all(text.as_bytes()).map_err(|error| error.to_string())
 }

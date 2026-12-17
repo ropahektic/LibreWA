@@ -20,8 +20,8 @@ pub use turn_rules::{Sequel, TurnRules, FRAMES_PER_SECOND};
 
 /// How long the world takes to settle after the end of a turn in which nothing moves any more.
 const FRAMES_AFTER_TURN: i32 = 100;
-/// The same while somebody stands in the second way.
-const FRAMES_AFTER_TURN_IF_STANDING: i32 = 36;
+/// The same while somebody is waiting for its next turn.
+const FRAMES_AFTER_TURN_IF_WAITING: i32 = 36;
 
 /// What the team in play does in one frame. Looking around the map and opening the list of weapons are
 /// not part of this.
@@ -470,7 +470,7 @@ impl Flow {
         use State::*;
         let state = world.character(player).state;
         self.accounts.has_open_damage(player, world)
-            || matches!(state, Tumbling | Blown | BlownOffWater | Dying | Drowning)
+            || matches!(state, Tumbling | Blown | Skimmed | Dying | Drowning)
     }
 
     fn end_turn(&mut self, world: &mut World, orders: &mut [Orders]) {
@@ -492,10 +492,9 @@ impl Flow {
         if in_world.iter().any(waits_for_first_turn) {
             return FRAMES_TO_SETTLE;
         }
-        let stands_after_turn =
-            |&number: &usize| world.character(number).state == State::StandingAfterTurn;
-        if in_world.iter().any(stands_after_turn) {
-            FRAMES_AFTER_TURN_IF_STANDING
+        let is_waiting = |&number: &usize| world.character(number).state == State::Waiting;
+        if in_world.iter().any(is_waiting) {
+            FRAMES_AFTER_TURN_IF_WAITING
         } else {
             FRAMES_AFTER_TURN
         }

@@ -43,20 +43,20 @@ are no floating-point numbers in the simulation.
 1. `src/world.rs`: the frame as a whole.
 2. `src/character/`: what a character is, and its states.
 3. `src/behaviour.rs`: what it does in each state.
-4. `src/bazooka.rs`, `src/projectile.rs`, `src/blast.rs`: one weapon from the key to the hole.
+4. `src/launcher.rs`, `src/projectile.rs`, `src/blast.rs`: one weapon from the key to the hole.
 5. `src/game/`: the turns around all that.
 
 `src/rope/swing.rs` is the hardest part; leave it for last.
 
 ## Adding a weapon
 
-Its rules need a spec first, and cases to check it by. Then follow `Weapon::Bazooka` through the code:
+Its rules need a spec first, and cases to check it by. Then follow `Weapon::Launcher` through the code:
 
 1. `src/controls.rs`: the name in `Weapon`.
-2. A file like `src/bazooka.rs`: what the fire key does, down and up, and what is shot. `obey` in
+2. A file like `src/launcher.rs`: what the fire key does, down and up, and what is shot. `obey` in
    `controls.rs` calls it.
 3. `src/behaviour.rs`: how the weapon is raised (`raise_weapon`), how far it can be aimed (`move_aim`)
-   and what charging and firing do (`take_time`). These two states belong to the bazooka alone so
+   and what charging and firing do (`take_time`). These two states belong to the launcher alone so
    far; a second weapon has to be told apart there.
 4. `src/projectile.rs`, `src/blast.rs`: how it flies and what it does when it goes off. There is only
    one kind of projectile yet, so the second one needs a field that says which it is.

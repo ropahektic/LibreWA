@@ -45,7 +45,7 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         let mut orders = Vec::new();
         for (number, row) in character_rows(case, start).enumerate() {
             let character = world.character_mut(number);
-            character.list_position = row.list_position()?;
+            character.place_in_order = row.place_in_order()?;
             character.weapon_in_use = row.weapon_in_use()?;
             let row_before =
                 index.checked_sub(2).map(|before| Row { values: &case.rows[before], ..row });
@@ -147,7 +147,6 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::words::Words;
     use loam::aim::GroundAim;
     use loam::other_weapon::AimStep;
     use loam::{Fixed, OtherWeapon, Rules, Vector};
@@ -237,7 +236,6 @@ mod tests {
         let solid = (0..300 * 200).map(|pixel| pixel / 300 >= 177).collect();
         let case = Case {
             columns: columns.clone(),
-            words: Words::New,
             prefixes: vec![String::new()],
             water_dampings: vec![Character::USUAL_WATER_DAMPING],
             teams: vec![0],
@@ -298,10 +296,10 @@ mod tests {
         // Other weapons may come with an aim of their own.
         let other = "in_select 0 weapon_raised 1 aim 40960";
         assert_eq!(after(select, other), ["aiming 1 40960"; 2]);
-        // Nothing is selected without the event, and the bazooka leaves the aim alone.
+        // Nothing is selected without the event, and the launcher leaves the aim alone.
         assert_eq!(after("in_select 0", rope), ["standing 10 24576"; 2]);
-        let bazooka = "in_select 0 weapon bazooka weapon_raised 1 aim 40960";
-        assert_eq!(after(select, bazooka), ["aiming 1 24576"; 2]);
+        let launcher = "in_select 0 weapon launcher weapon_raised 1 aim 40960";
+        assert_eq!(after(select, launcher), ["aiming 1 24576"; 2]);
     }
 
     #[test]
@@ -493,7 +491,8 @@ mod tests {
     #[test]
     fn a_shot_is_followed_only_if_the_case_has_columns_for_it() {
         // A weak shot straight up, which comes down on the shooter's head.
-        let firing = "in_right 0 state firing weapon bazooka weapon_in_use 1 aim 65536 power 3276 \
+        let firing =
+            "in_right 0 state firing weapon launcher weapon_in_use 1 aim 65536 power 3276 \
             health 100";
         let no_shot = "p_on 0 p_x 0 p_y 0 p_vx 0 p_vy 0 p_in_water 0 p_fuse 0";
         let last_health = |parts: &[&str]| {
@@ -521,7 +520,7 @@ mod tests {
             let (mut columns, mut values) = (Vec::new(), Vec::new());
             fill_in(&[grave, text], &mut columns, &mut values);
             let row = Row { columns: &columns, values: &values, prefix: "" };
-            (row.grave_places().unwrap(), row.graves(&[], |_| 0).unwrap()[0].list_position)
+            (row.grave_places().unwrap(), row.graves(&[], |_| 0).unwrap()[0].place_in_order)
         };
         assert_eq!(places("g0_list_index 5"), (vec![(0, 5)], 5));
         assert_eq!(places(""), (vec![], 0));
@@ -530,7 +529,7 @@ mod tests {
         let lying = Grave::rising_from(Vector::ZERO, 0);
         let mut bodies = Bodies::default().with_graves(vec![lying.clone()], 1);
         bodies.set_grave_place(0, 5);
-        let moved = Grave { list_position: 5, ..lying };
+        let moved = Grave { place_in_order: 5, ..lying };
         assert_eq!(bodies.graves().collect::<Vec<_>>(), [&moved]);
     }
 

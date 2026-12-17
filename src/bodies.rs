@@ -21,7 +21,7 @@ pub enum Body {
     Empty,
 }
 
-/// Where a character is in the list that is put into the world from elsewhere.
+/// Where a character that is put into the world from elsewhere comes in the movement order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
     BeforeProjectiles,
@@ -31,13 +31,13 @@ pub enum Standing {
 }
 
 /// A character keeps its number for the whole game, and characters act in the order of their
-/// numbers. The order in which bodies move is the list, and that changes: whoever enters another
-/// group of states (see [`crate::character::Group`]) goes to its end.
+/// numbers. The movement order is another, and it changes: whoever enters another group of states (see
+/// [`crate::character::Group`]) goes to its back.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Bodies {
     pub(crate) characters: Vec<Character>,
     /// New bodies go to the end. A character that is not listed is no longer in the world.
-    pub(crate) list: Vec<Body>,
+    pub(crate) order: Vec<Body>,
     /// Graves keep their numbers too, also after one of them is gone.
     graves_made: usize,
 }
@@ -45,8 +45,8 @@ pub struct Bodies {
 impl Bodies {
     /// At first, characters move in the order of their numbers too.
     pub fn new(characters: Vec<Character>) -> Bodies {
-        let list = (0..characters.len()).map(Body::Character).collect();
-        let mut bodies = Bodies { characters, list, graves_made: 0 };
+        let order = (0..characters.len()).map(Body::Character).collect();
+        let mut bodies = Bodies { characters, order, graves_made: 0 };
         bodies.close_gaps();
         bodies
     }
@@ -61,21 +61,21 @@ impl Bodies {
             let numbers = 0..characters.len();
             numbers.filter(|&number| standing(number) == wanted).map(Body::Character).collect()
         };
-        let mut list: Vec<Body> = listed(Standing::BeforeProjectiles);
-        list.extend(projectiles.into_iter().map(Body::Projectile));
+        let mut order: Vec<Body> = listed(Standing::BeforeProjectiles);
+        order.extend(projectiles.into_iter().map(Body::Projectile));
         let behind: Vec<Body> = listed(Standing::BehindProjectiles);
-        list.extend(behind);
-        let mut bodies = Bodies { characters, list, graves_made: 0 };
+        order.extend(behind);
+        let mut bodies = Bodies { characters, order, graves_made: 0 };
         bodies.sort_by_place();
         bodies
     }
 
     /// The same bodies and these graves, each in its own place, out of as many as were ever `made`.
     pub fn with_graves(mut self, mut graves: Vec<Grave>, made: usize) -> Bodies {
-        graves.sort_by_key(|grave| grave.list_position);
+        graves.sort_by_key(|grave| grave.place_in_order);
         for grave in graves {
-            let index = (grave.list_position - 1).clamp(0, self.list.len() as i32);
-            self.list.insert(index as usize, Body::Grave(grave));
+            let index = (grave.place_in_order - 1).clamp(0, self.order.len() as i32);
+            self.order.insert(index as usize, Body::Grave(grave));
         }
         self.graves_made = made;
         self
@@ -84,52 +84,52 @@ impl Bodies {
     /// Puts the characters in order after they have been given other places. Each of them stays on
     /// its side of everything else.
     pub fn sort_by_place(&mut self) {
-        let Bodies { characters, list, .. } = self;
-        for neighbours in list.split_mut(|body| !matches!(body, Body::Character(_))) {
+        let Bodies { characters, order, .. } = self;
+        for neighbours in order.split_mut(|body| !matches!(body, Body::Character(_))) {
             neighbours.sort_by_key(|body| match body {
-                Body::Character(number) => characters[*number].list_position,
+                Body::Character(number) => characters[*number].place_in_order,
                 _ => 0,
             });
         }
     }
 
-    /// Sends a character to the end of the list if it has entered another group of states. This has
-    /// to happen before anybody else does anything, as the first to change is the first in line.
+    /// Sends a character to the back of the movement order if it has entered another group of states.
+    /// This has to happen before anybody else does anything, as the first to change is the first in line.
     pub(crate) fn regroup(&mut self, number: usize) {
         if !std::mem::take(&mut self.characters[number].changed_group) {
             return;
         }
         let new_place = self.next_place();
         self.remove_character(number);
-        self.characters[number].list_position = new_place;
-        self.list.push(Body::Character(number));
+        self.characters[number].place_in_order = new_place;
+        self.order.push(Body::Character(number));
     }
 
     /// Characters that came with places of their own may have gaps between them, for bodies that
     /// nobody told about.
     fn next_place(&self) -> i32 {
-        let known = self.list.iter().filter_map(|body| match body {
-            Body::Character(number) => Some(self.characters[*number].list_position),
-            Body::Grave(grave) => Some(grave.list_position),
+        let known = self.order.iter().filter_map(|body| match body {
+            Body::Character(number) => Some(self.characters[*number].place_in_order),
+            Body::Grave(grave) => Some(grave.place_in_order),
             _ => None,
         });
-        known.max().unwrap_or(0).max(self.list.len() as i32) + 1
+        known.max().unwrap_or(0).max(self.order.len() as i32) + 1
     }
 
     /// Takes a character out of the world. Its place stays empty for the rest of the frame.
     pub(crate) fn remove_character(&mut self, number: usize) {
         if let Some(index) = self.index_of(number) {
-            self.list[index] = Body::Empty;
+            self.order[index] = Body::Empty;
         }
     }
 
     /// The end of a frame: everybody moves up to fill the empty places.
     pub(crate) fn close_gaps(&mut self) {
-        self.list.retain(|body| *body != Body::Empty);
-        for (place, body) in (1..).zip(&mut self.list) {
+        self.order.retain(|body| *body != Body::Empty);
+        for (place, body) in (1..).zip(&mut self.order) {
             match body {
-                Body::Character(number) => self.characters[*number].list_position = place,
-                Body::Grave(grave) => grave.list_position = place,
+                Body::Character(number) => self.characters[*number].place_in_order = place,
+                Body::Grave(grave) => grave.place_in_order = place,
                 _ => {}
             }
         }
@@ -141,14 +141,14 @@ impl Bodies {
     }
 
     pub fn projectiles(&self) -> impl Iterator<Item = &Projectile> {
-        self.list.iter().filter_map(|body| match body {
+        self.order.iter().filter_map(|body| match body {
             Body::Projectile(projectile) => Some(projectile),
             _ => None,
         })
     }
 
     fn index_of(&self, number: usize) -> Option<usize> {
-        self.list
+        self.order
             .iter()
             .position(|body| matches!(body, Body::Character(listed) if *listed == number))
     }
@@ -157,12 +157,12 @@ impl Bodies {
         self.index_of(number).is_some()
     }
 
-    /// Where the character with this number is in the list.
+    /// Where the character with this number is in the movement order.
     pub fn standing(&self, number: usize) -> Standing {
         let Some(index) = self.index_of(number) else {
             return Standing::Gone;
         };
-        if self.list[..index].iter().any(|body| matches!(body, Body::Projectile(_))) {
+        if self.order[..index].iter().any(|body| matches!(body, Body::Projectile(_))) {
             Standing::BehindProjectiles
         } else {
             Standing::BeforeProjectiles
@@ -170,14 +170,14 @@ impl Bodies {
     }
 
     pub fn graves(&self) -> impl Iterator<Item = &Grave> {
-        self.list.iter().filter_map(|body| match body {
+        self.order.iter().filter_map(|body| match body {
             Body::Grave(grave) => Some(grave),
             _ => None,
         })
     }
 
     pub(crate) fn graves_mut(&mut self) -> impl Iterator<Item = &mut Grave> {
-        self.list.iter_mut().filter_map(|body| match body {
+        self.order.iter_mut().filter_map(|body| match body {
             Body::Grave(grave) => Some(grave),
             _ => None,
         })
@@ -191,24 +191,24 @@ impl Bodies {
     /// Puts a new grave where somebody of this team has died.
     pub(crate) fn add_grave(&mut self, place: Vector, team: usize) {
         let grave = Grave::rising_from(place, self.graves_made);
-        let list_position = self.next_place();
-        self.list.push(Body::Grave(Grave { team, list_position, ..grave }));
+        let place_in_order = self.next_place();
+        self.order.push(Body::Grave(Grave { team, place_in_order, ..grave }));
         self.graves_made += 1;
     }
 
     pub(crate) fn add_projectile(&mut self, projectile: Projectile) {
-        self.list.push(Body::Projectile(projectile));
+        self.order.push(Body::Projectile(projectile));
     }
 
     /// Goes on without the projectiles, for a world that is to hold nothing but characters.
     pub fn forget_projectiles(&mut self) {
-        self.list.retain(|body| !matches!(body, Body::Projectile(_)));
+        self.order.retain(|body| !matches!(body, Body::Projectile(_)));
     }
 
     /// Tells a grave its place, if it is known from elsewhere.
-    pub fn set_grave_place(&mut self, number: usize, list_position: i32) {
+    pub fn set_grave_place(&mut self, number: usize, place_in_order: i32) {
         if let Some(grave) = self.graves_mut().find(|grave| grave.number == number) {
-            grave.list_position = list_position;
+            grave.place_in_order = place_in_order;
         }
     }
 
@@ -235,7 +235,7 @@ impl Bodies {
             }
             _ => None,
         };
-        self.list.iter().filter_map(solid).collect()
+        self.order.iter().filter_map(solid).collect()
     }
 
     /// Where the characters in the world are, for a projectile to run into.
@@ -244,7 +244,7 @@ impl Bodies {
             Body::Character(number) => Some(self.characters[*number].position),
             _ => None,
         };
-        self.list.iter().filter_map(place_of).collect()
+        self.order.iter().filter_map(place_of).collect()
     }
 }
 
@@ -253,23 +253,23 @@ mod tests {
     use super::*;
     use crate::character::{Facing, State};
 
-    fn in_place(list_position: i32) -> Character {
-        let place = Vector::ZERO.offset_pixels(list_position, 0);
-        Character { list_position, ..Character::standing_at(place, Facing::Right) }
+    fn in_place(place_in_order: i32) -> Character {
+        let place = Vector::ZERO.offset_pixels(place_in_order, 0);
+        Character { place_in_order, ..Character::standing_at(place, Facing::Right) }
     }
 
     fn projectile() -> Projectile {
         Projectile::launch(Vector::ZERO, Vector::ZERO)
     }
 
-    /// The numbers of the characters in the order of the list, with -1 for a projectile.
+    /// The numbers of the characters in the movement order, with -1 for a projectile.
     fn order(bodies: &Bodies) -> Vec<i32> {
         let shown = |body: &Body| match body {
             Body::Character(number) => Some(*number as i32),
             Body::Projectile(_) => Some(-1),
             _ => None,
         };
-        bodies.list.iter().filter_map(shown).collect()
+        bodies.order.iter().filter_map(shown).collect()
     }
 
     #[test]
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(bodies.acting(), [0, 1, 3, 4]);
         assert!((0..5).all(|number| bodies.standing(number) == standing(number)));
 
-        bodies.characters[1].list_position = 8;
+        bodies.characters[1].place_in_order = 8;
         bodies.sort_by_place();
         assert_eq!(order(&bodies), [0, 1, -1, 4, 3]);
     }
@@ -308,12 +308,12 @@ mod tests {
 
         // Two places are empty until the end of the frame, and they count.
         assert_eq!(
-            (bodies.characters[1].list_position, bodies.characters[0].list_position),
+            (bodies.characters[1].place_in_order, bodies.characters[0].place_in_order),
             (5, 6)
         );
         bodies.close_gaps();
         let places: Vec<i32> =
-            bodies.characters().map(|character| character.list_position).collect();
+            bodies.characters().map(|character| character.place_in_order).collect();
         assert_eq!(places, [4, 3, 1]);
     }
 

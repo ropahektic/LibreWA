@@ -26,7 +26,7 @@ const CLOCK_WORDS: [(ClockKind, &str); 9] = [
 const WEAPON_WORDS: [(Weapon, &str); 4] = [
     (Weapon::None, "none"),
     (Weapon::Rope, "rope"),
-    (Weapon::Bazooka, "bazooka"),
+    (Weapon::Launcher, "launcher"),
     (Weapon::JumpWeapon, "jump_weapon"),
 ];
 
@@ -67,7 +67,7 @@ impl<'a> Row<'a> {
         self.number(column).map(|value| value > 0)
     }
 
-    pub fn list_position(&self) -> Result<i32, String> {
+    pub fn place_in_order(&self) -> Result<i32, String> {
         self.number("list_index")
     }
 
@@ -100,7 +100,7 @@ impl<'a> Row<'a> {
             water_damping,
             gravity_applied: self.flag("gravity_applied")?,
             resting: self.flag("rest_counter")?,
-            list_position: self.list_position()?,
+            place_in_order: self.place_in_order()?,
             changed_group: false,
             hardest_contact: Vector::new(
                 self.fixed("max_contact_vx")?,
@@ -331,7 +331,7 @@ pub fn given_value(character: &Character, orders: &Orders, column: &str) -> Opti
     let Orders { controls, situation } = orders;
     let number = match column {
         "weapon" => return Some(word_for(&WEAPON_WORDS, situation.weapon).to_string()),
-        "list_index" => character.list_position,
+        "list_index" => character.place_in_order,
         "weapon_in_use" => character.weapon_in_use.into(),
         "input_lock" => situation.input_locked.into(),
         "has_turn" => situation.has_turn.into(),

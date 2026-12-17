@@ -3,9 +3,9 @@
 //! Rules: specs/03-standing-walking-jumping.md.
 
 use crate::aim::GroundAim;
-use crate::bazooka::{press_trigger, release_trigger};
 use crate::behaviour::raise_weapon;
 use crate::character::{Character, Facing, JumpKind, State};
+use crate::launcher::{press_trigger, release_trigger};
 use crate::other_weapon::OtherWeapon;
 use crate::projectile::Projectile;
 use crate::rope::keys::let_go;
@@ -77,7 +77,7 @@ pub enum Weapon {
     #[default]
     None,
     Rope,
-    Bazooka,
+    Launcher,
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
     /// Any other weapon, as far as somebody describes it.
@@ -214,7 +214,7 @@ pub struct Fired {
 fn can_use_at_once(character: &Character, situation: &Situation) -> bool {
     situation.weapons_enabled
         && match (character.state, situation.weapon) {
-            (State::Rope, Weapon::Bazooka | Weapon::Described(_)) => true,
+            (State::Rope, Weapon::Launcher | Weapon::Described(_)) => true,
             (State::Jumping, Weapon::JumpWeapon) => true,
             (State::Jumping, Weapon::Described(weapon)) => weapon.works_in_jump,
             _ => false,
@@ -236,14 +236,13 @@ fn select_weapon(character: &mut Character, situation: &mut Situation, rules: &R
     situation.weapon_raised_when_idle = raised_when_idle;
     character.idle_frames = 0;
     // Whoever is doing something else keeps its aim, even if the rope cannot be aimed that low.
-    let looks_ahead =
-        matches!(character.state, State::Standing | State::StandingAfterTurn | State::Aiming);
+    let looks_ahead = matches!(character.state, State::Standing | State::Waiting | State::Aiming);
     if weapon == Weapon::Rope && looks_ahead {
         character.aim = character.aim.max(rules.rope.aim_floor);
     }
     receive_weapon(character, &weapon);
     match character.state {
-        State::Standing | State::StandingAfterTurn if raised_when_idle => {
+        State::Standing | State::Waiting if raised_when_idle => {
             raise_weapon(character, situation, rules);
         }
         State::Aiming if !raised_when_idle => character.stand(),
@@ -367,7 +366,7 @@ mod tests {
         assert_eq!(disabled, (State::Jumping, None));
         let started = Some(Clock::start(ClockKind::JumpAfterFire));
         assert_eq!(after_fire(State::Jumping, Weapon::JumpWeapon), (State::Jumping, started));
-        for weapon in [Weapon::None, Weapon::Rope, Weapon::Bazooka, Weapon::Other] {
+        for weapon in [Weapon::None, Weapon::Rope, Weapon::Launcher, Weapon::Other] {
             assert_eq!(after_fire(State::Jumping, weapon), (State::Jumping, None));
         }
         for state in [State::Standing, State::Falling, State::Tumbling, State::RopeFall] {
@@ -434,7 +433,7 @@ mod tests {
         }
 
         // The weapon stays the old one for the rest of the frame too.
-        let situation = Situation { has_turn: false, weapon: Weapon::Bazooka, ..in_turn(ROPE) };
+        let situation = Situation { has_turn: false, weapon: Weapon::Launcher, ..in_turn(ROPE) };
         let mut orders = Orders { controls: NOTHING, situation };
         obey(&mut idle_for(0, Standing), &mut orders, &Rules::default());
         assert_eq!(orders.situation, situation);
@@ -442,7 +441,7 @@ mod tests {
 
     #[test]
     fn a_select_starts_the_idle_count_again() {
-        for state in [State::Standing, State::StandingAfterTurn, State::Aiming] {
+        for state in [State::Standing, State::Waiting, State::Aiming] {
             for selection in [RAISED, NOT_RAISED, ROPE] {
                 let idler = after_select(idle_for(10, state), selection, NOTHING);
                 assert_eq!(idler.idle_frames, 1);
@@ -458,7 +457,7 @@ mod tests {
 
     #[test]
     fn a_standing_character_raises_a_selected_weapon_at_once() {
-        for state in [State::Standing, State::StandingAfterTurn] {
+        for state in [State::Standing, State::Waiting] {
             assert_eq!(after_select(idle_for(0, state), RAISED, NOTHING).state, State::Aiming);
             assert_eq!(after_select(idle_for(0, state), NOT_RAISED, NOTHING).state, state);
         }
@@ -527,7 +526,7 @@ mod tests {
             obey(&mut character, &mut orders, &Rules::default());
             character.aim.units()
         };
-        assert_eq!([Standing, StandingAfterTurn, Aiming].map(aim_after), [32768; 3]);
+        assert_eq!([Standing, Waiting, Aiming].map(aim_after), [32768; 3]);
         for state in [
             Walking, Crouch, Landing, GettingUp, Jumping, Falling, Sliding, Tumbling, Blown,
             StopPause, ShotDone, Rope, RopeShot, RopeFall, Charging, Firing, AfterShot,

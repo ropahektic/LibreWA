@@ -3,12 +3,12 @@
 //! Rules: specs/03-standing-walking-jumping.md; shooting in 06, dying in 08.
 
 use crate::aim::GroundAim;
-use crate::bazooka;
 use crate::character::{Character, State};
 use crate::contact::direction_of_motion;
 use crate::controls::{receive_weapon, Orders, Situation, TurnStart, Vertical, Weapon};
 use crate::fixed::Fixed;
 use crate::jumping::take_off;
+use crate::launcher;
 use crate::obstacles::Bystander;
 use crate::projectile::Projectile;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
@@ -87,10 +87,10 @@ fn drown_in_water(character: &mut Character, rules: &Rules) {
 fn take_time(character: &mut Character) -> Option<Deed> {
     match character.state {
         State::Charging => {
-            bazooka::charge(character);
+            launcher::charge(character);
             None
         }
-        State::Firing => bazooka::fire(character).map(Deed::Shoots),
+        State::Firing => launcher::fire(character).map(Deed::Shoots),
         State::AfterShot => {
             if character.wait_after_shot > 0 {
                 character.wait_after_shot -= 1;
@@ -160,7 +160,7 @@ fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Ru
     character.idle_frames += 1;
     let bored = character.idle_frames >= IDLE_FRAMES_BEFORE_AIMING;
     let armed = situation.weapon_raised_when_idle && situation.weapons_enabled;
-    if bored && armed && matches!(character.state, State::Standing | State::StandingAfterTurn) {
+    if bored && armed && matches!(character.state, State::Standing | State::Waiting) {
         raise_weapon(character, situation, rules);
     }
 }
@@ -168,10 +168,9 @@ fn count_idle_frame(character: &mut Character, situation: &Situation, rules: &Ru
 /// Starts aiming. A rope that is taken up from rest is first brought into the range that can be
 /// aimed at.
 pub(crate) fn raise_weapon(character: &mut Character, situation: &Situation, rules: &Rules) {
-    let from_rest =
-        matches!(character.state, State::Standing | State::StandingAfterTurn | State::StopPause);
+    let from_rest = matches!(character.state, State::Standing | State::Waiting | State::StopPause);
     match situation.weapon {
-        Weapon::Bazooka => character.raise_bazooka(),
+        Weapon::Launcher => character.raise_launcher(),
         Weapon::Rope if from_rest => {
             character.aim = character.aim.settled(rules.rope.aim_floor);
             character.enter(State::Aiming);
@@ -199,7 +198,7 @@ fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rul
     }
     let floor = match situation.weapon {
         Weapon::Rope => rules.rope.aim_floor,
-        Weapon::Bazooka => GroundAim::STRAIGHT_DOWN,
+        Weapon::Launcher => GroundAim::STRAIGHT_DOWN,
         Weapon::Described(weapon) => return weapon.move_aim(character, key),
         Weapon::None | Weapon::JumpWeapon | Weapon::Other => return,
     };
@@ -266,7 +265,7 @@ fn move_on_to_next_state(character: &mut Character, situation: &Situation) {
             Weapon::None => character.stand(),
             _ => character.enter(State::Aiming),
         },
-        State::Blown | State::BlownOffWater => {
+        State::Blown | State::Skimmed => {
             if let Some(direction) = direction_of_motion(character) {
                 character.facing = direction;
             }
@@ -280,7 +279,7 @@ fn react_to_moving_or_stopping(character: &mut Character) {
     use State::*;
     let moving = character.is_moving();
     match character.state {
-        Jumping | Falling | Tumbling | Blown | BlownOffWater | RopeFall if !moving => {
+        Jumping | Falling | Tumbling | Blown | Skimmed | RopeFall if !moving => {
             character.stand();
             if !character.rope.shot_flying {
                 character.rope.attached_this_turn = false;
@@ -368,7 +367,7 @@ mod tests {
     fn the_blown_look_where_they_fly_and_stand_once_they_stop() {
         let (land, rules) = (flat_floor(), Rules::default());
         let scene = Scene { frame: 1, land: &land, rules: &rules };
-        for state in [State::Blown, State::BlownOffWater] {
+        for state in [State::Blown, State::Skimmed] {
             let after = |facing, speed| {
                 let mut character = standing_in_row_170();
                 (character.state, character.facing) = (state, facing);
@@ -399,7 +398,7 @@ mod tests {
         for state in [Charging, Firing, AfterShot, ShotDone, RopeShot, Aiming] {
             assert_eq!(after_turn_end(state), (Standing, false), "{state:?}");
         }
-        for state in [StandingAfterTurn, Walking, Crouch, Jumping, Landing, Falling, Dying] {
+        for state in [Waiting, Walking, Crouch, Jumping, Landing, Falling, Dying] {
             assert_eq!(after_turn_end(state), (state, false), "{state:?}");
         }
     }
@@ -595,7 +594,7 @@ mod tests {
             let on_rope = character.rope.chain.is_some();
             (character.state, on_rope, character.rotation.units(), character.fall_hurt)
         };
-        // The speed recorded in t089 as its turn ended.
+        // The speed recorded in w089 as its turn ended.
         let swing = Vector::new(Fixed::from_units(-404581), Fixed::from_units(166674));
         let held = (State::Rope, true, 61548, 0);
         assert_eq!(after_turn(TurnEndHold::Nobody, swing), (State::Tumbling, false, 0, 50));

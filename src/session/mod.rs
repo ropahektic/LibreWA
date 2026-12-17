@@ -160,8 +160,8 @@ impl Session {
             selection: self.selected.map(selection),
             weapon_raised_when_idle: true,
             // This goes for shots from the rope too. In a real turn such a shot would also take the
-            // weapon away. At practice the player keeps the bazooka.
-            weapons_enabled: self.weapon() != Weapon::Bazooka
+            // weapon away. At practice the player keeps the launcher.
+            weapons_enabled: self.weapon() != Weapon::Launcher
                 || self.may_shoot()
                 || self.is_quiet(),
             ..Situation::default()

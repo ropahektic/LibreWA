@@ -55,9 +55,7 @@ pub fn fire(character: &mut Character, orders: &Orders, rules: &Rules) {
 
     use State::*;
     match character.state {
-        Standing | StandingAfterTurn | Aiming | Walking
-            if rope_in_hand && !character.weapon_in_use =>
-        {
+        Standing | Waiting | Aiming | Walking if rope_in_hand && !character.weapon_in_use => {
             if let (Some(direction), false) = (controls.direction(), controls.no_turn) {
                 character.facing = direction;
             }
@@ -111,15 +109,7 @@ fn lets_shots_fly(state: State) -> bool {
     use State::*;
     matches!(
         state,
-        Standing
-            | StandingAfterTurn
-            | RopeShot
-            | RopeFall
-            | Crouch
-            | Jumping
-            | Landing
-            | Falling
-            | StopPause
+        Standing | Waiting | RopeShot | RopeFall | Crouch | Jumping | Landing | Falling | StopPause
     )
 }
 

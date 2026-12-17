@@ -34,8 +34,8 @@ impl Row<'_> {
                 team: team_of_new(number),
                 ..Grave::rising_from(position, number)
             });
-            let list_position = self.grave_place(number)?.unwrap_or(grave.list_position);
-            graves.push(Grave { position, speed_down, list_position, ..grave });
+            let place_in_order = self.grave_place(number)?.unwrap_or(grave.place_in_order);
+            graves.push(Grave { position, speed_down, place_in_order, ..grave });
         }
         Ok(graves)
     }

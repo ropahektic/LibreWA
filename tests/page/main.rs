@@ -195,7 +195,7 @@ fn the_page_shows_a_shot_and_its_hole() {
     assert_eq!(count_land(&mut page), whole);
 }
 
-/// Shoots the bazooka to both sides in the wind, from the ground and from the rope.
+/// Shoots the launcher to both sides in the wind, from the ground and from the rope.
 fn shoot(page: &mut Page, variation: usize) {
     page.simulation.call("set_wind", &[1872 * 3]);
     page.simulation.call("switch_weapon", &[]);
@@ -326,7 +326,7 @@ fn enter_does_nothing(page: &mut Page) -> bool {
 }
 
 #[test]
-fn enter_drops_the_bazooka_only_from_an_attached_rope() {
+fn enter_drops_the_launcher_only_from_an_attached_rope() {
     let mut page = Page::open(0, 0);
     page.hold(&[RIGHT], 400);
     page.hold(&[UP], 60);
@@ -372,7 +372,7 @@ fn enter_is_a_jump_again_after_a_fall_from_the_rope() {
     page.press(ENTER);
     assert_eq!(page.text("state_name"), "crouch");
     page.wait_for("jumping");
-    assert_eq!(page.picture()[PROJECTILES], 0, "no bazooka was dropped");
+    assert_eq!(page.picture()[PROJECTILES], 0, "no launcher was dropped");
 }
 
 /// Space does all the roping, whichever weapon is selected by then. Enter uses the weapon.
@@ -398,17 +398,17 @@ fn one_key_does_all_the_roping() {
 
     page.simulation.call("switch_weapon", &[]);
     page.press(ENTER);
-    assert_eq!(page.picture()[PROJECTILES], 1, "the bazooka is dropped");
+    assert_eq!(page.picture()[PROJECTILES], 1, "the launcher is dropped");
     assert_eq!(page.text("state_name"), "rope");
     page.press(SPACE);
     assert_eq!(page.text("state_name"), "rope_fall");
     page.advance(1);
-    // In the air Enter does nothing, and Space shoots the rope although the bazooka is selected.
+    // In the air Enter does nothing, and Space shoots the rope although the launcher is selected.
     page.press(ENTER);
     assert_eq!(page.picture()[PROJECTILES], 1);
     page.press(SPACE);
     assert!(page.wait_for("rope") > 0);
-    assert_eq!(page.picture()[1], 1, "the bazooka is still selected");
+    assert_eq!(page.picture()[1], 1, "the launcher is still selected");
 }
 
 #[test]

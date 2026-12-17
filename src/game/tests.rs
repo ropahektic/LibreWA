@@ -158,8 +158,8 @@ fn the_start_wait_runs_its_full_time_and_then_the_turn_starts_by_itself() {
 fn a_key_starts_the_turn_before_it_has_its_effect() {
     let mut waiting = until(game_with(&[0, 1], RULES), is_next_wait);
     waiting.world.character_mut(0).idle_frames = 1999;
-    let begun = waiting.clone().advance(&select(Weapon::Bazooka));
-    assert_eq!((begun.phase(), begun.weapon()), (Phase::Running, Weapon::Bazooka));
+    let begun = waiting.clone().advance(&select(Weapon::Launcher));
+    assert_eq!((begun.phase(), begun.weapon()), (Phase::Running, Weapon::Launcher));
     assert_eq!((player(&begun).state, player(&begun).idle_frames), (State::Aiming, 1));
     let jumping = waiting.clone().advance(&keys(JUMP));
     assert_eq!(player(&jumping).state, State::Crouch);
@@ -176,7 +176,7 @@ fn a_start_of_either_kind_ends_the_second_way_of_standing() {
     for input in [NOTHING, keys(Controls { face_right: true, ..Controls::NONE })] {
         let mut waiting = until(game_with(&[0, 1], RULES), is_next_wait);
         waiting = play(waiting, NOTHING, 249);
-        waiting.world.character_mut(0).state = State::StandingAfterTurn;
+        waiting.world.character_mut(0).state = State::Waiting;
         let begun = waiting.advance(&input);
         assert_eq!((begun.phase(), player(&begun).state), (Phase::Running, State::Standing));
     }
@@ -211,7 +211,7 @@ fn the_turn_ends_in_the_frame_its_clock_runs_out() {
 fn a_use_freezes_the_clock_or_at_least_outlasts_it() {
     for use_freezes_clock in [true, false] {
         let rules = TurnRules { use_freezes_clock, turn_time: 60, ..RULES };
-        let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::Bazooka));
+        let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::Launcher));
         let game = play(game, NOTHING, 49);
         assert_eq!(game.clock(), 9);
         let charging = play(game, keys(FIRE), 30);
@@ -248,14 +248,14 @@ fn the_clock_goes_on_once_a_rope_shot_holds() {
 
 #[test]
 fn the_retreat_begins_when_the_shooter_is_done_and_does_not_wait_for_the_projectile() {
-    let game = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka));
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::Launcher));
     let up = keys(Controls { up: true, ..Controls::NONE });
     let charged = play(play(game, up, 40), keys(FIRE), 40);
     let release = Controls { fire_release: true, ..Controls::NONE };
     let mut game = charged.advance(&keys(release));
     while game.phase() == Phase::Running {
         assert!(player(&game).weapon_in_use);
-        assert_eq!(game.weapon(), Weapon::Bazooka);
+        assert_eq!(game.weapon(), Weapon::Launcher);
         // From the key until the retreat, selects do nothing.
         game = game.advance(&select(Weapon::Rope));
     }
@@ -277,7 +277,7 @@ fn in_the_retreat_the_player_moves_but_uses_nothing() {
     let clock = retreat.clock();
     let fired = play(retreat.clone(), keys(FIRE), 3);
     assert_eq!(player(&fired).state, State::Standing);
-    let selected = retreat.clone().advance(&select(Weapon::Bazooka));
+    let selected = retreat.clone().advance(&select(Weapon::Launcher));
     assert_eq!(selected.weapon(), Weapon::None);
     let jumped = retreat.clone().advance(&keys(JUMP));
     assert_eq!(player(&jumped).state, State::Crouch);
@@ -307,7 +307,7 @@ fn a_use_in_a_jump_or_from_the_rope_begins_the_retreat_in_the_frame_of_the_key()
     assert_eq!(used.phase(), Phase::Retreat { frames_left: 150 });
     assert_eq!((used.weapon(), player(&used).state), (Weapon::None, State::Jumping));
 
-    let game = on_rope(&[0, 1], TurnEndHold::Nobody, 0).advance(&select(Weapon::Bazooka));
+    let game = on_rope(&[0, 1], TurnEndHold::Nobody, 0).advance(&select(Weapon::Launcher));
     let used = game.advance(&keys(FIRE));
     assert_eq!(used.phase(), Phase::Retreat { frames_left: 200 });
     assert_eq!((used.weapon(), player(&used).state), (Weapon::None, State::Rope));
@@ -403,7 +403,7 @@ fn the_clock_running_out_on_the_rope_ends_the_turn_without_a_pause() {
 fn being_hurt_ends_the_turn_at_once_unless_the_settings_keep_it() {
     for hurt_keeps_turn in [true, false] {
         let game = in_turn_with(&[0, 1], TurnRules { hurt_keeps_turn, ..RULES });
-        let mut game = game.advance(&select(Weapon::Bazooka)).advance(&keys(FIRE));
+        let mut game = game.advance(&select(Weapon::Launcher)).advance(&keys(FIRE));
         assert_eq!(player(&game).state, State::Charging);
         game.world.character_mut(0).health -= 1;
         let after = game.advance(&NOTHING);
@@ -487,7 +487,7 @@ fn whoever_loses_control_loses_the_turn_but_not_whoever_slides_lands_or_falls() 
         assert_eq!(after.world().character(0).state, state);
         after.phase() == Phase::Running
     };
-    assert_eq!([Tumbling, Blown, BlownOffWater].map(keeps_turn), [false; 3]);
+    assert_eq!([Tumbling, Blown, Skimmed].map(keeps_turn), [false; 3]);
     assert_eq!([Sliding, Falling, Jumping, RopeFall].map(keeps_turn), [true; 4]);
 
     let jumped = in_turn(&[0, 1]).advance(&keys(JUMP));
@@ -540,7 +540,7 @@ fn a_death_in_the_pause_is_over_before_the_turn_goes_on() {
 
 #[test]
 fn the_pause_waits_for_the_end_of_a_use_and_for_whoever_is_on_the_rope() {
-    let mut charging = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka)).advance(&keys(FIRE));
+    let mut charging = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&keys(FIRE));
     hurt(&mut charging, 1, 30);
     charging.world.unrest = 0;
     assert_eq!(charging.advance(&NOTHING).phase(), Phase::Running);
@@ -599,7 +599,7 @@ fn is_paused(game: &Game) -> bool {
 #[test]
 fn a_shot_at_a_bystander_goes_through_every_phase_of_the_turn() {
     // At full power the shot flies level and hits the next character, 150 pixels away.
-    let aiming = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka));
+    let aiming = in_turn(&[0, 1]).advance(&select(Weapon::Launcher));
     let mut game = aiming.advance(&keys(FIRE));
     let mut phases = vec![game.phase()];
     while phases.len() < 5 {
@@ -622,7 +622,7 @@ fn a_shot_at_a_bystander_goes_through_every_phase_of_the_turn() {
 #[test]
 fn the_same_input_gives_the_same_game() {
     let run = || {
-        let game = play(in_turn(&[0, 1, 0]), keys(RIGHT), 30).advance(&select(Weapon::Bazooka));
+        let game = play(in_turn(&[0, 1, 0]), keys(RIGHT), 30).advance(&select(Weapon::Launcher));
         play(play(game, keys(FIRE), 80), NOTHING, 900)
     };
     assert_eq!(run(), run());
@@ -644,7 +644,7 @@ fn until_wait_of(mut game: Game, number: usize) -> Game {
 
 #[test]
 fn every_turn_starts_with_the_last_weapon_of_the_character_itself() {
-    let game = in_turn(&[0, 1, 0]).advance(&select(Weapon::Bazooka)).advance(&SKIP);
+    let game = in_turn(&[0, 1, 0]).advance(&select(Weapon::Launcher)).advance(&SKIP);
     // Neither the other team nor the team mate has chosen any.
     for number in [1, 2] {
         let begun = until(until_wait_of(game.clone(), number), |game| game.phase().is_turn());
@@ -659,7 +659,7 @@ fn every_turn_starts_with_the_last_weapon_of_the_character_itself() {
     let key = Controls { face_right: true, ..Controls::NONE };
     let by_key = waiting.advance(&keys(key));
     for (begun, idle) in [(by_itself, 0), (by_key, 1)] {
-        assert_eq!(begun.weapon(), Weapon::Bazooka);
+        assert_eq!(begun.weapon(), Weapon::Launcher);
         assert_eq!((player(&begun).state, player(&begun).idle_frames), (State::Standing, idle));
         let (frames, _) = frames_until(begun, |game| player(game).state == State::Aiming);
         assert_eq!(frames, 25 - idle as usize);
@@ -668,7 +668,7 @@ fn every_turn_starts_with_the_last_weapon_of_the_character_itself() {
 
 #[test]
 fn the_key_that_starts_a_turn_already_finds_the_last_weapon() {
-    let game = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka)).advance(&SKIP);
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&SKIP);
     let mut waiting = until_wait_of(game, 0);
     waiting.world.character_mut(0).state = State::Aiming;
     let begun = waiting.clone().advance(&keys(FIRE));
@@ -681,14 +681,14 @@ fn the_key_that_starts_a_turn_already_finds_the_last_weapon() {
 
 #[test]
 fn somebody_whose_last_weapon_is_used_up_gets_another_for_one_turn() {
-    let game = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka)).advance(&SKIP);
+    let game = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&SKIP);
     let mut waiting = until_wait_of(game, 0);
     let rope = Selection { weapon: Weapon::Rope, raised_when_idle: true, aim: None };
     waiting.set_weapon_instead(rope);
     let begun = start_turn(waiting);
     assert_eq!(begun.weapon(), Weapon::Rope);
     let next = start_turn(until_wait_of(begun.advance(&SKIP), 0));
-    assert_eq!(next.weapon(), Weapon::Bazooka);
+    assert_eq!(next.weapon(), Weapon::Launcher);
 }
 
 #[test]
@@ -742,7 +742,7 @@ fn the_turn_goes_on_after_a_tool_that_does_no_damage() {
 fn only_what_was_fired_holds_up_the_end_of_the_retreat() {
     // The shot is still in the air when the short retreat is over.
     let rules = TurnRules { retreat_time: 5, ..RULES };
-    let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::Bazooka));
+    let game = in_turn_with(&[0, 1], rules).advance(&select(Weapon::Launcher));
     let up = keys(Controls { up: true, ..Controls::NONE });
     let charged = play(play(game, up, 40), keys(FIRE), 40);
     let release = Controls { fire_release: true, ..Controls::NONE };
@@ -784,10 +784,10 @@ fn the_next_start_wait_begins_one_frame_after_the_first_still_one() {
         frames_until(ended, is_next_wait).0
     };
     assert_eq!(frames_to_wait(in_later_turn(&[0, 1])), 100 + 1);
-    // It is shorter while somebody has not played, or stands in the second way.
+    // It is shorter while somebody has not played, or is waiting for its next turn.
     assert_eq!(frames_to_wait(in_turn(&[0, 1])), 12 + 1);
     let mut game = in_later_turn(&[0, 1]);
-    game.world.character_mut(1).state = State::StandingAfterTurn;
+    game.world.character_mut(1).state = State::Waiting;
     assert_eq!(frames_to_wait(game), 36 + 1);
 }
 
@@ -1048,7 +1048,7 @@ fn a_weapon_without_a_retreat_pauses_the_turn_one_frame_after_its_use_and_ends_i
 
 #[test]
 fn skipping_ends_the_turn_in_the_next_frame_without_a_retreat_or_a_pause() {
-    let aiming = in_turn(&[0, 1, 2]).advance(&select(Weapon::Bazooka));
+    let aiming = in_turn(&[0, 1, 2]).advance(&select(Weapon::Launcher));
     let clock = aiming.clock();
     let mut skipped = aiming.advance(&SKIP);
     assert_eq!((skipped.phase(), skipped.clock()), (Phase::Running, clock));
@@ -1059,12 +1059,12 @@ fn skipping_ends_the_turn_in_the_next_frame_without_a_retreat_or_a_pause() {
     assert_eq!((ended.weapon(), ended.world().character(0).state), (Weapon::None, State::Standing));
     // The team is still in the game, and the weapon is still the one it chose last.
     assert_eq!(ended.teams_left(), [0, 1, 2]);
-    assert_eq!(start_turn(until_wait_of(ended, 0)).weapon(), Weapon::Bazooka);
+    assert_eq!(start_turn(until_wait_of(ended, 0)).weapon(), Weapon::Launcher);
 }
 
 #[test]
 fn nobody_skips_the_turn_during_a_shot() {
-    let charging = in_turn(&[0, 1]).advance(&select(Weapon::Bazooka)).advance(&keys(FIRE));
+    let charging = in_turn(&[0, 1]).advance(&select(Weapon::Launcher)).advance(&keys(FIRE));
     let later = play(charging, SKIP, 5);
     assert_eq!((later.phase(), player(&later).state), (Phase::Running, State::Charging));
 }
@@ -1266,10 +1266,10 @@ fn only_whoever_is_still_as_at_the_start_waits_for_its_first_turn() {
     let waiting = until(ended, is_next_wait);
     assert_eq!((waiting.player(), waiting.world().rules.wind.units()), (Some(1), 1872));
 
-    // A wait for a first turn goes before somebody who stands in the second way.
+    // A wait for a first turn goes before somebody who is waiting for its next turn.
     let mut game = in_later_turn(&[0, 1, 1]);
     game.flow.careers[2].starting_state = Some(Standing);
-    game.world.character_mut(1).state = StandingAfterTurn;
+    game.world.character_mut(1).state = Waiting;
     assert_eq!(out_of_time(game).world().unrest, 12);
 }
 

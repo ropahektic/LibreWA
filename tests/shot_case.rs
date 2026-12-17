@@ -9,7 +9,7 @@ const HEADER: &str = "# land shot.pbm\n# land_left 0\n# land_top 100\n# land_wid
     # land_height 200\n# gravity 15728\n# stop_threshold 26214\n# speed_cap 2097152\n\
     # rope_speed_cap 1048576\n# water_line 200\n# kill_line 400\n# map_left -134086656\n\
     # map_right 670957568\n# fall_damage 0\n# land_needs_support 1\n# head_contact_rule 0\n\
-    # fast_flight_rule 0\n# walk_delay 0\n# top_border 0\n# roof_a 0\n# roof_b 0\n# wind 0\n\
+    # fast_flight_rule 0\n# walk_delay 0\n# roof 0\n# wind 0\n\
     # carve_left 0\n# carve_top 0\n# carve_right 300\n# carve_bottom 200\n\
     # land_indestructible 0\n# bodies 3\n";
 
@@ -20,14 +20,14 @@ const PROJECTILE: &str = "frame 10 p_on 1 p_x 13107200 p_y 10485760 p_vx 0 p_vy 
 const CHARACTER: &str = "y 11141120 vx 0 vy 0 facing 1 facing_set_frame 0 angle 0 in_water 0 \
     gravity_applied 0 rest_counter 1 max_contact_vx 0 max_contact_vy 0 hard_landing 0 \
     fall_hurt_gate 0 idle_count 0 input_lock 0 walk_phase 0 walk_anchor_x 0 walk_cycle -1 \
-    walk_dir_last 0 jump_kind 1 backflip 0 clock_kind other clock 0 shot_flying 0 paused 0 \
+    walk_dir_last 0 jump_kind 1 double_back_jump 0 clock_kind other clock 0 shot_flying 0 paused 0 \
     weapon_raised 0 weapon_in_use 0 weapons_on 1 in_left 0 in_right 0 in_up 0 in_down 0 \
     in_face_left 0 in_face_right 0 in_jump 0 in_backjump 0 in_fire 0 in_fire_up 0 in_no_turn 0 \
     present 1 health 100 power 0 aim 65536 shot_tip 0 shot_dir 0 shot_reach 0 shots_left 0 rope_attached 0 \
     push 0 rope_on 0 anchor_x 0 anchor_y 0 rope_len 0 links 0 links_mark - links_bend - \
     in_pause 0 in_turn_end 0";
 
-const SHOOTER: &str = "x 2621440 list_index 2 state idle_d has_turn 1 weapon bazooka";
+const SHOOTER: &str = "x 2621440 list_index 2 state shot_done has_turn 1 weapon launcher";
 const TARGET: &str = "x 14417920 list_index 1 state standing has_turn 0 weapon none";
 
 const ROWS: usize = 8;

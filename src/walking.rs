@@ -143,7 +143,7 @@ fn step(character: &mut Character, direction: Facing, obstacles: &Obstacles) {
             }
         }
         Footing::Wall => {
-            if !matches!(character.state, State::Standing | State::StandingAfterTurn) {
+            if !matches!(character.state, State::Standing | State::Waiting) {
                 character.stand();
             }
         }

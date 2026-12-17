@@ -72,7 +72,7 @@ pub fn respond(character: &mut Character, face: Face, around: &mut Around) {
     lose_grip(character);
     match character.state {
         State::Jumping | State::Falling => end_jump(character, face, around),
-        State::Sliding | State::Tumbling | State::Blown | State::BlownOffWater => {
+        State::Sliding | State::Tumbling | State::Blown | State::Skimmed => {
             crash(character, face, around)
         }
         _ => {
@@ -102,7 +102,7 @@ pub fn run_into(mover: &mut Character, struck: usize, face: Face, around: &mut A
 /// nothing had been there. Returns whether the mover is one to do so.
 fn set_going(mover: &mut Character, struck: usize, face: Face, around: &mut Around) -> bool {
     let blow = match mover.state {
-        State::Sliding | State::Tumbling | State::Blown | State::BlownOffWater => {
+        State::Sliding | State::Tumbling | State::Blown | State::Skimmed => {
             let blow = Blow::Knock { speed: mover.velocity.x, state: mover.state };
             remember_contact_speed(mover);
             choose_flight_after_contact(mover, face, around.scene);
@@ -417,13 +417,13 @@ mod tests {
         // Sideways and fast, a slower one that hurts, and a steep hard landing.
         for velocity in [vector(400000, 1000), vector(86002, 676304), vector(0, 676304)] {
             for face in [Face::Left, Face::Right, Face::Bottom] {
-                let skimmer = after(State::BlownOffWater, face, velocity);
-                assert_ne!(skimmer.state, State::BlownOffWater);
+                let skimmer = after(State::Skimmed, face, velocity);
+                assert_ne!(skimmer.state, State::Skimmed);
                 assert_eq!(skimmer, after(State::Blown, face, velocity));
             }
         }
-        let bumped = after(State::BlownOffWater, Face::Top, vector(400000, -1000));
-        assert_eq!(bumped.state, State::BlownOffWater);
+        let bumped = after(State::Skimmed, Face::Top, vector(400000, -1000));
+        assert_eq!(bumped.state, State::Skimmed);
     }
 
     #[test]
@@ -479,8 +479,8 @@ mod tests {
         assert_eq!((struck.position, struck.health), (stander.position, 100));
         assert_eq!((mover.state, mover.velocity), (State::Sliding, vector(-62988, 0)));
         assert_eq!(mover.hardest_contact, vector(65613, 15728));
-        // The struck character has changed its group, and the list with it.
-        assert_eq!((struck.list_position, mover.list_position), (2, 1));
+        // The struck character has changed its group, and its place with it.
+        assert_eq!((struck.place_in_order, mover.place_in_order), (2, 1));
     }
 
     #[test]
@@ -641,7 +641,7 @@ mod tests {
         for (state, expected) in [
             (State::Tumbling, State::Tumbling),
             (State::Blown, State::Blown),
-            (State::BlownOffWater, State::BlownOffWater),
+            (State::Skimmed, State::Skimmed),
             (State::RopeFall, State::Tumbling),
             (State::Sliding, State::Sliding),
         ] {

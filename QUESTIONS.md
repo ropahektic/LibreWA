@@ -29,7 +29,7 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 1. **How `angle` changes in flight**: 02, "The rolling angle".
 2. **The clock on the first standing row after a recovery**: 03, "Clocks"; a leftover without effect.
-3. **`land_chute`**: the short landing's step. The two `..._after_fire` kinds came with 08.
+3. **`land_gentle`**: the short landing's step. The two `..._after_fire` kinds came with 08.
 4. **Which weapons an idle character raises**: those with `weapon_raised` = 1. A weapon use in
    progress (`weapon_in_use`) stops the idle count.
 6. **A drop first, then a wall 1 px on**: the step counts as moved, on the spot.
@@ -50,9 +50,9 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 32. **`p_mid_x`, `p_mid_y` on the row where the projectile first appears**: 0.
 21. to 27. and 31. **The shot states**: 06, "More rules for the shot states" and step 5 of "Charging
     and firing".
-33. **The frame in which the bazooka's fire key goes down**: `weapon_in_use` becomes 1 at once (06),
+33. **The frame in which the launcher's fire key goes down**: `weapon_in_use` becomes 1 at once (06),
     so the idle count stays 0, and up or down already moves the aim.
-29. **The shot's end and dying**: 08. `after_shot` and `idle_d` last one row each; only a projectile in
+29. **The shot's end and dying**: 08. `after_shot` and `shot_done` last one row each; only a projectile in
     the water could reach a drowning character.
 5. **Water for characters**: 02, "Water"; the damping is a header value (05). For the skim see 50.
 50. **The skim factor of a character**: 02, "Water" ("The skim", "Measured", the worked example). It is
@@ -68,7 +68,7 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     stops are not explained yet and will become cases.
 55. **When a grave has its behaviour step**: 08, "The grave's movement", "Its behaviour step": right after
     its own team. The frame of its removal counts as active. For the teams see 60.
-56. **A grave's place in the list**: 08, "The grave's movement", "Its place in the body list". The code reads
+56. **A grave's place in the movement order**: 08, "The grave's movement", "Its place in the movement order". The code reads
     `g<k>_list_index` if a case has it, and counts the bodies it knows of if not.
 57. **More about the weapon used in a jump**: 08, "The jump and landing after a weapon used in the air". It
     needs `weapons_on`, and `weapon_in_use` stays 0.
@@ -86,27 +86,27 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     every attach.
 63. **A select while weapons are not enabled**: 03, "Weapon select". Not known, as every recorded select has
     `weapons_on` 1. It raises the weapon until a case shows otherwise.
-7. **Aiming with up and down** with a weapon that is neither the rope nor the bazooka: 05, "How an `other`
+7. **Aiming with up and down** with a weapon that is neither the rope nor the launcher: 05, "How an `other`
    weapon is aimed and used". Without the keys the code leaves the aim alone.
 64. **Aiming `other` weapons** and 65. **firing them**: the same place in 05. The code follows the keys
     `o<j>_...` and the column `other_kind`. See also 73, 79 and 80.
 66. **The rope's aim floor at a select**: 03, "Weapon select", the aim. Only in aiming and standing; all
-    other states keep the aim. Standing_alt counts as standing, see 71.
+    other states keep the aim. Waiting counts as standing, see 71.
 67. **A select in the frame in which a shot from the air attaches**: 03, "Late selects" and "What a late
-    select does". The two (t024 frame 36386, t094 frame 21933) are late ones, and do nothing in their
+    select does". The two (w024 frame 36386, w094 frame 21933) are late ones, and do nothing in their
     frame. The cases have them in `in_select_late`.
 68. **An idle count that starts again by itself**: 03, step 3, "Idle restart". The code follows
-    `in_idle_restart`. Recorded once (t009, frame 15281).
+    `in_idle_restart`. Recorded once (w009, frame 15281).
 69. **A hard-landing mark that goes away early**: 03, step 8, getting_up. It is cleared once the clock is at
     44136 or more. Recorded once.
 70. **A turn that ends on the rope**: 04, "Contacts end the turn's rope". It depends on `turn_end_hold` and
     on moving.
-71. **Selecting the rope in standing_alt**: 03, "Weapon select", the aim. It is raised as in standing.
+71. **Selecting the rope in waiting**: 03, "Weapon select", the aim. It is raised as in standing.
 72. **Two selects in one frame**: 05, after the table of coming columns. Not recorded; the code refuses a
     case that shows them.
 73. **The keys for `other` weapons**: 05, "How an `other` weapon is aimed and used". `o<j>_aim_step` came later. In
-    t081 and t082 it is the end of the turn that makes the character stand (04, "When the turn ends").
-    t099 is dropped. See also 76 to 78.
+    w081 and w082 it is the end of the turn that makes the character stand (04, "When the turn ends").
+    A run that did not fit is dropped. See also 76 to 78.
 74. **A slider that meets land and somebody at the same step**: 08, the step over an edge. The land comes
     first; whoever blocks the step up gets a knock, and the slider then takes the step.
 75. **Which outline tests see the character that was just hit?** All of them (08, "Every outline test sees
@@ -115,7 +115,7 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     becomes 0; land takes both (08, "Any other moving character runs into a solid one").
 76. **A weapon with `o<j>_in_air` 1, used in a jump**: 08, "The jump and landing after a weapon used in the
     air". It sets the power and changes nothing else. `jump_after_fire` and `land_after_fire` belong to
-    `jump_weapon` alone. This rests on t030.
+    `jump_weapon` alone. This rests on w030.
 77. **Keys without a known value**: 05, "How an `other` weapon is aimed and used", values seen. Unknown is an
     aim range of 0 to 65536, charged 0, power 0, after_shot -1 and in_air 0. An after_shot of -1 is
     predicted as 0.
@@ -168,7 +168,7 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     character in aiming, with the rounding of an entry, only without the step. Not recorded.
 80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,
     however aiming is entered.
-34. **Several characters thrown by one blast**: 08, "The body list order", "One blast, several characters".
+34. **Several characters thrown by one blast**: 08, "The movement order", "One blast, several characters".
 35. **Places the case does not show**: 08, the paragraph of that name, and 05, "When `list_index` is
     taken". The place is taken from the row. For graves see 56.
 36. **Standing on somebody's head**: 08, "Every outline test sees solid characters".
@@ -176,7 +176,7 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 38. **A knock or a head-butt as a contact**: 08, "What every character contact shares with a land
     contact" and "Counting". It does not count toward the two contacts of a frame.
 39. **Land and a character at the same step**: 08, "Land first".
-40. **`blown_b`**: corrected by message 2026-12-16-03. A water skim sets it, and its rules are those of
+40. **`skimmed`**: corrected by message 2026-12-16-03. A water skim sets it, and its rules are those of
     blown: 03 (the state table, steps 8 and 9), 05 ("New state words"), 02 ("Sliding, tumbling and
     blown") and 08 (the group table).
 41. **The fall-hurt value of a character thrown from standing**: 08, "The fall-hurt value after a standing

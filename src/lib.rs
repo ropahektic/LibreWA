@@ -18,7 +18,7 @@
 //!   bodies move, hit land and each other, and fall into the water.
 //! - [`controls`], [`behaviour`], [`walking`], [`jumping`]: the rest of a frame, where the
 //!   character obeys the player and changes state.
-//! - [`aim`], [`bazooka`], [`projectile`], [`blast`]: aiming, a shot from the key to the hole it makes.
+//! - [`aim`], [`launcher`], [`projectile`], [`blast`]: aiming, a shot from the key to the hole it makes.
 //! - [`other_weapon`]: how all other weapons are aimed and used, as far as a case describes them.
 //! - [`grave`]: what is left of a character that has died.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
@@ -29,7 +29,6 @@
 
 pub mod aim;
 pub mod angle;
-pub mod bazooka;
 pub mod behaviour;
 pub mod blast;
 pub mod bodies;
@@ -42,6 +41,7 @@ pub mod game;
 pub mod grave;
 pub mod jumping;
 pub mod land;
+pub mod launcher;
 pub mod maps;
 pub mod obstacles;
 pub mod other_weapon;

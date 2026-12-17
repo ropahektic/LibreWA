@@ -259,7 +259,7 @@ mod tests {
             let situation = Situation { selection, ..holding(AIMED) };
             play(somebody(state, aim), situation, NOTHING, 1).character(0).aim.units()
         };
-        for state in [State::Standing, State::StandingAfterTurn, State::Aiming] {
+        for state in [State::Standing, State::Waiting, State::Aiming] {
             assert_eq!(aim_after(state, 57344, AIMED), 55296);
             assert_eq!(aim_after(state, 32768, LEVEL_ONLY), 40960);
         }
@@ -487,7 +487,7 @@ mod tests {
                 assert_eq!((character.state, character.aim.units()), (state, 40000));
             }
         }
-        // Recorded (t069): aiming with the rope, such a weapon is selected with up held.
+        // Recorded (w069): aiming with the rope, such a weapon is selected with up held.
         let world = select(State::Aiming, 51712, WITHOUT_AIM, false, UP);
         let not_held_up = Situation { weapon_raised_when_idle: false, ..holding(WITHOUT_AIM) };
         for frames in [0, 10] {

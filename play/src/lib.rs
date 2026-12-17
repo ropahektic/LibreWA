@@ -128,7 +128,7 @@ pub extern "C" fn set_rope_reach(pixels: i32) {
 pub extern "C" fn switch_weapon() {
     change_game(|mut game| {
         game.session.select_weapon(match game.session.weapon() {
-            Weapon::Rope => Weapon::Bazooka,
+            Weapon::Rope => Weapon::Launcher,
             _ => Weapon::Rope,
         });
         game

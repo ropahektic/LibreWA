@@ -25,8 +25,8 @@ that a turn of the game would end. They are in `src/session/` of the library, wh
 simulation and decides what it is told in each frame. They are not rules of the simulation.
 
 - After a shot from the rope, the game takes the weapon away for the rest of the turn. The page lets the
-  player keep the bazooka. Roping is the same in both: after letting go, fire sends out the rope again.
-- The next shot of the bazooka, from the ground or from the rope, has to wait until everything has
+  player keep the launcher. Roping is the same in both: after letting go, fire sends out the rope again.
+- The next shot of the launcher, from the ground or from the rope, has to wait until everything has
   settled and whoever is out of health has died.
 
 ## Recordings

@@ -1,7 +1,7 @@
 //! Sessions as text: the start, what the player did, and how it ended.
 //!
 //! ```text
-//! loam recording 14
+//! loam recording 15
 //! map ledges 7
 //! land 52d8d1a4ac1d3f0e
 //! start 13107200 36700160 right
@@ -9,7 +9,7 @@
 //! 24 -
 //! 1 right jump
 //! 60 right
-//! weapon bazooka
+//! weapon launcher
 //! wind -3744
 //! 1 fire
 //! 30 up
@@ -31,7 +31,7 @@ use crate::fixed::Fixed;
 use crate::maps::{Map, MapKind};
 use crate::vector::Vector;
 
-const FIRST_LINE: &str = "loam recording 14";
+const FIRST_LINE: &str = "loam recording 15";
 const NO_KEYS: &str = "-";
 
 /// What a session starts from. The map is drawn anew from its kind and seed.
@@ -151,7 +151,7 @@ pub(super) fn write(start: &Start, events: &[Event], end: &str) -> String {
 }
 
 /// The weapons a session has, with their names in recordings.
-const WEAPONS: [(Weapon, &str); 2] = [(Weapon::Rope, "rope"), (Weapon::Bazooka, "bazooka")];
+const WEAPONS: [(Weapon, &str); 2] = [(Weapon::Rope, "rope"), (Weapon::Launcher, "launcher")];
 
 fn write_event(event: &Event) -> String {
     match event {

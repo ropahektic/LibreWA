@@ -37,8 +37,8 @@ pub struct Grave {
     pub gravity_applied: bool,
     /// At rest: flight can be skipped until something moves it.
     pub resting: bool,
-    /// Its place in the world's list, from 1 on.
-    pub list_position: i32,
+    /// Its place in the movement order, from 1 on.
+    pub place_in_order: i32,
 }
 
 impl Grave {
@@ -52,7 +52,7 @@ impl Grave {
             lost: false,
             gravity_applied: false,
             resting: false,
-            list_position: 0,
+            place_in_order: 0,
         }
     }
 
@@ -63,7 +63,7 @@ impl Grave {
     /// Moves through one frame.
     pub fn fly(&mut self, scene: &Scene) {
         let Scene { land, rules, .. } = *scene;
-        if self.resting && !self.is_moving() && !is_wake_up_frame(self.list_position, scene) {
+        if self.resting && !self.is_moving() && !is_wake_up_frame(self.place_in_order, scene) {
             return;
         }
         // Skipping off the water takes speed along it, which a grave does not have.
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn a_resting_grave_notices_missing_ground_only_on_its_wake_up_frame() {
         let (floor, open, rules) = (flat_floor(), Land::empty(1000, 400), Rules::default());
-        let mut grave = Grave { list_position: 3, ..grave_at(174 * 65536, 0) };
+        let mut grave = Grave { place_in_order: 3, ..grave_at(174 * 65536, 0) };
         fly(&mut grave, 1, &floor, &rules);
         assert!(grave.resting);
         fly(&mut grave, 22, &open, &rules);

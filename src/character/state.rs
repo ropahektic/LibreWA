@@ -7,9 +7,9 @@
 pub enum State {
     /// Still on the ground, ready.
     Standing,
-    /// A second way of standing, used by some game events. Leaving it for [`State::Standing`]
+    /// Standing while it waits for its next turn. Leaving it for [`State::Standing`]
     /// keeps the memory of the last fall.
-    StandingAfterTurn,
+    Waiting,
     /// Standing with a weapon raised.
     Aiming,
     Walking,
@@ -45,7 +45,7 @@ pub enum State {
     /// Thrown by a blast.
     Blown,
     /// Thrown back by the water after skipping off it. In all else this is like [`State::Blown`].
-    BlownOffWater,
+    Skimmed,
     /// Out of health, and about to go off. Nothing moves it any more.
     Dying,
     /// Lost to the water.
@@ -57,7 +57,7 @@ pub enum State {
 impl State {
     const NAMES: [(State, &'static str); 24] = [
         (State::Standing, "standing"),
-        (State::StandingAfterTurn, "standing_alt"),
+        (State::Waiting, "waiting"),
         (State::Aiming, "aiming"),
         (State::Walking, "walking"),
         (State::StopPause, "stop_pause"),
@@ -76,7 +76,7 @@ impl State {
         (State::AfterShot, "after_shot"),
         (State::ShotDone, "shot_done"),
         (State::Blown, "blown"),
-        (State::BlownOffWater, "blown_b"),
+        (State::Skimmed, "skimmed"),
         (State::Dying, "dying"),
         (State::Drowning, "drowning"),
         (State::Other, "other"),
@@ -95,16 +95,14 @@ impl State {
     /// Standing around, free to start something new.
     pub fn is_idle(self) -> bool {
         use State::*;
-        matches!(self, Standing | StandingAfterTurn | Aiming | Walking | StopPause)
+        matches!(self, Standing | Waiting | Aiming | Walking | StopPause)
     }
 
     pub fn group(self) -> Group {
         use State::*;
         match self {
-            Standing | StandingAfterTurn | Aiming | Walking | StopPause | Crouch | Landing => {
-                Group::Solid
-            }
-            Falling | Sliding | Tumbling | Blown | BlownOffWater => Group::Flying,
+            Standing | Waiting | Aiming | Walking | StopPause | Crouch | Landing => Group::Solid,
+            Falling | Sliding | Tumbling | Blown | Skimmed => Group::Flying,
             GettingUp | Dying | Drowning => Group::Flying,
             RopeShot | Charging | Firing | AfterShot | ShotDone => Group::Flying,
             Jumping => Group::Jumping,

@@ -79,10 +79,11 @@ pub struct Character {
     pub gravity_applied: bool,
     /// At rest: flight can be skipped until something moves the character.
     pub resting: bool,
-    /// The character's place in the world's list, from 1 on. Spreads the wake-ups of resting bodies over
-    /// several frames.
-    pub list_position: i32,
-    /// It has entered another group of states, for which it still has to go to the end of the list.
+    /// The character's place in the movement order, from 1 on. Spreads the wake-ups of resting bodies
+    /// over several frames.
+    pub place_in_order: i32,
+    /// It has entered another group of states, for which it still has to go to the back of the movement
+    /// order.
     pub changed_group: bool,
     /// The fastest contact on each axis since the character last stood.
     pub hardest_contact: Vector,
@@ -108,7 +109,7 @@ pub struct Character {
     pub aim_pauses: AimPauses,
     /// How far the next shot is charged, up to 1.0.
     pub power: Fixed,
-    /// What the latest shot from the ground was begun with, unless it was the bazooka. The weapon in
+    /// What the latest shot from the ground was begun with, unless it was the launcher. The weapon in
     /// hand may be gone before the shot is over.
     pub shot_weapon: Option<OtherWeapon>,
     /// The first of the two frames of firing has passed.
@@ -140,7 +141,7 @@ impl Character {
             water_damping: Character::USUAL_WATER_DAMPING,
             gravity_applied: false,
             resting: false,
-            list_position: 0,
+            place_in_order: 0,
             changed_group: false,
             hardest_contact: Vector::ZERO,
             hard_landing: false,
@@ -192,7 +193,7 @@ impl Character {
     }
 
     pub fn stand(&mut self) {
-        if self.state != State::StandingAfterTurn {
+        if self.state != State::Waiting {
             self.forget_fall();
         }
         self.enter(State::Standing);
@@ -201,7 +202,7 @@ impl Character {
     /// Its turn begins: whatever it has been doing nothing for does not count.
     pub fn begin_turn(&mut self) {
         self.idle_frames = 0;
-        if self.state == State::StandingAfterTurn {
+        if self.state == State::Waiting {
             self.stand();
         }
     }
@@ -280,8 +281,8 @@ impl Character {
         self.clock = Some(Clock::start(clock));
     }
 
-    /// Starts aiming the bazooka, if the character does not do so yet.
-    pub fn raise_bazooka(&mut self) {
+    /// Starts aiming the launcher, if the character does not do so yet.
+    pub fn raise_launcher(&mut self) {
         if self.state != State::Aiming {
             self.aim = self.aim.on_notch();
             self.enter(State::Aiming);
@@ -428,7 +429,7 @@ mod tests {
     fn standing_up_forgets_the_fall_except_from_the_second_standing_state() {
         let mut faller = character();
         faller.fall_hurt = 50;
-        faller.state = State::StandingAfterTurn;
+        faller.state = State::Waiting;
         faller.stand();
         assert_eq!(faller.fall_hurt, 50);
         faller.state = State::Landing;

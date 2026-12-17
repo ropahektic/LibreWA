@@ -72,7 +72,7 @@ function readPicture() {
   const takeList = (takeItem) => Array.from({ length: take() }, takeItem);
   return {
     frame: take(),
-    hasBazooka: take() === 1,
+    hasLauncher: take() === 1,
     power: pixels(take()),
     speed: takePlace(),
     sight: takePlace(),
@@ -398,7 +398,7 @@ function drawShot({ shotBefore, shot }, { x, y }, part) {
   drawLine([[x, y], [x + tip.x, y + tip.y]], COLOURS.shot, 1);
 }
 
-/** While the bazooka charges, its power grows from the player toward the sight. */
+/** While the launcher charges, its power grows from the player toward the sight. */
 function drawSight({ sight, power }, { x, y }) {
   if (sight.x === 0 && sight.y === 0) return;
   if (power > 0) {
@@ -472,9 +472,9 @@ function drawCharacter(character, colour, part, textSize) {
 function writeStatus(picture) {
   const decimal = (number) => number.toFixed(2).padStart(8);
   const [player] = picture.characters;
-  const mustWait = picture.hasBazooka && !simulation.may_shoot();
+  const mustWait = picture.hasLauncher && !simulation.may_shoot();
   byId("status").textContent = [
-    `weapon   ${picture.hasBazooka ? "bazooka" : "rope"}${mustWait ? " (wait for the last shot)" : ""}`,
+    `weapon   ${picture.hasLauncher ? "launcher" : "rope"}${mustWait ? " (wait for the last shot)" : ""}`,
     `frame    ${String(picture.frame).padStart(8)}`,
     `position ${decimal(player.now.x)} ${decimal(player.now.y)}`,
     `speed    ${decimal(picture.speed.x)} ${decimal(picture.speed.y)}`,

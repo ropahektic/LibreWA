@@ -1,6 +1,5 @@
 //! Reading case files: a recorded run and the land around it.
 
-use crate::words::{read, Words};
 use loam::aim::GroundAim;
 use loam::other_weapon::AimStep;
 use loam::{Character, Fixed, Land, OtherWeapon, Roof, RopeRules, Rules, TurnEndHold, World};
@@ -8,12 +7,10 @@ use std::fs;
 use std::path::Path;
 use std::str::FromStr;
 
-/// One recorded run. Values stay text until somebody needs them, but in the new words throughout.
+/// One recorded run. Values stay text until somebody needs them.
 pub struct Case {
-    /// The words of the file itself.
-    pub words: Words,
     pub columns: Vec<String>,
-    /// What the column names of each character begin with, in the order of the body list. Nothing,
+    /// What the column names of each character begin with, in the order in which they act. Nothing,
     /// in a case that says nothing of `bodies` and so has one character.
     pub prefixes: Vec<String>,
     /// How much speed water leaves each character, in the same order.
@@ -42,10 +39,7 @@ impl Case {
 
         let mut table = table.into_iter().map(|line| line.split('\t').map(String::from).collect());
         let columns: Vec<String> = table.next().ok_or_else(|| in_file("no column names".into()))?;
-        let words = Words::of_columns(&columns);
-        let in_new_words = |texts: Vec<String>| texts.iter().map(|text| read(text)).collect();
-        let columns: Vec<String> = in_new_words(columns);
-        let rows: Vec<Vec<String>> = table.map(in_new_words).collect();
+        let rows: Vec<Vec<String>> = table.collect();
         if rows.iter().any(|row| row.len() != columns.len()) {
             return Err(in_file("a row does not fit the column names".into()));
         }
@@ -59,20 +53,11 @@ impl Case {
             grave_teams: settings.grave_teams().map_err(in_file)?,
             other_weapons: settings.other_weapons().map_err(in_file)?,
             prefixes,
-            words,
             columns,
             rows,
         })
     }
 
-    /// One line of a table, in the words of the case's own file.
-    pub fn line(&self, texts: &[String]) -> String {
-        let written: Vec<String> = texts.iter().map(|text| self.words.write(text)).collect();
-        written.join("\t") + "\n"
-    }
-}
-
-impl Case {
     /// Which character a column belongs to, and the column's plain name.
     pub fn owner<'a>(&self, column: &'a str) -> Option<(usize, &'a str)> {
         let owned = |prefix: &String| column.strip_prefix(prefix.as_str());
@@ -249,14 +234,12 @@ impl<'a> Settings<'a> {
     }
 
     fn roof(&self) -> Result<Option<Roof>, String> {
-        let border = self.number("top_border")? & 0xFF;
-        let wanted = self.number("roof_a")? != 0 || self.number("roof_b")? != 0;
-        Ok(match border {
-            0 => None,
-            _ if !wanted => None,
-            1 => Some(Roof::OverMap),
-            _ => Some(Roof::Endless),
-        })
+        match self.number("roof")? {
+            0 => Ok(None),
+            1 => Ok(Some(Roof::OverMap)),
+            2 => Ok(Some(Roof::Endless)),
+            other => Err(format!("there is no roof of kind {other}")),
+        }
     }
 }
 
@@ -291,9 +274,7 @@ pub fn header(world: &World, wind: Fixed, land_name: &str) -> String {
         ("head_contact_rule", rules.head_contact_changes_tumble.into()),
         ("fast_flight_rule", if rules.fast_contact_tumbles { 0 } else { -1 }),
         ("walk_delay", if rules.walks_need_a_pause { -1 } else { 0 }),
-        ("top_border", 0),
-        ("roof_a", 0),
-        ("roof_b", 0),
+        ("roof", 0),
         ("rope_reach", rope.reach.pixel()),
         ("rope_shots", rope.extra_shots),
         ("rope_aim_floor", rope.aim_floor.units()),
@@ -582,15 +563,11 @@ mod tests {
     }
 
     #[test]
-    fn the_roof_needs_the_option_and_one_of_its_conditions() {
-        let roof = |border, a, b| {
-            let settings = [("top_border", border), ("roof_a", a), ("roof_b", b)];
-            Settings(settings.to_vec()).roof().unwrap()
-        };
-        assert_eq!(roof("0", "1", "1"), None);
-        assert_eq!(roof("1", "0", "0"), None);
-        assert_eq!(roof("1", "1", "0"), Some(Roof::OverMap));
-        assert_eq!(roof("2", "0", "1"), Some(Roof::Endless));
-        assert_eq!(roof("256", "1", "1"), None);
+    fn there_are_three_kinds_of_roof_setting() {
+        let roof = |value| Settings(vec![("roof", value)]).roof();
+        assert_eq!(roof("0"), Ok(None));
+        assert_eq!(roof("1"), Ok(Some(Roof::OverMap)));
+        assert_eq!(roof("2"), Ok(Some(Roof::Endless)));
+        assert!(roof("3").is_err());
     }
 }

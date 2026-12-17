@@ -1,4 +1,4 @@
-//! The bazooka's projectile: how it flies, and when that ends.
+//! The launcher's projectile: how it flies, and when that ends.
 //!
 //! Rules: specs/06-projectile.md.
 
@@ -124,7 +124,7 @@ impl Projectile {
         if self.position.y.pixel() >= rules.kill_row {
             Fate::Sinks
         } else if self.spent && !self.in_water {
-            Fate::GoesOff(Blast::of_bazooka(self.position))
+            Fate::GoesOff(Blast::of_launcher(self.position))
         } else {
             Fate::FliesOn
         }
@@ -180,7 +180,7 @@ mod tests {
         assert!(projectile.spent);
         assert_eq!(projectile.position, vector(34668544, 6537435));
         assert_eq!(projectile.velocity, vector(-654949, -11120));
-        let blast = Blast::of_bazooka(vector(34668544, 6537435));
+        let blast = Blast::of_launcher(vector(34668544, 6537435));
         assert_eq!(projectile.act(&land, &rules), Fate::GoesOff(blast));
     }
 

@@ -18,7 +18,7 @@ pub struct OldBlast {
 /// the page draws what lies in between. The order is the one the page's script takes them in:
 ///
 /// 1. the frame
-/// 2. the weapon in the player's hand: 0 is the rope, 1 the bazooka
+/// 2. the weapon in the player's hand: 0 is the rope, 1 the launcher
 /// 3. the power of the shot that the player is charging, 65536 when full
 /// 4. the player's speed
 /// 5. its sight, seen from the player; 0, 0 while it does not aim
@@ -36,7 +36,7 @@ pub fn numbers(before: &Bodies, session: &Session, blasts: &[OldBlast]) -> Vec<i
     let player = session.character();
     let player_before = before.characters().next().unwrap_or(player);
 
-    let mut numbers = vec![world.frame, (session.weapon() == Weapon::Bazooka).into()];
+    let mut numbers = vec![world.frame, (session.weapon() == Weapon::Launcher).into()];
     numbers.push(if player.state.is_preparing_shot() { player.power.units() } else { 0 });
     numbers.extend(pair(player.velocity));
     numbers.extend(pair(sight(player)));
@@ -94,7 +94,7 @@ fn pair(vector: Vector) -> [i32; 2] {
 fn shown_rotation(character: &Character) -> Angle {
     use State::*;
     match character.state {
-        Sliding | Tumbling | Rope | RopeFall | Blown | BlownOffWater => character.rotation,
+        Sliding | Tumbling | Rope | RopeFall | Blown | Skimmed => character.rotation,
         _ => Angle::ZERO,
     }
 }
@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn blasts_are_listed_with_their_holes() {
         let session = Session::begin(MapKind::Practice, 0);
-        let blast = Blast::of_bazooka(Vector::ZERO.offset_pixels(3, 4));
+        let blast = Blast::of_launcher(Vector::ZERO.offset_pixels(3, 4));
         let numbers = numbers(&session.world().bodies, &session, &[OldBlast { blast, age: 2 }]);
         assert_eq!(numbers[numbers.len() - 6..], [1, 3 * 65536, 4 * 65536, 49, 2, 0]);
     }
