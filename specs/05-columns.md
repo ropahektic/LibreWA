@@ -31,7 +31,12 @@ rule says so, otherwise they are read from the next row.
 | g<k>_team | the team of grave k, numbered as `c<k>_team`: the team of the character whose death made it. When that character is not among the run's characters, 0 (unknown). The value is a best guess from the recording (the character that left the run nearest to the grave), not a recorded fact; one recorded grave disagrees with the death in its run. It matters only for the place of the grave's behaviour step among the teams (08), and that step only sets the activity count, the water mark and the removal at the kill line, which no other body's step of the same frame reads in any recorded case; so with 0 any place gives the same rows (all such runs exact with the first team's place) | | 08 |
 | start_wait | the start wait's length in seconds (09; proposed, not exported yet) | 5 or 10 seen | 09 |
 | use_freezes_clock | 1: the turn clock is frozen while `weapon_in_use` is 1 (09; proposed, not exported yet) | 1 (0 in an older game) | 09 |
-| gravity_now (row column, proposed) | the gravity of the row's frame, when a turn effect (09, "Effects that last a turn") ends inside the run; otherwise the header `gravity` holds for every row. 1 of the 17 settle runs with half gravity needs it (b459) | 15728 or 7864 | 09 |
+| turn_time | the turn clock at the turn start, in seconds (09 part 6; proposed, not exported yet) | 10, 15, 45 seen | 09 |
+| retreat_time | the retreat setting, in seconds (09 part 6; proposed) | 3, 5, 10 seen | 09 |
+| rope_retreat_time | the least retreat after a use from the rope or another tool, in seconds (09 part 6; proposed) | | 09 |
+| retreat_frames | the retreat's actual length for the run's own use, in frames (09 part 6: weapons differ; proposed) | 1, 150, 250, 500 seen | 09 |
+| hurt_keeps_turn | 1: the turn goes on when the character with the turn is hurt (09 part 2; proposed) | 0 in every recorded game | 09 |
+| gravity_now (row column) | the gravity of the row's frame (09, "Effects that last a turn"); it differs from the header `gravity` only when a turn effect ends inside the run: only b459 and b424 | 15728 or 7864 | 09 |
 
 ## Row columns
 

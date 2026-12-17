@@ -56,8 +56,21 @@ test are rules not yet checked against every recording; the recorded counts say 
     behaviour step of that frame already runs with the turn (the idle count then shows 1 on the
     row, 03 step 3);
   - the start wait's own time: the turn starts in the turn logic, after the characters' steps, so
-    the row shows the idle count 0; in the same place the team's weapon of its last turn is
-    selected again (one of the late selects of 03, "Late selects").
+    the row shows the idle count 0.
+- **The weapon at the turn start.** Every turn start, whatever ended the start wait, selects a
+  weapon for the character itself, right after the turn start and in the same place: the weapon
+  this character chose last, if its team still has it, otherwise one the game picks (`weapon`
+  stays given). So after a start by a key it shows as a select that comes first (`in_select`),
+  after a start by the wait's own time as a late one (`in_select_late`). This select is the
+  game's,
+  not the team's: it only takes the weapon. It never raises it (a standing character
+  stays standing; aiming comes later by the idle count, 03 step 3) and it does not set the idle
+  count back (that is the turn start's own reset). Only a select made by the team in play raises the
+  weapon at once (03). Recorded (every turn start in the settle and turn runs): 7, all 7
+  with this select (3 first: b020, b217, b512; 4 late: b096, b378, b424, b456), the weapon
+  taken and the state standing on the next row in all 7; in b217 the character goes to aiming
+  at idle count 25. (So part 5's "the select that ends the start wait" was this select: the
+  start wait in those runs ended by a key of its own.)
 - **Selects.** A select acts only on the character that has the turn at the end of its frame (03).
   Between a use and the start of its retreat the game ignores selects; in the retreat weapons are
   off. (Whether a select in the retreat still changes `weapon` is not traced yet.)
@@ -88,12 +101,20 @@ test are rules not yet checked against every recording; the recorded counts say 
 - **The retreat's end** is a pause, then a turn end, in two separate frames. In frame N the turn
   is paused (`in_pause`); what that does to a character on the rope, by `turn_end_hold`, is 04
   "Losing the turn on the rope" (with 0: falling, speeds kept, so it lands on the ground and does
-  not slide, unlike a character that let go by hand). In a later frame, the first in which the
-  team's characters are settled (checked every frame), the turn ends (`in_turn_end`, 04
-  "Contacts end the turn's rope"); a falling character is not
-  changed by it. Recorded (whole-turn runs, setting 0): 14 retreat ends on the rope; 13 became
-  falling with `paused` 1 on the next row and `has_turn` still 1, 12 of them with the turn end on
-  the next frame; 1 had already let go in that frame (rope_fall) and stayed so. The landing after
+  not slide, unlike a character that let go by hand). In a later frame, checked every frame from frame N + 1 on, the turn ends
+  (`in_turn_end`, 04 "Contacts end the turn's rope") as soon as no fired projectile is in flight
+  anywhere in the world. The game keeps a count of them (one up when a fired
+  projectile starts, one down when it is gone); the characters' motion plays no part, so a
+  falling, jumping, walking or landing character does not delay it. A falling character is not
+  changed by the end. Recorded, two separate sets: (a) the settle and turn runs: all 55
+  retreat ends come in frame N + 1 (16 of them falling, others jumping, crouch, landing,
+  walking); (b) the whole-turn recordings (setting 0), retreat ends with the character on the
+  rope: 14; 13 became falling with `paused` 1 on the next row and `has_turn` still 1, 1 had
+  already let go in that frame (rope_fall) and stayed so; 13 of the 14 ended in frame N + 1. The
+  fourteenth ended 750 frames after its pause (pause frame 8277, the use from the rope at 8027),
+  the character standing still from frame 8311 on: the rule above allows that if a projectile of
+  its use was still in flight, but what flew is not checked (not recorded as a body). So 68 of
+  69 ends in frame N + 1, and none against the rule. The landing after
   it is not recorded yet (the runs stop at the turn end).
 - **The turn's end** (`in_turn_end`): `has_turn` 0, `paused` 0, `weapons_on` 0; a character in a
   shot state or aiming becomes standing (04); a weapon still held is put away. On the rope: 04,
@@ -104,14 +125,17 @@ test are rules not yet checked against every recording; the recorded counts say 
 - **The clock running out, hurt, dying** (only possible with no use in progress): the turn ends
   in that frame (`in_turn_end`) with no retreat and no pause before it, so 04 "Contacts end the turn's rope"
   applies as written: aiming becomes standing, and a character on the rope or another tool
-  is handled by `turn_end_hold` as 04 says there (values 1 to 3 not recorded). Tumbling is not in the landing
-  group: such a character slides on the ground. A walking, jumping, falling or rope_fall
-  character keeps its state and motion; it only loses the turn. Recorded (the whole-turn
-  runs, turn ends on rope or rope_fall with weapons still on, no pause before and no health lost,
-  so the clock ran out): 34; setting 0: 1 from rope to tumbling, 7 from rope_fall to tumbling, 6
-  rope_fall kept; setting 10: 6 rope kept, 3 rope_fall to tumbling, 11 rope_fall kept (the
-  rope_fall to tumbling ones are not explained by the turn end; open). What follows the turn end
-  is not recorded (the runs stop there).
+  is handled by `turn_end_hold` as 04 says there (values 1 to 3 not recorded). With 0 a moving
+  character on the rope becomes tumbling, not falling: this end does not take it off like the
+  retreat's end (falling, then it lands); tumbling is not in the landing group, so it slides on
+  the ground. A walking, jumping, falling or rope_fall character keeps its state and motion; it
+  only loses the turn. Recorded (the whole-turn runs, turn ends on rope or rope_fall with
+  weapons still on, no pause before and no health lost, so the clock ran out): 34. Setting 0: 1
+  on the rope (t089, frame 15899), tumbling on the next row while `mid_state` is still rope, so
+  the end itself made it tumbling; 12 in rope_fall, all kept by the end (7 show tumbling on the
+  next row because they touched land in that frame's movement: `mid_state` is already
+  tumbling). Setting 10: 6 rope kept, 15 rope_fall kept (3 of them touched land the same way).
+  What follows the turn end is not recorded (the runs stop there).
 
 ## 2b. Effects that last a turn
 
@@ -121,12 +145,26 @@ while a team has the turn (from that team's marks), and sets them back to normal
 - the first death after the turn (a character at no health starts dying, part 4);
 - an object dropped in between turns;
 - the next turn's first frame, when its team has no such mark.
-So after the turn ends, the half gravity still pulls on everything until one of these. Recorded
-(2b-settle runs): 17 runs with half gravity; in 16 it holds for the whole run; in 1 (b459,
-question 84) the turn ends at row 230, everything moves with half gravity until it is still, a
-character starts dying at row 495 and from then on gravity is full again (its grave falls with
-15728). For a case this means the gravity can change inside a run: the case should give it per
-row (05, proposed column `gravity_now`), or the header gravity until a given row.
+Doubled damage also ends at the first step of the next turn's sequence (part 4, step 3), which
+halved gravity does not. So after the turn ends, the half gravity still pulls on everything until one of these. Recorded
+(the gravity in force was read in every row of every run): it changes inside 2
+runs; in the 15 other settle runs with half gravity it holds for the whole run.
+Rows are counted from the first row of the file as row 0 (the `frame` value in parentheses).
+- b459 (question 84), the first moment, a death: the turn ends on row 230 (`in_turn_end`,
+  frame 76892), everything moves with half gravity until it is still, and a character starts
+  dying: `in_die` 1 on row 494 (frame 77156), its state dying from row 495. The first 495 rows
+  (0 to 494) are at half, from row 495 (frame 77157) on full (its grave falls with 15728). The
+  gravity changes on the row after `in_die`, the same row as the dying state: it is set back in
+  the turn logic of the frame in which the death starts, after that frame's physics passes, so
+  that frame still moves with half gravity and the next with full.
+- b424, the third moment, the next turn's first frame: the run starts at the end of a start
+  wait that ran out by its own time (the turn starts in the frame of row 0, frame 14316, so
+  `has_turn` is 1 from row 1, part 2). The first two rows (0 and 1) are at half, from row 2
+  (frame 14318) on full: the next turn's first frame is row 1's, and its turn logic sets the
+  gravity at the end of that frame.
+- The second moment (an object dropped in) is not recorded inside a run.
+For a case this means the gravity can change inside a run: the case gives it per row (05,
+column `gravity_now`).
 
 ## 3. The order within a frame
 
@@ -147,9 +185,15 @@ two places to it:
 
 The world keeps one activity count, a number of frames.
 - At the start of every frame it moves one step toward 0.
-- Anything active sets it to at least 12 in its step: a character that is moving or in a shot
+- Anything active sets it to 12 in its step: a character that is moving or in a shot
   state (charging, firing, after_shot and the like) or on a tool, a projectile or another moving object, a
-  blast, a dying character, a shaking of the whole map. It is never lowered by being set.
+  blast, a dying character, a shaking of the whole map, a health total still counting down on
+  the display. Setting it puts it at 12 even when it was higher.
+- Two steps of the turn logic set longer values. The turn's end sets it to 100 (36 while some
+  character is in standing_b, 12 while some character has not had its first turn yet); anything
+  still active afterwards cuts that to 12 again. The damage display (below) sets a hold that
+  nothing shortens: exactly 100 frames (it counts up from -100 to 0, and an active thing only
+  sets 12 once the hold has come up to -12).
 - The world is still in a frame whose turn logic finds the count at 0. So after the last active
   frame F, the frames F+1 .. F+11 still count down (11, 10, .. 1) and frame F+12 is the first still
   frame, if nothing became active again. Only real activity counts: a key held or pressed does
@@ -180,6 +224,30 @@ What the turn logic does in a still frame:
   active again until its death is over; then the next turn's sequence (objects dropped in, the
   water rising, the next team and character, the start wait).
 
+**One step per still frame, and how long each holds.** Each still frame does the first thing
+on this list that is still to do, and then waits for the next still frame. The lengths are from
+the turn-logic traces of 7 whole games (frames counted from the frame of the step before):
+1. The damage display, if any character took damage since the last one: the shown totals are
+   taken down and the 100-frame hold above starts. The next step comes exactly 100 frames later
+   in 72 of 93 such displays after a turn end and in all 6 damage pauses of a running turn
+   without a death (the others: 117 in 11, 160 in 7, longer in 3).
+2. The deaths, one per still frame: the character at no health that is furthest left starts
+   dying (101 frames after the display in 11 of 13; 85 and 118 once; why 101 and not the hold's 100 is unexplained). Dying takes 86 frames to
+   its removal, in all 13; the dying character keeps the world active, so the next step waits for
+   the removal plus the settling. After the last death (unexplained length) the next step came 160 frames after the
+   removal in 5 of 10 (64 to 281 in the others, with other things moving). A drowning character
+   is not on this list: it dies in the water at once and is removed when it has sunk (63 to 163
+   frames); its damage display followed the removal by 31 frames in 7 of 13.
+3. In a running turn (the damage pause): the pause is lifted (`paused` 0) and the turn goes on.
+   Otherwise, between turns: a first step of the next turn's sequence (1 frame), then the drop
+   check in the next frame. If something is dropped in, the next turn waits until the world is
+   still again (the drop fell for 32 to 59 frames, then 1 to 28 more frames, 27 cases); if not,
+   the next start wait begins in the frame after the first step (57 of 79; in two games 85 or
+   105 frames later every time, not explained). Doubled damage ends at that first step.
+4. The next team and character are picked and the start wait begins (part 1).
+So the turn logic does one thing per still frame, as the program does; what it must add is the
+hold of each step: 100 frames after the damage display, and each death's own 86 frames.
+
 Note for the columns: `health` drops at the hit itself (07, 08); what waits for the still frame is
 the death of a character at 0 and the turn's own end work, not the health value.
 
@@ -190,7 +258,7 @@ the death of a character at 0 and the turn's own end work, not the health value.
 | 59 (rope below the water line) | not a turn matter: 02/04 water test (settled) |
 | 81 (re-shoot after a use from the rope) | phase 5: the retreat allows letting go and re-shooting; the re-shot needs only the rope's own conditions (04), not weapons (settled in 06) |
 | 82 (idle count at the turn start) | part 2 "Turn start": a key ends the start wait before the step (idle 1 on the row), the start wait's own time ends it after the step (idle 0); turn start sets the idle count to 0 |
-| b020, b512, b217 (select while standing kept standing) | start wait: the selects before the turn start act on nobody (has_turn 0 at the frame's end); the select that ends the start wait comes after the turn start and acts (03) |
+| b020, b512, b217 (select while standing kept standing) | start wait: the selects before the turn start act on nobody (has_turn 0 at the frame's end); the select in the frame of the turn start is the game's own select of the character's last weapon (part 2, "The weapon at the turn start"): it takes the weapon but does not raise it |
 | b096, b378 (idle count at a late select) | the start wait ran out: turn start and the team's select both after the step, idle 0 |
 | b118, b459 (aim key in after_shot / shot_done) | open, not a turn-flow matter; stays on the list |
 | b277 (select while getting up) | open; stays on the list |
@@ -202,3 +270,56 @@ the death of a character at 0 and the turn's own end work, not the health value.
 
 Open: whether every key ends the start wait (a select does, b020); which weapons keep
 `weapon_in_use` 1 between the shots of a several-shot weapon.
+
+## 6. Settings, effects and the end of the game
+
+**Header keys** (proposed; the cases do not carry them yet, names may change):
+- `turn_time`: the turn clock at the turn start, in seconds (recorded 10, 15, 45).
+- `retreat_time`: the retreat's length, in seconds (retreats recorded: 3, 5 and 10 s).
+- `rope_retreat_time`: the least retreat after a use from the rope or another tool, in seconds.
+- `hurt_keeps_turn`: 1 if the settings keep the turn when the character with the turn is hurt
+  (part 2, "Hurt ends the turn at once"); 0 otherwise (every recorded game).
+The retreat is not the same for every weapon. Each weapon has its own entry: no retreat at all
+(the turn ends one frame after the use), or a length of its own; the retreat is the longer of
+that and `retreat_time`, and at least `rope_retreat_time` when the use came from the rope or
+another tool. Recorded (7 games, 120 retreats): 18 of one frame (weapons without a retreat); in
+3 games two different lengths (5 and 10 s; 3 and 5 s). A case with a retreat should therefore
+give its length (proposed header key `retreat_frames`, the length for the run's own use), not
+only the setting.
+
+**Doubled damage**: a factor m (1, or 2 while it holds). What is multiplied is the
+damage D in three places, not the push strength and not the hole's radius:
+- the hole: 07's formula is applied to m * D (D = 50 gives the hole of D = 100: i = 15,
+  q = 94, r = 100, not 2 * 49);
+- the reach: R = (m * D + 2) * 2 px (D = 50: 204 px instead of 104);
+- the health: H is 07's value with the undoubled D but this larger R, H = D * (R - d) / R at
+  distance d; the character then loses m * H (every other loss too: hits, fall damage);
+- the push: 07's push from that undoubled H and the strength S, so it is not doubled, but it
+  is larger than without doubling at the same distance because R is (and it reaches further).
+Other effects measured from the damage grow the same way. Recorded: no blast known to be under doubled damage
+(none found; not searched in every game), so this is not recorded. It is
+set again every frame of the turn of the team that used it and ends as part 2b says.
+
+**The game's end** is checked in every still frame, during a running turn too: the game is over
+when fewer than two sides (teams that play together count as one side) still have a character
+with health above 0, or when the game is ended by other means (a surrender, for example).
+A running turn then ends at once (as a turn end with no retreat), the damage display and the
+deaths still run, and no next turn starts. A draw (no side left) is possible.
+
+**What the turn needs from the other events** (the rest is outside the turn):
+- objects dropped in: only between turns, in the drop check of part 4 step 3; a dropped object
+  keeps the world active while it falls, and it ends halved gravity (part 2b);
+- rising water: only between turns, before the drop check; while the water rises the world is
+  active. A run that spans it needs the water line per row (no such case yet);
+- the wind: a new wind is drawn at each turn start for the start wait (part 1, phase 2), not
+  when the character has not had its first turn yet; it is constant through the turn. A run
+  that spans a turn start needs it per row or per turn;
+- a team's mark (part 2b) is cleared when that team's next turn begins; its effect only acts
+  while that team has the turn, and until the resets of part 2b.
+
+**A select in the frame in which the turn ends**: it acts as any select of the character with
+the turn (the turn is still on during the behaviour steps; the end comes in the turn logic after
+them): the weapon is taken, a standing character with a weapon held up goes to aiming, the idle
+count goes back. Then the turn's end in that frame puts the weapon away (`weapon` none) and
+aiming becomes standing, as at any end (04, "Contacts end the turn's rope"). Not recorded (03:
+no select with `has_turn` 1 then 0).

@@ -159,6 +159,8 @@ What the runs hold:
 Runs whose recording held something the specs do not cover were left out.
 
 - `in_idle_restart` is 0 everywhere in this group.
+- `gravity_now` (row column, 05): the gravity of the row's frame. Only `b424` and `b459` have it;
+  in every other run the header `gravity` holds for every row.
 - Eight runs still differ in a detail of selects or aims that we are looking into: `b020`,
   `b096`, `b118`, `b217`, `b277`, `b378`, `b459`, `b512`. Their motion is exact. Report their
   differences like any other, but do not change a rule to fit them.

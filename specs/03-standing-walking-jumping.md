@@ -69,8 +69,9 @@ floor comes first and the aim step after it. How the 98 late selects show on the
 checked by a case.
 **Late selects.** The 98 late ones are not input: the turn logic selects a weapon itself, after the
 character's step of that frame, and in the recordings this happened after a fire event, at the
-end of a weapon's use, or at a turn start when the start wait ran out by its own time (09, "Turn
-start": the team's weapon of its last turn is selected again). That description is not shown to pick out every late select without
+end of a weapon's use, or at a turn start when the start wait ran out by its own time (09, "The
+weapon at the turn start": the character's last weapon is selected again; after a start by a key
+the same select comes first). That description is not shown to pick out every late select without
 exception, so do not build a rule on it. The cases give the two kinds apart: `in_select` counts
 only the selects that come first, `in_select_late` the late ones (05). (The earlier 1g files counted both
 in `in_select`.) Seen so far (not a rule): t024 frame 36386 and t094 frame 21933 are late selects,
@@ -111,8 +112,14 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
     Recorded (every character of a set of whole games): `has_turn` 0 on the row and on the next, 15
     selects (12 first, 3 late), all 15 kept everything (two characters with idle counts 1999 and
     211 kept them through four selects each); `has_turn` 0 then 1 (the turn starts in that frame), 7 selects, the weapon
-    taken in all 7 and the idle count as below (1 after a first select, 0 after a late one);
-    `has_turn` 1 then 0: none.
+    taken in all 7, the idle count 1 after a first select and 0 after a late one, and the state
+    standing in all 7; `has_turn` 1 then 0: none (09 part 6 gives the rule).
+  - **The game's own selects only take the weapon.** The select in the frame of a turn start is
+    the game selecting the character's last weapon (09, "The weapon at the turn start"); it comes
+    first after a start by a key, late after a start by the start wait's own time. It and every
+    late select (all of them the game's) set `weapon` and nothing else: no raise to aiming, no
+    reset of the idle count. The rules below are for the selects made by the team in play.
+    Recorded: the 7 turn starts above (b217 then goes to aiming at idle count 25, step 3).
   - The idle count is set back to 0, like the other events listed in step 3 of the behaviour step;
     that step then adds one where its conditions hold, so an idle character shows 1 on the row.
     The exceptions in the recordings follow from step 3 itself: in `idle_d` it stays 0, on the
