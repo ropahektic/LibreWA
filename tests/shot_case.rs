@@ -122,8 +122,28 @@ fn a_shot_run_with_two_characters() {
     let step = run(&["step", path_text(&case), "--land-after", path_text(&land_step)]);
     assert_eq!(step, free);
     assert_eq!(fs::read(&land_step).unwrap(), dug);
+    let land_after = in_folder("shot.after.pbm");
+    fs::write(&land_after, &dug).unwrap();
     let report = run(&["check", path_text(&folder)]);
     assert_eq!(report.matches("7 of 7 frames exact, 1 of 1 runs exact").count(), 2, "{report}");
+    assert_eq!(report.matches("land after the run: 1 of 1 exact").count(), 2, "{report}");
+    let listed = run(&["list", path_text(&folder)]);
+    assert_eq!(listed.trim_end(), "run\tmode\tframe\tcolumn\texpected\tpredicted");
+
+    // A recording without the blast. Starting afresh from each of its rows, nothing goes off; the
+    // free run digs a hole that is wrong, and every wrong value is listed.
+    fs::write(&land_after, land_image()).unwrap();
+    fs::write(&case, format!("{HEADER}{names}\n{rows}\n")).unwrap();
+    let report = run(&["check", path_text(&folder)]);
+    assert_eq!(report.matches("land after the run: 1 of 1 exact").count(), 1, "{report}");
+    assert_eq!(report.matches("land after the run: 0 of 1 exact").count(), 1, "{report}");
+    let health = value(blast, "c1_health");
+    let listed = run(&["list", path_text(&folder)]);
+    let is_health_after_blast = |line: &&str| {
+        line.starts_with("shot\tFree\t") && line.ends_with(&format!("\tc1_health\t100\t{health}"))
+    };
+    let rows_since_blast = ROWS - blast_rows[0];
+    assert_eq!(listed.lines().filter(is_health_after_blast).count(), rows_since_blast, "{listed}");
 }
 
 /// Two characters side by side in the water, each with its own damping at the top of the case. No

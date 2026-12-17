@@ -7,7 +7,7 @@ mod recording;
 
 pub use recording::Recording;
 
-use crate::character::{Character, Facing, State};
+use crate::character::{Character, Facing};
 use crate::controls::{Controls, Orders, Selection, Situation, Weapon};
 use crate::fixed::Fixed;
 use crate::maps::{Map, MapKind, MAP_HEIGHT, MAP_WIDTH};
@@ -159,13 +159,11 @@ impl Session {
             weapon: self.weapon,
             selection: self.selected.map(selection),
             weapon_raised_when_idle: true,
-            // This goes for shots from the rope too. In a real turn such a shot would be the end of
-            // all weapons and of roping. At practice the player keeps the bazooka, and may shoot the
-            // rope again as soon as it has let go.
+            // This goes for shots from the rope too. In a real turn such a shot would also take the
+            // weapon away. At practice the player keeps the bazooka.
             weapons_enabled: self.weapon() != Weapon::Bazooka
                 || self.may_shoot()
-                || self.is_quiet()
-                || self.character().state == State::RopeFall,
+                || self.is_quiet(),
             ..Situation::default()
         };
         let mut orders = vec![Orders { controls, situation }];

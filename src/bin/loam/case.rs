@@ -20,11 +20,16 @@ pub struct Case {
     pub water_dampings: Vec<Fixed>,
     /// Which team each character is in, in the same order. Teams count from 0, as they act.
     pub teams: Vec<usize>,
+    /// The team of each grave of the run, counted in the same way, by the grave's number. `None` is
+    /// for the grave of somebody who is not in the run. Empty if the case does not tell.
+    pub grave_teams: Vec<Option<usize>>,
     /// The weapons that the rows call `other`, by the number in their column `other_kind`.
     pub other_weapons: Vec<OtherWeapon>,
     pub rows: Vec<Vec<String>>,
     pub rules: Rules,
     pub land: Land,
+    /// The pixels of the same part of the map after the last row, if the case has them.
+    pub land_after: Option<Vec<bool>>,
 }
 
 impl Case {
@@ -48,8 +53,10 @@ impl Case {
         Ok(Case {
             rules: settings.rules().map_err(in_file)?,
             land: load_land(path, &settings).map_err(in_file)?,
+            land_after: load_land_after(path, &settings).map_err(in_file)?,
             water_dampings: settings.water_dampings(prefixes.len()).map_err(in_file)?,
             teams: settings.teams(prefixes.len()).map_err(in_file)?,
+            grave_teams: settings.grave_teams().map_err(in_file)?,
             other_weapons: settings.other_weapons().map_err(in_file)?,
             prefixes,
             words,
@@ -180,6 +187,17 @@ impl<'a> Settings<'a> {
         (0..characters).map(team_of).collect()
     }
 
+    /// The keys `g0_team`, `g1_team` and so on, as far as there are any. A 0 stands for nobody's.
+    fn grave_teams(&self) -> Result<Vec<Option<usize>>, String> {
+        let key = |number| format!("g{number}_team");
+        let team_of = |number| {
+            let team = self.number(&key(number))?;
+            let team = usize::try_from(team).map_err(|_| format!("there is no team {team}"))?;
+            Ok(team.checked_sub(1))
+        };
+        (0..).take_while(|&number| self.text(&key(number)).is_ok()).map(team_of).collect()
+    }
+
     /// The weapons described by keys `o0_...`, `o1_...` and so on. Most cases have none. One that
     /// leaves out a key, or a whole weapon among others, is refused.
     fn other_weapons(&self) -> Result<Vec<OtherWeapon>, String> {
@@ -305,17 +323,31 @@ pub fn header(world: &World, wind: Fixed, land_name: &str) -> String {
 /// Reads the run's land image, which is kept in the folder `land` next to the run's own folder.
 fn load_land(case_path: &Path, settings: &Settings) -> Result<Land, String> {
     let name = settings.text("land")?;
-    let group = case_path.parent().unwrap_or(Path::new(""));
-    let places =
-        [group.join("..").join("land").join(name), group.join("land").join(name), group.join(name)];
-    let bytes = places.iter().find_map(|place| fs::read(place).ok());
-    let bytes = bytes.ok_or_else(|| format!("cannot read the land image {name}"))?;
-    let (width, solid) = read_bitmap(&bytes).ok_or_else(|| format!("{name} is not a P4 bitmap"))?;
+    let image = read_land_image(case_path, name)?;
+    let (width, solid) = image.ok_or_else(|| format!("cannot read the land image {name}"))?;
 
     let map = Land::empty(settings.number("land_width")?, settings.number("land_height")?);
     let (left, top) = (settings.number("land_left")?, settings.number("land_top")?);
     let land = map.with_window(left, top, width, solid).with_roof(settings.roof()?);
     settings.protect(land)
+}
+
+/// Reads the pixels of the land after the last row. Only some groups of cases have such images.
+fn load_land_after(case_path: &Path, settings: &Settings) -> Result<Option<Vec<bool>>, String> {
+    let name = settings.text("land")?;
+    let name = format!("{}.after.pbm", name.strip_suffix(".pbm").unwrap_or(name));
+    Ok(read_land_image(case_path, &name)?.map(|(_, solid)| solid))
+}
+
+/// The width and the pixels of a land image, or `None` if there is no such file.
+fn read_land_image(case_path: &Path, name: &str) -> Result<Option<(i32, Vec<bool>)>, String> {
+    let group = case_path.parent().unwrap_or(Path::new(""));
+    let places =
+        [group.join("..").join("land").join(name), group.join("land").join(name), group.join(name)];
+    let Some(bytes) = places.iter().find_map(|place| fs::read(place).ok()) else {
+        return Ok(None);
+    };
+    read_bitmap(&bytes).map(Some).ok_or_else(|| format!("{name} is not a P4 bitmap"))
 }
 
 /// Reads a binary PBM image: its width, and its pixels row by row.
@@ -420,6 +452,14 @@ mod tests {
         assert_eq!(teams(&["# c0_team 1", "# c1_team 1", "# c2_team 2"]), Ok(vec![0, 0, 1]));
         assert!(teams(&["# c0_team 1", "# c2_team 2"]).is_err());
         assert!(teams(&["# c0_team 0", "# c1_team 1", "# c2_team 2"]).is_err());
+    }
+
+    #[test]
+    fn a_grave_has_the_team_the_case_names_or_that_of_nobody_in_the_run() {
+        let teams = |lines: &[&str]| Settings::parse(lines).grave_teams();
+        assert_eq!(teams(&["# c0_team 2"]), Ok(vec![]));
+        assert_eq!(teams(&["# g0_team 2", "# g1_team 0"]), Ok(vec![Some(1), None]));
+        assert!(teams(&["# g0_team -1"]).is_err());
     }
 
     #[test]

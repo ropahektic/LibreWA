@@ -1,6 +1,7 @@
 # Questions about the specs
 
-Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g and 2a are exact.
+Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g and 2a are exact,
+and all of 2b-settle but the eight that `cases/README.md` names.
 
 ## Open
 
@@ -15,17 +16,21 @@ Milestone 2. The code does what is written here until it is answered:
     recorded is whether the pass with a water step swings or makes the plain move. The code does the
     plain move of 02, with its contacts, and the angle rolls on.
 
-81. **Fire in rope_fall after a use from the rope** (06, "The character's own columns at a use from the
-    rope"): it does nothing, and 06 says that this follows from `weapon` none, `weapon_raised` 0 and
-    `weapons_on` 0. But 1c and 1e have 86 fire events in rope_fall on rows with just these values and no
-    shot flying, with the rope attached this turn and shots left -1, and all 86 shoot the rope again (for
-    example r1069, frame 8633). What else ends the roping? The code remembers the use itself until the turn
-    ends: after it, such a fire event does nothing while weapons are off.
 82. **The idle count in the frame in which a turn starts**: 03, "Weapon select", gives 1 after a first select
     there and 0 after a late one. 1 means that step 3 counts in that frame already, though `has_turn` is
     still 0 on the row. If so, why does a late select leave 0: does the start of a turn set the count to 0,
     and when in the frame? And what does such a frame do without a select? The code counts in it only if
-    there is a first select, and changes nothing otherwise.
+    there is a first select, and changes nothing otherwise. A spec of the whole turn will answer this
+    (message 2026-12-17-03).
+83. **When a grave of nobody in the run acts** (`g<k>_team` 0, `cases/README.md`): 08 puts its behaviour step
+    right after its own team's, and the case does not say which that is. The code takes the team of the
+    run's first character. All runs of 2b with such a grave are exact with that.
+84. **When low gravity ends**: b459 has `gravity` 7864. It pulls on everybody up to row 76988, also after the
+    turn ended at 76892. Then all is still, c1 starts dying at 77156, and its grave (g2) falls with 15728
+    from row 77244 to the end. In b119 a grave falls with 7864, in the movement that begins during the turn.
+    So gravity changes somewhere between, and no column or rule says when. The code keeps the header's
+    value for the whole run, so 88 rows of g2 are wrong. The standard value comes back when: at the
+    settle, or with the first death after it? Or could a column give it?
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -79,8 +84,8 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 58. **The worked example of the grave's movement**: 08, corrected there. The contact at y = 41578961 is
     the second.
 60. **Who is in which team**: 05, "New header keys", `c<k>_team`, and 08, "Its behaviour step". A grave has
-    the team of the character whose death made it. The cases do not carry the key yet; without it the
-    code takes all characters for one team.
+    the team of the character whose death made it. 2b carries the key, and `g<k>_team` for the graves;
+    without it the code takes all characters for one team. See also 83.
 61. **The place of a weapon select among the events**: 03, "Input events". A select that is input comes
     first, before the held keys and every other event. Corrected by message 2026-12-16-06: the late ones
     are not input but made by the turn logic after the step (03, "Late selects"). The cases count
@@ -125,8 +130,9 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
     predicted as 0.
 78. **An `other` weapon fired from the rope**: the same place in 05. The character's `power` becomes `o<j>_power`
     (06, "The character's own columns at a use from the rope"). What else it does, and which weapons can be
-    used there, a later weapon spec will give. In rope_fall, fire shoots the rope again whatever the
-    weapon, but see 81.
+    used there, a later weapon spec will give.
+81. **Fire in rope_fall after a use from the rope**: 04, "In rope_fall", and 06, the same place as for 78,
+    corrected there. It shoots the rope again as ever, whatever `weapon` and `weapons_on` say.
 79. **A wide aim step whose key still waits**: 05, `o<j>_aim_step`. The key still puts a standing or walking
     character in aiming, with the rounding of an entry, only without the step. Not recorded.
 80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,

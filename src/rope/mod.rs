@@ -34,9 +34,6 @@ pub struct RopeGear {
     pub attached_this_turn: bool,
     /// How often the rope may still stick. A negative number means as often as you like.
     pub shots_left: i32,
-    /// A weapon was used from the rope this turn. Until weapons are enabled again, there is no new
-    /// shot after letting go.
-    pub weapon_used: bool,
 }
 
 impl RopeGear {

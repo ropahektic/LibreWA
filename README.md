@@ -65,6 +65,7 @@ Its rules need a spec first, and cases to check it by. Then follow `Weapon::Bazo
     ./target/release/loam page              # after every change in src/ or play/
     cargo test --release
     ./target/release/loam check cases/1a-flight     # the same for every folder in cases/
+    ./target/release/loam list cases/2b-settle      # every single value that differs, as a table
 
 The page needs the Rust target `wasm32-unknown-unknown`. A test fails while the page is older than the
 code. `cargo fmt` keeps the layout.

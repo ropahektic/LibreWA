@@ -70,9 +70,9 @@ pub fn fire(character: &mut Character, orders: &Orders, rules: &Rules) {
         Crouch | Jumping | Landing | Falling | StopPause if rope_in_hand && first_in_the_air => {
             fire_as_aimed(character, rules);
         }
-        // Any weapon may be in hand here, or none, and they need not be enabled: recorded often. Only
-        // a use from the rope ends this too.
-        RopeFall if another_in_the_air && !(gear.weapon_used && !situation.weapons_enabled) => {
+        // Any weapon may be in hand here, or none, and they need not be enabled. So roping goes on
+        // after a weapon was used from the rope.
+        RopeFall if another_in_the_air => {
             character.rope.start_shot(character.rope.shot.direction, rules);
         }
         _ => {}

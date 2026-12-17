@@ -24,9 +24,8 @@ The page is for practice: the player always has the turn, and it never ends. So 
 that a turn of the game would end. They are in `src/session/` of the library, which stands around the
 simulation and decides what it is told in each frame. They are not rules of the simulation.
 
-- After a shot from the rope, the game takes the weapon away, and the player can neither shoot nor
-  send out the rope again for the rest of the turn. The page lets the player keep the bazooka, and send out
-  the rope again as soon as it has let go.
+- After a shot from the rope, the game takes the weapon away for the rest of the turn. The page lets the
+  player keep the bazooka. Roping is the same in both: after letting go, fire sends out the rope again.
 - The next shot of the bazooka, from the ground or from the rope, has to wait until everything has
   settled and whoever is out of health has died.
 

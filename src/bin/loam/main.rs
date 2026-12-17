@@ -29,6 +29,7 @@ const USAGE: &str = "usage:
                          same part of the map as in the case's land image
   loam check <folder> [--ignore <column>,<column>...]
                          run both over every case in a folder and report the differences
+  loam list <folder>     do the same, and print every single value that differs
   loam replay <file>     play a recorded session again and print the state at its end
                          --land <file.pbm>  also write the land of the whole map at the start, and
                                             print the settings as the header lines of a case
@@ -49,6 +50,7 @@ fn main() -> ExitCode {
             let ignored: Vec<&str> = columns.split(',').collect();
             check::check_folder(Path::new(folder), &ignored)
         }
+        ["list", folder] => check::list_differences(Path::new(folder)),
         ["replay", path, ref options @ ..] => match Outputs::parse(options) {
             Some(outputs) => replay::replay(path, outputs),
             None => Err(USAGE.to_string()),

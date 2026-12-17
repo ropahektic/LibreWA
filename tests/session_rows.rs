@@ -160,7 +160,7 @@ fn roping_goes_on_after_a_shot_from_the_rope() {
 
     let table = Table::parse(&rows_of(&play(session, nothing, 40), "rope_shot_rows"));
     let shot = table.column("p_on").iter().position(|on| *on == "1").unwrap();
-    assert_eq!(table.column("c0_weapons_on")[shot - 1..=shot + 1], ["1", "0", "1"]);
+    assert_eq!(table.column("c0_weapons_on")[shot - 1..=shot + 1], ["1", "0", "0"]);
     assert_eq!(table.column("c0_state")[shot..=shot + 1], ["rope", "rope_fall"]);
     assert_ne!(table.column("c0_power")[shot], "0");
 }

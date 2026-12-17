@@ -2,6 +2,7 @@
 
 use crate::case::Case;
 use crate::predict::{predict, Mode};
+use loam::Land;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,14 +20,57 @@ pub fn check_folder(folder: &Path, ignored: &[&str]) -> Result<(), String> {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         for report in &mut reports {
             let in_run = |message| format!("{name}: {message}");
-            let predicted = predict(&case, report.mode).map_err(in_run)?.rows;
-            report.add(&name, &compare(&case, &predicted, ignored));
+            let predicted = predict(&case, report.mode).map_err(in_run)?;
+            report.add(&name, &compare(&case, &predicted.rows, ignored));
+            report.add_land(&name, wrong_pixels(&case, &predicted.land));
         }
     }
     for report in &reports {
         report.print();
     }
     Ok(())
+}
+
+/// Prints every single value that is wrong in any case of a folder, in both modes, as a table. The
+/// frame is that of the wrong row itself.
+pub fn list_differences(folder: &Path) -> Result<(), String> {
+    println!("run\tmode\tframe\tcolumn\texpected\tpredicted");
+    for path in &case_files(folder)? {
+        let case = Case::load(path)?;
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        for mode in [Mode::Step, Mode::Free] {
+            let predicted = predict(&case, mode).map_err(|message| format!("{name}: {message}"))?;
+            for (index, row) in predicted.rows.iter().enumerate() {
+                let recorded = &case.rows[index + 1];
+                let frame = value_in(&case, recorded, "frame");
+                for column in wrong_columns(&case, recorded, row) {
+                    let (column, expected, got) =
+                        (&case.columns[column], &recorded[column], &row[column]);
+                    println!("{name}\t{mode:?}\t{frame}\t{column}\t{expected}\t{got}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The columns in which two rows differ.
+fn wrong_columns(case: &Case, recorded: &[String], predicted: &[String]) -> Vec<usize> {
+    (0..case.columns.len()).filter(|&column| recorded[column] != predicted[column]).collect()
+}
+
+/// The value of a column, or nothing if the case does not have it.
+fn value_in(case: &Case, row: &[String], name: &str) -> String {
+    let column = case.columns.iter().position(|column| column == name);
+    column.map_or(String::new(), |column| row[column].clone())
+}
+
+/// How many pixels of the land after the last row are wrong, if the case shows that land.
+fn wrong_pixels(case: &Case, land: &Land) -> Option<usize> {
+    let recorded = case.land_after.as_ref()?;
+    let predicted = land.window_pixels();
+    let differing = recorded.iter().zip(predicted).filter(|(recorded, pixel)| recorded != pixel);
+    Some(differing.count() + recorded.len().abs_diff(predicted.len()))
 }
 
 fn case_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
@@ -58,17 +102,15 @@ fn compare(case: &Case, predicted: &[Vec<String>], ignored: &[&str]) -> Comparis
         let plain_name = case.owner(column).map_or(column, |(_, name)| name);
         ignored.contains(&column) || ignored.contains(&plain_name)
     };
-    let wrong_columns = |index: usize| -> Vec<usize> {
-        let (recorded, predicted) = (&case.rows[index + 1], &predicted[index]);
-        (0..case.columns.len())
-            .filter(|&column| recorded[column] != predicted[column])
-            .filter(|&column| !is_ignored(&case.columns[column]))
-            .collect()
+    let wrong_after = |index: usize| -> Vec<usize> {
+        let mut wrong = wrong_columns(case, &case.rows[index + 1], &predicted[index]);
+        wrong.retain(|&column| !is_ignored(&case.columns[column]));
+        wrong
     };
     let wrong_frames: Vec<usize> =
-        (0..predicted.len()).filter(|&index| !wrong_columns(index).is_empty()).collect();
+        (0..predicted.len()).filter(|&index| !wrong_after(index).is_empty()).collect();
     let describe_frame =
-        |&index: &usize| describe(case, index, &predicted[index], &wrong_columns(index));
+        |&index: &usize| describe(case, index, &predicted[index], &wrong_after(index));
     Comparison {
         frames: predicted.len(),
         exact_frames: predicted.len() - wrong_frames.len(),
@@ -79,10 +121,6 @@ fn compare(case: &Case, predicted: &[Vec<String>], ignored: &[&str]) -> Comparis
 /// Puts the wrong columns of the row after `index` into words.
 fn describe(case: &Case, index: usize, predicted: &[String], wrong: &[usize]) -> Difference {
     let (start, recorded) = (&case.rows[index], &case.rows[index + 1]);
-    let value = |row: &[String], name: &str| {
-        let column = case.columns.iter().position(|column| column == name);
-        column.map_or(String::new(), |column| row[column].clone())
-    };
     // The state that counts is that of the first character with a difference.
     let owner = wrong.iter().find_map(|&column| case.owner(&case.columns[column]));
     let state = format!("{}state", case.prefixes[owner.map_or(0, |(number, _)| number)]);
@@ -96,11 +134,11 @@ fn describe(case: &Case, index: usize, predicted: &[String], wrong: &[usize]) ->
     Difference {
         kind: format!(
             "{} -> {}: {}",
-            value(start, &state),
-            value(recorded, &state),
+            value_in(case, start, &state),
+            value_in(case, recorded, &state),
             names.join(" ")
         ),
-        details: format!("after frame {}: {}", value(start, "frame"), values.join(", ")),
+        details: format!("after frame {}: {}", value_in(case, start, "frame"), values.join(", ")),
     }
 }
 
@@ -113,6 +151,10 @@ struct Report {
     exact_frames: usize,
     /// The first difference of every failing run, by kind.
     first_differences: BTreeMap<String, Vec<String>>,
+    /// The runs that show the land after their last row.
+    lands: usize,
+    /// Those whose land came out wrong.
+    wrong_lands: Vec<String>,
 }
 
 impl Report {
@@ -124,6 +166,15 @@ impl Report {
             frames: 0,
             exact_frames: 0,
             first_differences: BTreeMap::new(),
+            lands: 0,
+            wrong_lands: Vec::new(),
+        }
+    }
+
+    fn add_land(&mut self, run: &str, wrong_pixels: Option<usize>) {
+        self.lands += usize::from(wrong_pixels.is_some());
+        if let Some(pixels) = wrong_pixels.filter(|&pixels| pixels > 0) {
+            self.wrong_lands.push(format!("{run}: {pixels} pixels"));
         }
     }
 
@@ -145,6 +196,13 @@ impl Report {
             "{:?}: {} of {} frames exact, {} of {} runs exact",
             self.mode, self.exact_frames, self.frames, self.exact_runs, self.runs
         );
+        if self.lands > 0 {
+            let exact = self.lands - self.wrong_lands.len();
+            println!("  land after the run: {exact} of {} exact", self.lands);
+        }
+        for run in self.wrong_lands.iter().take(EXAMPLES_PER_KIND) {
+            println!("       {run}");
+        }
         let mut kinds: Vec<_> = self.first_differences.iter().collect();
         kinds.sort_by_key(|(_, runs)| std::cmp::Reverse(runs.len()));
         for (kind, runs) in kinds {

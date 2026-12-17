@@ -103,11 +103,9 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         let team = case.teams[number];
         let mut character = Character { team, ..row.character(case.water_dampings[number])? };
         let known = world.characters().nth(number);
-        // No column tells how far a shot has got, how long a character has been dying, when it last
-        // moved its aim, or whether it has used a weapon on the rope. A run does not start there, so
-        // the frame before knows.
+        // No column tells how far a shot has got, how long a character has been dying, or when it last
+        // moved its aim. A run does not start there, so the frame before knows.
         if let Some(known) = known {
-            character.rope.weapon_used = known.rope.weapon_used;
             character.aim_pauses = known.aim_pauses;
             character.shot_weapon = known.shot_weapon;
             character.about_to_shoot = known.about_to_shoot;
@@ -131,7 +129,9 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
     let whole_row = Row { columns: &case.columns, values, prefix: "" };
     world.frame = whole_row.number("frame")?;
     let known: Vec<Grave> = world.bodies.graves().cloned().collect();
-    let graves = whole_row.graves(&known, case.teams[unexpected_dead.unwrap_or(0)])?;
+    let team_of_dead = case.teams[unexpected_dead.unwrap_or(0)];
+    let team_of_new = |number| case.grave_teams.get(number).copied().flatten();
+    let graves = whole_row.graves(&known, |number| team_of_new(number).unwrap_or(team_of_dead))?;
     let last_seen = graves.iter().map(|grave| grave.number + 1).max().unwrap_or(0);
     let made = world.bodies.graves_made().max(last_seen);
     world.bodies =
@@ -235,10 +235,12 @@ mod tests {
             prefixes: vec![String::new()],
             water_dampings: vec![Character::USUAL_WATER_DAMPING],
             teams: vec![0],
+            grave_teams: Vec::new(),
             other_weapons: vec![other_weapon],
             rows,
             rules: Rules::default(),
             land: Land::empty(300, 200).with_window(0, 0, 300, solid),
+            land_after: None,
         };
         let wanted_of = |row: &Vec<String>| {
             let value_of = |name| {
@@ -457,7 +459,7 @@ mod tests {
             let (mut columns, mut values) = (Vec::new(), Vec::new());
             fill_in(&[grave, text], &mut columns, &mut values);
             let row = Row { columns: &columns, values: &values, prefix: "" };
-            (row.grave_places().unwrap(), row.graves(&[], 0).unwrap()[0].list_position)
+            (row.grave_places().unwrap(), row.graves(&[], |_| 0).unwrap()[0].list_position)
         };
         assert_eq!(places("g0_list_index 5"), (vec![(0, 5)], 5));
         assert_eq!(places(""), (vec![], 0));
@@ -468,6 +470,17 @@ mod tests {
         bodies.set_grave_place(0, 5);
         let moved = Grave { list_position: 5, ..lying };
         assert_eq!(bodies.graves().collect::<Vec<_>>(), [&moved]);
+    }
+
+    #[test]
+    fn only_a_grave_that_nobody_expected_asks_for_its_team() {
+        let two_graves = "g0_x 6553600 g0_y 3276800 g0_vy 0 g1_x 6553600 g1_y 3276800 g1_vy 0";
+        let (mut columns, mut values) = (Vec::new(), Vec::new());
+        fill_in(&[two_graves], &mut columns, &mut values);
+        let row = Row { columns: &columns, values: &values, prefix: "" };
+        let known = Grave { team: 3, ..Grave::rising_from(Vector::ZERO, 0) };
+        let graves = row.graves(&[known], |number| number + 1).unwrap();
+        assert_eq!([graves[0].team, graves[1].team], [3, 2]);
     }
 
     #[test]

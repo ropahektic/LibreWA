@@ -44,13 +44,11 @@ pub fn press_trigger(
         }
         // The swing or the jump goes on as if nothing had happened, and so does its clock.
         (Rope, None) => {
-            character.rope.weapon_used = true;
             character.power = power_from_rope(character);
             Some(shot_from_rope(character))
         }
         // The specs do not say yet which other weapons can be used on the rope, or what they do.
         (Rope, Some(weapon)) => {
-            character.rope.weapon_used = true;
             character.power = weapon.power;
             None
         }
@@ -404,6 +402,17 @@ mod tests {
         world
     }
 
+    /// Some other weapon than the bazooka. Nothing flies off when it is used.
+    const DESCRIBED: OtherWeapon = OtherWeapon {
+        lowest_aim: GroundAim::STRAIGHT_DOWN,
+        highest_aim: GroundAim::STRAIGHT_UP,
+        aim_step: AimStep::Still,
+        is_charged: false,
+        power: Fixed::from_units(3276),
+        rows_after_shot: 6,
+        works_in_jump: false,
+    };
+
     fn use_on_rope(world: World, weapon: Weapon) -> World {
         let mut orders = orders(press());
         orders[0].situation.weapon = weapon;
@@ -418,15 +427,6 @@ mod tests {
 
     #[test]
     fn a_use_from_the_rope_only_sets_the_power_of_the_character() {
-        let described = OtherWeapon {
-            lowest_aim: GroundAim::STRAIGHT_DOWN,
-            highest_aim: GroundAim::STRAIGHT_UP,
-            aim_step: AimStep::Still,
-            is_charged: false,
-            power: Fixed::from_units(3276),
-            rows_after_shot: 6,
-            works_in_jump: false,
-        };
         // The power follows from the speed after the physics pass of the same frame.
         let swinging = || {
             let mut world = on_the_rope();
@@ -439,7 +439,7 @@ mod tests {
         let from_speed = flown.character(0).velocity.coarse_length().units() / 24;
         assert!(from_speed > 10000);
         for (weapon, power, shots) in
-            [(Weapon::Bazooka, from_speed, 1), (Weapon::Described(described), 3276, 0)]
+            [(Weapon::Bazooka, from_speed, 1), (Weapon::Described(DESCRIBED), 3276, 0)]
         {
             let used = use_on_rope(swinging(), weapon);
             assert_eq!(used.projectiles().count(), shots);
@@ -447,30 +447,40 @@ mod tests {
             assert_eq!((expected.state, expected.weapon_in_use), (State::Rope, false));
             assert!(expected.rope.chain.is_some());
             expected.power = Fixed::from_units(power);
-            expected.rope.weapon_used = true;
             assert_eq!(*used.character(0), expected);
         }
     }
 
     #[test]
-    fn after_a_use_from_the_rope_fire_does_nothing_for_the_rest_of_the_turn() {
-        let used = use_on_rope(on_the_rope(), Weapon::Bazooka);
-        let pressed = play_without_weapon(used.clone(), press());
-        assert_eq!((pressed.character(0).state, pressed.projectiles().count()), (State::Rope, 1));
-
+    fn after_a_use_from_the_rope_fire_uses_nothing_more_but_still_shoots_the_rope_again() {
         let let_go = Controls { jumps: 1, ..Controls::default() };
-        let shoots_again = |world: World| {
-            let world = play_without_weapon(play_without_weapon(world, let_go), press());
+        for (weapon, shots) in [(Weapon::Bazooka, 1), (Weapon::Described(DESCRIBED), 0)] {
+            let used = use_on_rope(on_the_rope(), weapon);
+            let power = used.character(0).power;
+            let pressed = play_without_weapon(used, press());
+            let presser = pressed.character(0);
+            assert_eq!((presser.state, presser.power), (State::Rope, power));
+            assert!(!presser.rope.shot_flying);
+            assert_eq!(pressed.projectiles().count(), shots);
+
+            let shot = play_without_weapon(play_without_weapon(pressed, let_go), press());
+            assert_eq!(shot.character(0).state, State::RopeFall);
+            assert!(shot.character(0).rope.shot_flying);
+        }
+    }
+
+    #[test]
+    fn roping_goes_on_for_the_rest_of_the_turn_after_a_use_from_the_rope() {
+        let let_go = Controls { jumps: 1, ..Controls::default() };
+        let mut world = use_on_rope(on_the_rope(), Weapon::Described(DESCRIBED));
+        for _ in 0..3 {
+            world = play_without_weapon(world, let_go);
             assert_eq!(world.character(0).state, State::RopeFall);
-            world.character(0).rope.shot_flying
-        };
-        assert!(!shoots_again(used.clone()));
-        // Without such a use, it shoots the rope though no weapon is enabled: recorded often.
-        assert!(shoots_again(on_the_rope()));
-        // The next turn starts afresh.
-        let mut user = used.character(0).clone();
-        let turn_ends = Situation { turn_ends: true, ..Situation::default() };
-        crate::behaviour::react_to_turn(&mut user, &turn_ends, &Rules::default());
-        assert!(!user.rope.weapon_used);
+            world = play_without_weapon(world, press());
+            while world.character(0).rope.shot_flying {
+                world = play_without_weapon(world, Controls::default());
+            }
+            assert_eq!(world.character(0).state, State::Rope);
+        }
     }
 }
