@@ -23,27 +23,35 @@ pub struct Blast {
     pub damage: i32,
     /// How hard it pushes, in percent.
     pub strength: i32,
+    /// How many times the usual damage it does. It also digs and reaches as far as a blast of that
+    /// damage would, but the push at a place only follows from the reach.
+    pub factor: i32,
 }
 
 impl Blast {
     pub fn of_bazooka(center: Vector) -> Blast {
-        Blast { center, damage: 50, strength: 100 }
+        Blast { center, damage: 50, strength: 100, factor: 1 }
     }
 
     /// The end of a character at `position`.
     pub fn of_death(position: Vector) -> Blast {
-        Blast { center: position.offset_pixels(0, 10), damage: 30, strength: 100 }
+        Blast { center: position.offset_pixels(0, 10), damage: 30, strength: 100, factor: 1 }
+    }
+
+    /// What it takes at the center, all told.
+    fn full_damage(&self) -> i32 {
+        self.damage * self.factor
     }
 
     /// How far characters feel it.
     fn reach(&self) -> Fixed {
-        Fixed::from_pixels((self.damage + 2) * 2)
+        Fixed::from_pixels((self.full_damage() + 2) * 2)
     }
 
     /// The radius of the hole, in pixels: near the damage. This odd way to get there is the rule, with
     /// every division rounding down before the next step.
     pub fn hole_radius(&self) -> i32 {
-        self.damage * 15 / 100 * 94 / 15 + 6
+        self.full_damage() * 15 / 100 * 94 / 15 + 6
     }
 
     pub fn dig(&self, land: &mut Land) {
@@ -72,8 +80,8 @@ impl Blast {
         }
     }
 
-    /// The damage at this place, and the push for a body that takes this `share` of it. Where there is
-    /// no damage there is no push.
+    /// The damage at this place before the factor, and the push for a body that takes this `share` of
+    /// it. Where there is no damage there is no push.
     fn effect_at(&self, position: Vector, share: Fixed) -> (i32, Vector) {
         let offset = position - self.center;
         let distance = offset.coarse_length();
@@ -104,7 +112,7 @@ impl Blast {
 
     /// Takes health and breaks off whatever the character was doing.
     fn hurt(&self, character: &mut Character, damage: i32, rules: &Rules) {
-        character.lose_health(damage);
+        character.lose_health(damage * self.factor);
         if character.state == State::Rope {
             lose_hold(character, rules);
         }
@@ -273,7 +281,50 @@ mod tests {
 
     #[test]
     fn the_hole_grows_with_the_damage() {
-        let radius = |damage| Blast { center: Vector::ZERO, damage, strength: 100 }.hole_radius();
+        let radius = |damage| Blast { damage, ..Blast::of_bazooka(Vector::ZERO) }.hole_radius();
         assert_eq!([50, 75, 100].map(radius), [49, 74, 100]);
+    }
+
+    fn doubled() -> Blast {
+        Blast { factor: 2, ..Blast::of_bazooka(Vector::ZERO) }
+    }
+
+    #[test]
+    fn doubled_damage_digs_the_hole_of_twice_the_damage() {
+        // Not 2 * 49.
+        assert_eq!(doubled().hole_radius(), 100);
+    }
+
+    #[test]
+    fn doubled_damage_reaches_further_and_takes_twice_as_much_but_pushes_no_harder() {
+        // 102 pixels are half of the reach of 204: H = 25, of which the character loses two. The
+        // push is 65536 * 25 / 5.
+        let after = hit(doubled(), &standing_away(102));
+        assert_eq!((after.health, after.velocity), (50, vector(327680, 0)));
+        assert_eq!(after.state, State::Tumbling);
+        // At the center there is no way to be pushed, and all of the health goes.
+        let after = hit(doubled(), &standing_away(0));
+        assert_eq!((after.health, after.velocity), (0, Vector::ZERO));
+        // The edge of its reach has moved out from 104 pixels.
+        assert_eq!(hit(doubled(), &standing_away(199)).health, 98);
+        assert_eq!(hit(doubled(), &standing_away(204)), standing_away(204));
+    }
+
+    #[test]
+    fn doubled_damage_cuts_the_rope_and_moves_graves_from_further_away() {
+        let blast = |factor| {
+            let center = hanging().position.offset_pixels(203, -200);
+            Blast { factor, ..Blast::of_bazooka(center) }
+        };
+        assert_eq!(
+            [1, 2].map(|it| hit(blast(it), &hanging()).state),
+            [State::Rope, State::RopeFall]
+        );
+
+        let mut grave = Grave::rising_from(Vector::ZERO.offset_pixels(0, 102), 0);
+        let place = grave.position;
+        let resting = grave.speed_down;
+        Blast { center: place.offset_pixels(0, -102), ..doubled() }.push_grave(&mut grave);
+        assert_eq!((grave.speed_down - resting).units(), 163840);
     }
 }

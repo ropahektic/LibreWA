@@ -5,7 +5,9 @@
 
 use crate::character::State;
 use crate::controls::{Controls, Selection, Weapon};
+use crate::game::Sequel;
 use crate::rules::TurnEndHold;
+use crate::world::FRAMES_TO_SETTLE;
 
 /// Whether the rope still holds when the turn becomes paused. Only letting go, with
 /// [`TurnEndHold::Nobody`], is recorded.
@@ -42,17 +44,34 @@ pub(crate) fn was_last_shot(_weapon: Weapon) -> bool {
     true
 }
 
-/// Whether using this weapon ends the attack part of the turn, so that the retreat follows. All weapons
-/// that do damage end it. Nobody says which of the described ones do none.
-pub(crate) fn leads_to_retreat(weapon: Weapon) -> bool {
-    !matches!(weapon, Weapon::None | Weapon::Rope)
+/// What follows the use of a weapon for which the settings say nothing. All weapons that do damage end
+/// the attack part of the turn. Nobody says which of the described ones do none, nor how long a retreat
+/// any weapon has of its own.
+pub(crate) fn usual_sequel(weapon: Weapon) -> Sequel {
+    match weapon {
+        Weapon::None | Weapon::Rope => Sequel::TurnGoesOn,
+        _ => Sequel::Retreat { at_least: 0 },
+    }
 }
+
+/// Whether a weapon without a retreat pauses the turn in the frame of its use, as the end of a retreat
+/// does. The turn ends one frame later in any case. This matters to whoever is on the rope.
+pub(crate) const USE_WITHOUT_RETREAT_PAUSES: bool = true;
 
 /// Whether the player can still take another weapon in hand during the retreat.
 pub(crate) const SELECTS_COUNT_IN_RETREAT: bool = false;
 
-/// Whether somebody of the team in play still holds up the end of the turn, once the retreat is over.
-/// All recorded turns end in the next frame, also for those who walk, jump or fall by then.
-pub(crate) fn holds_up_turn_end(weapon_in_use: bool) -> bool {
-    weapon_in_use
+/// How long the world takes to settle after the end of a turn in which nothing moves any more. Which of
+/// the two shorter times goes first if both apply is not said.
+pub(crate) fn frames_after_turn(
+    somebody_never_played: bool,
+    somebody_stands_after_turn: bool,
+) -> i32 {
+    if somebody_never_played {
+        FRAMES_TO_SETTLE
+    } else if somebody_stands_after_turn {
+        36
+    } else {
+        100
+    }
 }

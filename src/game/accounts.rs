@@ -1,9 +1,12 @@
 //! What a turn leaves to deal with once the world is still: damage that is not shown yet, and characters
 //! without health that have yet to die.
 //!
-//! Rules: specs/09-turn.md, "Still"; who dies first in 08.
+//! Rules: specs/09-turn.md, part 4; who dies first in 08.
 
 use crate::world::World;
+
+/// For so long everybody can look at what the damage was. Nothing shortens it.
+const FRAMES_OF_DISPLAY: i32 = 100;
 
 /// What was dealt with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,12 +47,13 @@ impl Accounts {
         self.shown_health != health_of_all(world) || world.next_to_die().is_some()
     }
 
-    /// Takes one step: all damage at once, then one death after the other. A death makes the world busy
-    /// again, so the next step has to wait until it is over.
-    pub fn settle_next(&mut self, world: &World) -> Work {
+    /// Takes one step: all damage at once, then one death after the other. Each of them keeps the world
+    /// busy, so that the next step has to wait until it is over.
+    pub fn settle_next(&mut self, world: &mut World) -> Work {
         let health = health_of_all(world);
         if self.shown_health != health {
             self.shown_health = health;
+            world.hold_for(FRAMES_OF_DISPLAY);
             return Work::Damage;
         }
         self.next_death = world.next_to_die();

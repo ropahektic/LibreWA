@@ -29,6 +29,8 @@ pub struct Rules {
     pub kill_row: i32,
     /// How many points a hard fall takes; 0 turns fall damage off.
     pub fall_damage: i32,
+    /// How many times the usual health every loss takes: 2 while a team has doubled the damage.
+    pub damage_factor: i32,
     /// A jumper needs ground right below to land, so it cannot land on the side of a corner.
     pub landing_needs_support: bool,
     /// Hitting the head turns a tumble into a slide, or back, like any other contact.
@@ -95,6 +97,7 @@ impl Default for Rules {
             water_row: i32::MAX,
             kill_row: i32::MAX,
             fall_damage: 50,
+            damage_factor: 1,
             landing_needs_support: true,
             head_contact_changes_tumble: false,
             fast_contact_tumbles: true,

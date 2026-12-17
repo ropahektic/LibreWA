@@ -26,9 +26,9 @@ A `World` and one `Orders` per character go in, and the next `World` comes out. 
    go off. Then every character does what its state calls for: walk, aim, charge, get up, die.
 
 A `World` knows nothing of turns. A `Game` (`src/game/`) stands around it: it tells every character in
-each frame what it may do, and decides from what came of it when a turn starts, pauses and ends and who
-is next. What the specs leave open about that is in `src/unrecorded.rs`, one small answer each. The page
-does not use `Game` yet; its practice without turns is `src/session/`.
+each frame what it may do, and decides from what came of it when a turn starts, pauses and ends, who is
+next, and when the game is over. What the specs leave open about that is in `src/unrecorded.rs`, one small
+answer each. The page does not use `Game` yet; its practice without turns is `src/session/`.
 
 The order matters everywhere. Swapping two steps that look independent usually breaks some case.
 

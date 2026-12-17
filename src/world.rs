@@ -13,7 +13,7 @@ use crate::projectile::{Fate, Projectile};
 use crate::rules::Rules;
 
 /// The world is settled once nothing has happened in it for this many frames.
-const FRAMES_TO_SETTLE: i32 = 12;
+pub(crate) const FRAMES_TO_SETTLE: i32 = 12;
 
 /// The whole state of a game. The next state depends on this and on the players' orders, and on
 /// nothing else.
@@ -24,7 +24,8 @@ pub struct World {
     pub rules: Rules,
     pub land: Land,
     pub bodies: Bodies,
-    /// How many frames the world still needs to settle if nothing happens in them.
+    /// How many frames the world still needs to settle if nothing happens in them. Below 0 it is a
+    /// hold: as many frames that nothing can shorten.
     pub unrest: i32,
     /// What went off in the latest frame. Nothing in the game depends on it: it is for those who
     /// watch.
@@ -71,6 +72,16 @@ impl World {
         self.unrest == 0
     }
 
+    /// Lets the world settle in this many frames, or 12 after whatever still happens in it.
+    pub fn settle_in(&mut self, frames: i32) {
+        self.unrest = frames;
+    }
+
+    /// Keeps the world from settling for this many frames, whatever happens in it.
+    pub fn hold_for(&mut self, frames: i32) {
+        self.unrest = -frames;
+    }
+
     /// The character without health that is the next to die, now or once the world has settled: the
     /// leftmost one.
     pub fn next_to_die(&self) -> Option<usize> {
@@ -92,7 +103,7 @@ impl World {
     /// The first half of a frame: everything moves, one body after the other. Keys pressed in this
     /// frame play no part yet; only who has the turn does.
     pub fn after_flight(mut self, orders: &[Orders]) -> World {
-        self.unrest = (self.unrest - 1).max(0);
+        self.unrest -= self.unrest.signum();
         for (character, orders) in self.bodies.characters.iter_mut().zip(orders) {
             character.aim_pauses.run_down();
             if orders.situation.idling_restarts {
@@ -183,7 +194,7 @@ impl World {
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &bystanders, &scene);
         if character.is_active() {
-            self.unrest = FRAMES_TO_SETTLE;
+            stir(&mut self.unrest);
         }
         self.bodies.regroup(number);
         match deed {
@@ -213,7 +224,7 @@ impl World {
                 continue;
             }
             if grave.is_moving() {
-                self.unrest = FRAMES_TO_SETTLE;
+                stir(&mut self.unrest);
             }
             if !grave.act(&self.rules) {
                 *body = Body::Empty;
@@ -228,7 +239,7 @@ impl World {
             let Body::Projectile(projectile) = &mut self.bodies.list[index] else {
                 continue;
             };
-            self.unrest = FRAMES_TO_SETTLE;
+            stir(&mut self.unrest);
             match projectile.act(&self.land, &self.rules) {
                 Fate::FliesOn => {}
                 Fate::Sinks => self.bodies.list[index] = Body::Empty,
@@ -241,6 +252,7 @@ impl World {
     }
 
     fn set_off(&mut self, blast: Blast) {
+        let blast = Blast { factor: self.rules.damage_factor, ..blast };
         blast.dig(&mut self.land);
         for number in self.bodies.acting() {
             blast.hit(&mut self.bodies.characters[number], &self.rules);
@@ -248,6 +260,14 @@ impl World {
         }
         self.bodies.graves_mut().for_each(|grave| blast.push_grave(grave));
         self.blasts.push(blast);
+    }
+}
+
+/// Something happens, and the world has to settle anew, even if it had longer to go. Only a hold goes
+/// on first, until no more than that time is left of it.
+fn stir(unrest: &mut i32) {
+    if *unrest >= -FRAMES_TO_SETTLE {
+        *unrest = FRAMES_TO_SETTLE;
     }
 }
 
@@ -420,6 +440,50 @@ mod tests {
         let jump = fresh.advance(&press(Controls { jumps: 1, ..Controls::default() }));
         assert_eq!(jump.unrest, 12);
         assert_eq!(wait(jump), 12);
+    }
+
+    /// The count after so many frames, with the only character jumping in the last of them or not.
+    fn unrest_after(mut world: World, frames: i32, jumps_at_last: bool) -> i32 {
+        for frame in 1..=frames {
+            let jumps = (jumps_at_last && frame == frames).into();
+            world = world.advance(&press(Controls { jumps, ..Controls::default() }));
+        }
+        world.unrest
+    }
+
+    #[test]
+    fn whatever_happens_cuts_a_long_settling_short() {
+        let mut world = world_with(flat_floor(), standing_at(100));
+        world.settle_in(100);
+        assert_eq!(unrest_after(world.clone(), 99, false), 1);
+        assert_eq!(unrest_after(world.clone(), 100, false), 0);
+        assert_eq!(unrest_after(world, 10, true), 12);
+    }
+
+    #[test]
+    fn nothing_shortens_a_hold_until_its_last_12_frames() {
+        let mut world = world_with(flat_floor(), standing_at(100));
+        world.hold_for(100);
+        assert!(!world.is_settled());
+        assert_eq!(unrest_after(world.clone(), 99, false), -1);
+        assert_eq!(unrest_after(world.clone(), 100, false), 0);
+        assert_eq!(unrest_after(world.clone(), 87, true), -13);
+        assert_eq!(unrest_after(world, 88, true), 12);
+    }
+
+    #[test]
+    fn every_blast_is_as_strong_as_the_rules_of_the_moment_say() {
+        let mut world = world_with(flat_floor(), standing_at(100));
+        world.rules.damage_factor = 2;
+        // The blast of a death, 8 pixels away with a reach of (2 * 30 + 2) * 2 = 124: H = 28.
+        world.set_off(Blast {
+            center: standing_at(108).position,
+            damage: 30,
+            strength: 100,
+            factor: 1,
+        });
+        assert_eq!(world.character(0).health, 100 - 2 * 28);
+        assert_eq!(world.blasts[0].hole_radius(), 62);
     }
 
     #[test]
@@ -624,7 +688,7 @@ mod tests {
         let world = world.advance(&orders);
         assert_eq!(
             world.blasts,
-            [Blast { center: place.offset_pixels(0, 10), damage: 30, strength: 100 }]
+            [Blast { center: place.offset_pixels(0, 10), damage: 30, strength: 100, factor: 1 }]
         );
         assert!(!world.bodies.is_present(1));
         assert!([0, 2].iter().all(|&number| world.character(number).health < 100));

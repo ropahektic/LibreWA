@@ -184,7 +184,8 @@ fn hurt_by_fall(character: &mut Character, scene: &Scene) {
     let excess = character.velocity.y.abs() - harmless;
     if character.fall_hurt != 0 {
         let cost = Fixed::from_units(character.fall_hurt).scaled_by(excess).units();
-        character.lose_health(cost.div_euclid(SPEED_PER_HEALTH_POINT) + 1);
+        let damage = cost.div_euclid(SPEED_PER_HEALTH_POINT) + 1;
+        character.lose_health(damage * scene.rules.damage_factor);
     }
 }
 
@@ -296,8 +297,12 @@ mod tests {
     }
 
     fn touch(character: &mut Character, face: Face, land: &Land) {
+        touch_under(&Rules::default(), character, face, land);
+    }
+
+    fn touch_under(rules: &Rules, character: &mut Character, face: Face, land: &Land) {
         let obstacles = Obstacles::from(character.position, land, &[]);
-        let scene = Scene { frame: 100, land, rules: &Rules::default() };
+        let scene = Scene { frame: 100, land, rules };
         respond(character, face, &mut Around { obstacles, scene: &scene, blows: Vec::new() });
     }
 
@@ -379,8 +384,15 @@ mod tests {
             18
         );
 
+        let before = faller.clone();
         touch(&mut faller, Face::Bottom, &flat_floor());
         assert_eq!((faller.state, faller.velocity), (State::Sliding, vector(82561, 0)));
+
+        // While damage is doubled, the 6 points are 12.
+        let mut faller = before;
+        let rules = Rules { damage_factor: 2, ..Rules::default() };
+        touch_under(&rules, &mut faller, Face::Bottom, &flat_floor());
+        assert_eq!((faller.health, faller.velocity), (6, vector(82561, 0)));
     }
 
     #[test]

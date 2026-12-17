@@ -1,7 +1,7 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g and 2a are exact,
-and all of 2b-settle but b020, b118, b217, b277, b459 and b512.
+and all of 2b-settle but b118, b277 and b459, which differ in the aim.
 
 ## Open
 
@@ -19,28 +19,24 @@ Milestone 2. The code does what is written here until it is answered:
 The turn (09). What 09 itself calls open or not recorded is in `src/unrecorded.rs`, with what the code does
 meanwhile. Beyond that:
 
-85. **A select that ends the start wait** (09, parts 2 and 5; 03, "Weapon select"): it comes after the turn
-    start and acts, so it should raise the weapon at once. In b020 (row 21665), b217 (4599) and b512 (10325)
-    the weapon is taken and the idle count is 1, but the character stays standing though `weapon_raised` is 1.
-    In b217 it raises the weapon only at idle count 25. These are all recorded turn starts by a select. The
-    code follows 09 and raises it.
-86. **How long the work in still frames takes** (09, part 4): taking the damage off, the gap before and
-    between deaths, and what comes before the next start wait. The code does one thing in each still frame:
-    all damage, then one death, then the end of the pause or the next start wait.
-87. **"The team's characters are settled" at the retreat's end** (09, part 2): all 55 recorded ends come in the
-    frame after the pause, also for characters in falling (16), jumping, crouch, landing and walking. So it
-    is not the still window. The code waits only for a weapon in use in the team.
-88. **The weapon after a turn start by a key** (09, part 2): only a start by itself brings the team's last
-    weapon back. The code leaves the character without one until it selects.
-89. **Settings without a header key**: the turn time, the retreat time and the option that keeps the turn when
-    hurt. And does every weapon have the same retreat time?
-90. **Effects and events between turns** (09, parts 1 and 2b): what doubled damage doubles (07 has no rule; the
-    blast's damage also sets its reach, hole and push), when a team's mark goes away, how the wind is
-    drawn, and when objects drop and the water rises. The code has only the halved gravity, whose mark ends
-    with the turn, and takes the wind from outside. And when is a game over?
-91. **A select in the frame in which the turn ends** (03: it acts on nobody): the turn logic decides on the end
-    only after the step, when the select has acted. In a case the code knows the end beforehand. In a game it
-    lets the select act, and the end of the turn then puts the weapon away.
+92. **The turn end of a weapon without a retreat** (09, part 6): "the turn ends one frame after the use", but
+    these are also recorded as retreats of one frame, and a retreat's end takes two frames, a pause and then
+    the end. The code pauses the turn in the frame of the use and ends it in the next. It matters to whoever
+    is on the rope.
+93. **The short settling times after a turn** (09, part 4): 36 while somebody is in standing_b, 12 while
+    somebody has not had a turn yet. Which one holds if both apply (the code: 12), and does somebody
+    without health that never had a turn count (the code: yes, while it is in the world)?
+94. **How fast the shown health counts down** (09, part 4): the world is active meanwhile, which may be why
+    some displays last longer than 100 frames. The code takes all of it off at once, so that only the hold
+    of 100 frames counts.
+95. **Giving up** (09, parts 1 and 6): a team that gives up loses its turn, and a surrender ends the game. Is
+    that the same thing, and what if two other sides are left? In the code the first ends the turn, and
+    whoever runs the game calls it off.
+96. **A use in rope_fall** (09, part 2): 27 of the 52 falls of `weapons_on` came in rope_fall. 06 has the fire
+    key only shoot the rope again there. Does another weapon in hand go off instead, and does the
+    least retreat after a use from the rope hold for it? The code only shoots the rope.
+97. **Objects that drop in and rising water** (09, parts 4 and 6): when they come is clear, but not what they
+    do: which objects, where and how they fall, how far and how fast the water rises. The code has neither.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -146,8 +142,20 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 82. **The idle count in the frame in which a turn starts**: 09, part 2, "Turn start". A key starts the turn
     before the step (1), the wait's own time after it (0). For what is left see 85.
 83. **When a grave of nobody in the run acts**: 05, `g<k>_team`. Any place gives the same rows.
-84. **When low gravity ends**: 09, part 2b, with the first death after the turn at the latest. b459 will get
-    the column `gravity_now`, which the code reads where a case has it. Until then 88 rows of g2 differ.
+84. **When low gravity ends**: 09, part 2b, with the first death after the turn at the latest. b424 and b459 have
+    the column `gravity_now`, and the grave of b459 is exact.
+85. **What raises the weapon at a turn start**: 03, "The game's own selects only take the weapon", and 09, part 2,
+    "The weapon at the turn start". Only idling does.
+86. **How long the work in still frames takes**: 09, part 4, "One step per still frame, and how long each holds".
+    For what is left see 94.
+87. **The test at the retreat's end**: 09, part 2, "The retreat's end". Only projectiles in flight hold it up.
+88. **The weapon after a turn start by a key**: 09, part 2, "The weapon at the turn start". It is the last one of
+    the character itself, after any start.
+89. **Settings without a header key**: 09, part 6, "Header keys". The cases do not carry them yet. The retreat
+    differs by weapon; see also 92.
+90. **Effects and events between turns**: 09, part 6. For objects and water see 97.
+91. **A select in the frame in which the turn ends**: 09, the end of part 6. It acts, and then the end puts the
+    weapon away. No row names such a weapon, so a case with one is refused.
 79. **A wide aim step whose key still waits**: 05, `o<j>_aim_step`. The key still puts a standing or walking
     character in aiming, with the rounding of an entry, only without the step. Not recorded.
 80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,
