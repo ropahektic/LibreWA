@@ -16,6 +16,7 @@ use crate::rope::keys::let_go;
 use crate::rope::shot::fire;
 use crate::rules::Rules;
 use crate::twin_gun;
+use crate::vector::Vector;
 use crate::weapon_record::{self, Throw, WeaponRecord};
 use select::select_weapon;
 
@@ -36,6 +37,10 @@ pub struct Controls {
     /// How often the jump key was pressed. Twice is not the same as once.
     pub jumps: u32,
     pub back_jumps: u32,
+    /// The point that the player puts down for a tool that needs one, in whole pixels.
+    pub target: Option<Vector>,
+    /// Which way a beam will lie, if the player turns it: the number of its picture.
+    pub beam_picture: Option<usize>,
 }
 
 impl Controls {
@@ -52,6 +57,8 @@ impl Controls {
         fire_release: false,
         jumps: 0,
         back_jumps: 0,
+        target: None,
+        beam_picture: None,
     };
 
     /// The direction held. Holding both is like holding neither.
@@ -88,6 +95,12 @@ pub enum Weapon {
     Thrown(&'static WeaponRecord),
     TwinGun,
     Arrow,
+    /// Lets the team go on with another of its characters.
+    PickCharacter,
+    /// Takes the character to a place that the player has put down.
+    JumpTo,
+    /// Makes a piece of land.
+    Beam,
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
     /// Any other weapon, as far as somebody describes it.
@@ -158,6 +171,9 @@ pub struct Situation {
     /// The selected weapon is one that a character with nothing to do holds up.
     pub weapon_raised_when_idle: bool,
     pub weapons_enabled: bool,
+    /// The weapon needs a place that the player has put down, and there is no good one. The fire key then
+    /// begins no use.
+    pub has_no_target: bool,
     /// Set when the rope is not simulated but somebody else says whether a shot is flying, as
     /// recorded runs without rope data do. The fire key then does nothing to the rope.
     pub recorded_shot: Option<bool>,
@@ -295,8 +311,6 @@ fn prepare_jump(character: &mut Character, kind: JumpKind, controls: &Controls) 
 mod tests {
     use super::*;
     use crate::character::{Clock, ClockKind};
-
-    use crate::vector::Vector;
 
     const JUMP: Controls = Controls { jumps: 1, ..NOTHING };
     const BACK_JUMP: Controls = Controls { back_jumps: 1, ..NOTHING };

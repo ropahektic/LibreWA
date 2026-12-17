@@ -82,6 +82,7 @@ impl Game {
             shot: None,
             is_between_shots: false,
             is_skipping: false,
+            is_picking: false,
             teams: teams.collect(),
             careers: careers.collect(),
             full_gravity: interlude.full_gravity,

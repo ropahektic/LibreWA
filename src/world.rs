@@ -14,6 +14,7 @@ use crate::launcher::Shot;
 use crate::projectile::{Fate, Projectile};
 use crate::random::Random;
 use crate::rules::Rules;
+use crate::tools;
 use crate::twin_gun::{self, first_in_line, Impact};
 use crate::unrecorded::{leave_arrow_in_land, FRAME_OF_DEATH_DRAW};
 use crate::vector::Vector;
@@ -232,6 +233,7 @@ impl World {
 
     /// One character does what its pressed keys ask for.
     fn obey(&mut self, number: usize, orders: &mut Orders) {
+        self.take_target(number, orders);
         let character = &mut self.bodies.characters[number];
         let was_using_weapon = character.state.is_using_weapon();
         let fired = controls::obey(character, orders, &self.rules);
@@ -248,6 +250,23 @@ impl World {
         if fired.used_weapon {
             self.used_at_once.push(number);
         }
+    }
+
+    /// The player puts down the place that a tool needs, before the fire key asks for it.
+    fn take_target(&mut self, number: usize, orders: &mut Orders) {
+        let Orders { controls, situation } = orders;
+        if !situation.has_turn {
+            return;
+        }
+        let weapon = situation.selection.map_or(situation.weapon, |selection| selection.weapon);
+        let character = &mut self.bodies.characters[number];
+        character.beam_picture = controls.beam_picture.unwrap_or(character.beam_picture);
+        if let Some(point) = controls.target {
+            character.target = tools::target_at(point, weapon, &self.land, &self.rules);
+        }
+        let character = &self.bodies.characters[number];
+        situation.has_no_target = controls.fire
+            && !tools::accepts_target(weapon, character, &self.bodies, &self.land, &self.rules);
     }
 
     /// One character does what its state calls for, and the world sees to what comes of it.
@@ -272,6 +291,10 @@ impl World {
             }
             Some(Deed::Shoots(Shot::Line(direction))) => self.shoot_line(number, direction),
             Some(Deed::Shoots(Shot::Arrow(direction))) => self.shoot_arrow(number, direction),
+            Some(Deed::LaysBeam) => {
+                let character = &mut self.bodies.characters[number];
+                tools::lay_beam(character, &mut self.land, &self.rules);
+            }
             Some(Deed::Dies) => self.end_life(number),
             Some(Deed::Sinks) => self.bodies.remove_character(number),
             None => {}

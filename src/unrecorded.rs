@@ -39,7 +39,8 @@ pub(crate) fn is_key(controls: &Controls, selection: Option<&Selection>) -> bool
 /// any weapon has of its own.
 pub(crate) fn usual_sequel(weapon: Weapon) -> Sequel {
     match weapon {
-        Weapon::None | Weapon::Rope => Sequel::TurnGoesOn,
+        Weapon::None | Weapon::Rope | Weapon::PickCharacter => Sequel::TurnGoesOn,
+        Weapon::JumpTo => Sequel::TurnEnds,
         _ => Sequel::Retreat { at_least: 0 },
     }
 }
@@ -87,4 +88,10 @@ pub(crate) fn turned_arrow(_velocity: Vector) -> &'static Outline {
 /// it is the one pixel that it was in.
 pub(crate) fn leave_arrow_in_land(place: Vector, land: &mut Land) {
     land.fill(place.x.pixel(), place.y.pixel());
+}
+
+/// Where a jump to another place leads if the player puts down this point. The spec says that it is moved
+/// to a free place near by, but not how that is found. Until it does, only the point itself will do.
+pub(crate) fn free_place_near(point: Vector, land: &Land) -> Option<Vector> {
+    (!land.blocks(point)).then_some(point)
 }

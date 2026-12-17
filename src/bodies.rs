@@ -7,6 +7,7 @@ use crate::arrow::Arrow;
 use crate::character::{Character, Group};
 use crate::grave::Grave;
 use crate::obstacles::Bystander;
+use crate::outline::{Outline, CHARACTER, GRAVE, PIXEL, PROJECTILE};
 use crate::projectile::Projectile;
 use crate::vector::Vector;
 
@@ -225,6 +226,18 @@ impl Bodies {
         self.order.iter().filter_map(|body| match body {
             Body::Arrow(arrow) => Some(arrow),
             _ => None,
+        })
+    }
+
+    /// Whether anybody or anything is at this pixel.
+    pub(crate) fn cover(&self, pixel: Vector) -> bool {
+        let covers = |outline: &Outline, position: Vector| PIXEL.meets(pixel, outline, position);
+        self.order.iter().any(|body| match body {
+            Body::Character(number) => covers(&CHARACTER, self.characters[*number].position),
+            Body::Projectile(projectile) => covers(&PROJECTILE, projectile.position),
+            Body::Arrow(arrow) => covers(&PIXEL, arrow.position),
+            Body::Grave(grave) => covers(&GRAVE, grave.position),
+            Body::Unknown | Body::Empty => false,
         })
     }
 

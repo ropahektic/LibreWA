@@ -13,6 +13,7 @@ use crate::obstacles::Bystander;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
 use crate::rules::{Rules, TurnEndHold};
+use crate::tools;
 use crate::unrecorded::{rope_outlasts_pause, rope_outlasts_turn};
 use crate::walking::walk;
 use crate::world::Scene;
@@ -31,6 +32,8 @@ const HARD_LANDING_IS_OVER: Fixed = Fixed::from_units(44136);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Deed {
     Shoots(Shot),
+    /// It lays the beam that it has in hand.
+    LaysBeam,
     /// It goes off, and is gone.
     Dies,
     /// It is gone in the water, without a blast or a grave.
@@ -57,7 +60,7 @@ pub fn act(
     drown_in_water(character, scene.rules);
     lose_control_when_falling_fast(character, scene);
     follow_direction_keys(character, orders, bystanders, scene);
-    let deed = take_time(character);
+    let deed = take_time(character, scene);
     move_on_to_next_state(character, &orders.situation);
     react_to_moving_or_stopping(character);
     if character.state == State::Rope {
@@ -83,13 +86,23 @@ fn drown_in_water(character: &mut Character, rules: &Rules) {
 }
 
 /// Shooting and dying take their frames, whatever the player does.
-fn take_time(character: &mut Character) -> Option<Deed> {
+fn take_time(character: &mut Character, scene: &Scene) -> Option<Deed> {
     match character.state {
         State::Charging => {
             launcher::charge(character);
             None
         }
+        State::Firing
+            if character.shot_weapon == Weapon::JumpTo && character.wait_before_shot == 0 =>
+        {
+            tools::begin_jump(character, scene.land, scene.rules);
+            None
+        }
         State::Firing => launcher::fire(character).map(Deed::Shoots),
+        State::JumpingTo => {
+            tools::jump_on(character);
+            None
+        }
         State::AfterShot => {
             if character.wait_after_shot > 0 {
                 character.wait_after_shot -= 1;
@@ -104,6 +117,9 @@ fn take_time(character: &mut Character) -> Option<Deed> {
                 character.enter(State::Aiming);
             } else {
                 character.stand();
+                if character.shot_weapon == Weapon::Beam {
+                    return Some(Deed::LaysBeam);
+                }
             }
             None
         }
@@ -294,6 +310,7 @@ fn react_to_moving_or_stopping(character: &mut Character) {
             }
         }
         Crouch | Landing | GettingUp | RopeShot | Charging | Firing | AfterShot | ShotDone
+        | JumpingTo
             if moving =>
         {
             character.enter(Falling)

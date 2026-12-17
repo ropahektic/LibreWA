@@ -4,6 +4,7 @@
 
 use crate::aim::GroundAim;
 use crate::fixed::Fixed;
+use crate::tools::BeamPicture;
 
 /// The settings that shape movement. [`Rules::default`] is an endless map with the standard
 /// settings: its sides and its water are far away.
@@ -39,6 +40,11 @@ pub struct Rules {
     pub fast_contact_tumbles: bool,
     /// A new walk in the same direction has to wait until a steady walk would have come as far.
     pub walks_need_a_pause: bool,
+    /// How far from a character the middle of its beam may be, in pixels across and down together. 0
+    /// means anywhere.
+    pub beam_range: i32,
+    /// The shapes of all beams, by their numbers.
+    pub beam_pictures: Vec<BeamPicture>,
     /// The sides of the map. Only the rope cares about them.
     pub map_left: Fixed,
     pub map_right: Fixed,
@@ -113,6 +119,8 @@ impl Default for Rules {
             head_contact_changes_tumble: false,
             fast_contact_tumbles: true,
             walks_need_a_pause: false,
+            beam_range: 0,
+            beam_pictures: Vec::new(),
             map_left: Fixed::from_pixels(-16384),
             map_right: Fixed::from_pixels(16384),
             rope: RopeRules::default(),

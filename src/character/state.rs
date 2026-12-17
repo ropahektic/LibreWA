@@ -42,6 +42,8 @@ pub enum State {
     AfterShot,
     /// The frame after that, before the character is free again.
     ShotDone,
+    /// On the way to a place that the player has put down.
+    JumpingTo,
     /// Thrown by a blast.
     Blown,
     /// Thrown back by the water after skipping off it. In all else this is like [`State::Blown`].
@@ -55,7 +57,7 @@ pub enum State {
 }
 
 impl State {
-    const NAMES: [(State, &'static str); 24] = [
+    const NAMES: [(State, &'static str); 25] = [
         (State::Standing, "standing"),
         (State::Waiting, "waiting"),
         (State::Aiming, "aiming"),
@@ -75,6 +77,7 @@ impl State {
         (State::Firing, "firing"),
         (State::AfterShot, "after_shot"),
         (State::ShotDone, "shot_done"),
+        (State::JumpingTo, "jumping_to"),
         (State::Blown, "blown"),
         (State::Skimmed, "skimmed"),
         (State::Dying, "dying"),
@@ -104,7 +107,7 @@ impl State {
             Standing | Waiting | Aiming | Walking | StopPause | Crouch | Landing => Group::Solid,
             Falling | Sliding | Tumbling | Blown | Skimmed => Group::Flying,
             GettingUp | Dying | Drowning => Group::Flying,
-            RopeShot | Charging | Firing | AfterShot | ShotDone => Group::Flying,
+            RopeShot | Charging | Firing | AfterShot | ShotDone | JumpingTo => Group::Flying,
             Jumping => Group::Jumping,
             Rope | RopeFall => Group::Roping,
             Other => Group::Other,
@@ -124,7 +127,7 @@ impl State {
     /// Standing still for a shot, from the key that begins it until it is over.
     pub(crate) fn is_shooting(self) -> bool {
         use State::*;
-        matches!(self, RopeShot | Charging | Firing | AfterShot | ShotDone)
+        matches!(self, RopeShot | Charging | Firing | AfterShot | ShotDone | JumpingTo)
     }
 }
 

@@ -101,6 +101,7 @@ pub fn input_of_frame(
         controls: row_of(player).controls()?,
         selection: if selects { weapons.named(whole_row.text("in_select_weapon")?)? } else { None },
         skips_turn: whole_row.flag("in_skip")?,
+        ..TeamInput::default()
     };
     Ok((input, strokes))
 }

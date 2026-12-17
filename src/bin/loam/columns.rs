@@ -175,6 +175,9 @@ impl<'a> Row<'a> {
             wait_before_shot: 0,
             shots_left: 0,
             wait_after_shot: 0,
+            target: None,
+            beam_picture: 0,
+            jump_progress: Fixed::ZERO,
             frames_dying: 0,
             weapon_in_use: self.weapon_in_use()?,
             rope: self.rope_gear()?,
@@ -340,6 +343,7 @@ impl<'a> Row<'a> {
             fire_release: self.number_or("in_fire_up", 0)? > 0,
             jumps: count("in_jump")?,
             back_jumps: count("in_backjump")?,
+            ..Controls::NONE
         })
     }
 
@@ -376,6 +380,7 @@ impl<'a> Row<'a> {
                 recorded_shot: if rope_run { None } else { Some(self.flag("shot_flying")?) },
                 weapons_enabled: armed_row.flag("weapons_on")?,
                 input_locked: self.flag("input_lock")?,
+                has_no_target: false,
             },
         })
     }

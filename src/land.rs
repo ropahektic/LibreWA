@@ -160,7 +160,7 @@ impl Land {
             }
     }
 
-    fn is_on_map(&self, column: i32, row: i32) -> bool {
+    pub(crate) fn is_on_map(&self, column: i32, row: i32) -> bool {
         (0..self.width).contains(&column) && (0..self.height).contains(&row)
     }
 

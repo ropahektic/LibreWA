@@ -24,6 +24,7 @@
 //! - [`random`]: the random numbers of a game, which are the same whenever it is played again.
 //! - [`twin_gun`]: a line that is at its end at once, and what it does there.
 //! - [`arrow`]: what flies straight and stays where it hits.
+//! - [`tools`]: jumping to another place, and laying a beam.
 //! - [`other_weapon`]: how all other weapons are aimed and used, as far as a case describes them.
 //! - [`grave`]: what is left of a character that has died.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
@@ -59,6 +60,7 @@ pub mod rope;
 pub mod rules;
 pub mod session;
 pub mod sweep;
+pub mod tools;
 pub mod twin_gun;
 mod unrecorded;
 pub mod vector;

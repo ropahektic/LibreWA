@@ -12,6 +12,7 @@ mod bars;
 mod interlude;
 mod order;
 mod panel;
+mod pick;
 mod turn_rules;
 
 use crate::bodies::Bodies;
@@ -24,6 +25,7 @@ pub use accounts::TeamLoss;
 use accounts::{Accounts, Work};
 pub use interlude::{CharacterPast, Interlude, TeamPast};
 use order::SideOrder;
+use pick::begins_picking;
 pub use turn_rules::{Sequel, TurnRules, FRAMES_PER_SECOND};
 
 /// How long the world takes to settle after the end of a turn in which nothing moves any more.
@@ -41,6 +43,8 @@ pub struct TeamInput {
     /// It skips the rest of its turn, which then ends in the next frame. For a team that gives up there is
     /// [`Game::surrender`].
     pub skips_turn: bool,
+    /// After the tool for that, the next character of the team goes on with the turn.
+    pub picks_next: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +113,7 @@ struct Shot {
 /// The use of a weapon that has just ended, and what comes after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Use {
+    weapon: Weapon,
     sequel: Sequel,
     from_rope: bool,
 }
@@ -180,6 +185,8 @@ struct Flow {
     is_between_shots: bool,
     /// The player has skipped the rest of its turn, which is a use that ends the turn in the next frame.
     is_skipping: bool,
+    /// The team may go on from one of its characters to the next.
+    is_picking: bool,
     accounts: Accounts,
     order: SideOrder,
     /// By the number of the team.
@@ -212,6 +219,7 @@ impl Game {
             shot: None,
             is_between_shots: false,
             is_skipping: false,
+            is_picking: false,
             teams: vec![Team::default(); teams],
             careers: world.characters().map(begin_career).collect(),
             full_gravity: world.rules.gravity,
@@ -417,13 +425,16 @@ impl Flow {
         let used = self.finished_use(world);
         let has_skipped = self.is_skipping;
         self.is_skipping |= used.is_none() && self.begins_to_skip(world, input);
-        self.run_clocks(world, used.is_some());
+        // After a tool that leaves the turn as it is, the clock runs on at once.
+        let ends_attack = used.is_some_and(|used| used.sequel != Sequel::TurnGoesOn);
+        self.run_clocks(world, ends_attack);
         if self.phase.is_turn() {
-            if has_skipped || self.loses_turn(world, used.is_some()) {
+            if has_skipped || self.loses_turn(world, ends_attack) {
                 self.end_turn(world, orders);
             } else if let Some(used) = used {
-                self.put_weapon_away(used, world);
+                self.put_weapon_away(used, world, orders);
             } else {
+                self.go_on_picking(world, input, orders);
                 self.finish_retreat(world, orders);
             }
         }
@@ -465,13 +476,15 @@ impl Flow {
         let character = world.character(player);
         if world.used_at_once.contains(&player) {
             return Some(Use {
+                weapon,
                 sequel: self.rules.sequel_of(weapon),
                 from_rope: is_on_rope(character),
             });
         }
         if character.state.is_using_weapon() {
             let shot = self.shot.get_or_insert(Shot { weapon, has_left: false });
-            shot.has_left |= matches!(character.state, State::AfterShot | State::ShotDone);
+            shot.has_left |=
+                matches!(character.state, State::AfterShot | State::ShotDone | State::JumpingTo);
         }
         if character.weapon_in_use {
             return None;
@@ -479,8 +492,11 @@ impl Flow {
         let Shot { weapon, has_left } = self.shot.take()?;
         // With more shots to come, the weapon stays in hand and the turn goes on.
         self.is_between_shots = has_left && character.shots_left > 0;
-        (has_left && !self.is_between_shots)
-            .then(|| Use { sequel: self.rules.sequel_of(weapon), from_rope: false })
+        (has_left && !self.is_between_shots).then(|| Use {
+            weapon,
+            sequel: self.rules.sequel_of(weapon),
+            from_rope: false,
+        })
     }
 
     /// Skipping the turn is the use of a tool that does nothing else. It has to wait until another use is
@@ -545,7 +561,7 @@ impl Flow {
             orders[player].situation.turn_ends = true;
         }
         (self.weapon, self.shot) = (None, None);
-        (self.is_skipping, self.is_between_shots) = (false, false);
+        (self.is_skipping, self.is_picking, self.is_between_shots) = (false, false, false);
         self.phase = Phase::BetweenTurns;
 
         world.settle_in(self.frames_after_turn(world));
@@ -564,9 +580,12 @@ impl Flow {
     }
 
     /// A use is over. If it ends the attack, the retreat begins, without waiting for what was shot.
-    fn put_weapon_away(&mut self, used: Use, world: &mut World) {
+    fn put_weapon_away(&mut self, used: Use, world: &mut World, orders: &mut [Orders]) {
         self.weapon = None;
         let Some(frames_left) = self.rules.retreat_frames(used.sequel, used.from_rope) else {
+            if let Some(player) = self.player.filter(|_| begins_picking(used.weapon)) {
+                self.begin_picking(player, orders);
+            }
             return;
         };
         self.phase = Phase::Retreat { frames_left };

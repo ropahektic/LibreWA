@@ -17,10 +17,11 @@ mod interlude;
 mod order;
 mod settling;
 mod start;
+mod tools;
 mod uses;
 
 const NOTHING: TeamInput =
-    TeamInput { controls: Controls::NONE, selection: None, skips_turn: false };
+    TeamInput { controls: Controls::NONE, selection: None, skips_turn: false, picks_next: false };
 const SKIP: TeamInput = TeamInput { skips_turn: true, ..NOTHING };
 const FIRE: Controls = Controls { fire: true, ..Controls::NONE };
 const JUMP: Controls = Controls { jumps: 1, ..Controls::NONE };

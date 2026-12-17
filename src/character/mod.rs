@@ -123,6 +123,12 @@ pub struct Character {
     pub shots_left: i32,
     /// So many more frames than one it stays as it is after the shot.
     pub wait_after_shot: i32,
+    /// The good place that the player has put down for a tool.
+    pub target: Option<Vector>,
+    /// The picture of the beam that the player has turned it to.
+    pub beam_picture: usize,
+    /// How far a jump to another place has got, up to 1.0.
+    pub jump_progress: Fixed,
     /// How long it has been dying.
     pub frames_dying: i32,
     /// Busy with a weapon: not idle, and free neither to aim nor to shoot the rope from the ground.
@@ -168,6 +174,9 @@ impl Character {
             wait_before_shot: 0,
             shots_left: 0,
             wait_after_shot: 0,
+            target: None,
+            beam_picture: 0,
+            jump_progress: Fixed::ZERO,
             frames_dying: 0,
             weapon_in_use: false,
             rope: RopeGear::default(),
