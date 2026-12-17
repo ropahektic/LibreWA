@@ -63,7 +63,7 @@ pub use bodies::{Bodies, Body};
 pub use character::{Character, Clock, ClockKind, Facing, JumpKind, State};
 pub use controls::{Controls, Orders, Selection, Situation, TurnStart, Weapon};
 pub use fixed::Fixed;
-pub use game::{Game, Phase, Sequel, TeamInput, TurnRules};
+pub use game::{Game, Interlude, Phase, Sequel, TeamInput, TurnRules};
 pub use grave::Grave;
 pub use land::{Land, Roof};
 pub use other_weapon::OtherWeapon;

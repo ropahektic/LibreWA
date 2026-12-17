@@ -315,19 +315,10 @@ impl<'a> Row<'a> {
         Ok(Some(if by_key { TurnStart::ByKey } else { TurnStart::ByItself }))
     }
 
-    /// The row's inputs and the facts the case gives for its frame.
-    ///
-    /// Runs without rope columns stop before the turn changes, and only tell whether a shot flies.
-    pub fn orders(
-        &self,
-        row_before: Option<&Row>,
-        next_row: &Row,
-        others: &[OtherWeapon],
-    ) -> Result<Orders, String> {
-        let rope_run = self.describes_rope();
-        let armed_row = self.armed_row(row_before, others)?;
+    /// The keys of the row's frame.
+    pub fn controls(&self) -> Result<Controls, String> {
         let count = |column| self.number(column).map(|count| count.max(0) as u32);
-        let controls = Controls {
+        Ok(Controls {
             left: self.flag("in_left")?,
             right: self.flag("in_right")?,
             up: self.flag("in_up")?,
@@ -339,7 +330,21 @@ impl<'a> Row<'a> {
             fire_release: self.number_or("in_fire_up", 0)? > 0,
             jumps: count("in_jump")?,
             back_jumps: count("in_backjump")?,
-        };
+        })
+    }
+
+    /// The row's inputs and the facts the case gives for its frame.
+    ///
+    /// Runs without rope columns stop before the turn changes, and only tell whether a shot flies.
+    pub fn orders(
+        &self,
+        row_before: Option<&Row>,
+        next_row: &Row,
+        others: &[OtherWeapon],
+    ) -> Result<Orders, String> {
+        let rope_run = self.describes_rope();
+        let armed_row = self.armed_row(row_before, others)?;
+        let controls = self.controls()?;
         let turn_starts = self.turn_start(next_row, &controls)?;
         let (armed_row, raising_row) =
             if self.game_selects(turn_starts)? { (next_row, next_row) } else { (armed_row, self) };
@@ -371,7 +376,7 @@ impl<'a> Row<'a> {
 pub fn given_value(character: &Character, orders: &Orders, column: &str) -> Option<String> {
     let Orders { controls, situation } = orders;
     let number = match column {
-        "weapon" => return Some(word_for(&WEAPON_WORDS, situation.weapon).to_string()),
+        "weapon" => return Some(word_for_weapon(situation.weapon).to_string()),
         "list_index" => character.place_in_order,
         "weapon_in_use" => character.weapon_in_use.into(),
         "input_lock" => situation.input_locked.into(),
@@ -476,6 +481,15 @@ fn shown_clock(character: &Character) -> (&'static str, Fixed) {
         None if character.state == State::Walking => ("walk", character.walk.phase),
         None => ("other", Fixed::ZERO),
     }
+}
+
+/// The weapon of this name, if it is one that has a name of its own.
+pub fn weapon_named(word: &str) -> Option<Weapon> {
+    find_by_word(&WEAPON_WORDS, word)
+}
+
+pub fn word_for_weapon(weapon: Weapon) -> &'static str {
+    word_for(&WEAPON_WORDS, weapon)
 }
 
 fn find_by_word<T: Copy>(words: &[(T, &str)], wanted: &str) -> Option<T> {

@@ -8,15 +8,19 @@
 //! and water that rises are not there yet: both belong before the next turn is set up.
 
 mod accounts;
+mod interlude;
 mod order;
 mod turn_rules;
 
+use crate::bodies::Bodies;
 use crate::character::{Character, State};
 use crate::controls::{Controls, Orders, Selection, Situation, TurnStart, Weapon};
 use crate::fixed::Fixed;
 use crate::unrecorded::{ends_start_wait, was_last_shot, SELECTS_COUNT_IN_RETREAT};
 use crate::world::{World, FRAMES_TO_SETTLE};
+pub use accounts::TeamLoss;
 use accounts::{Accounts, Work};
+pub use interlude::{CharacterPast, Interlude, TeamPast};
 use order::SideOrder;
 pub use turn_rules::{Sequel, TurnRules, FRAMES_PER_SECOND};
 
@@ -68,6 +72,29 @@ impl Phase {
     pub fn is_paused(self) -> bool {
         matches!(self, Phase::DamagePause | Phase::RetreatOver)
     }
+
+    /// Whether the player's weapons work.
+    pub fn allows_weapons(self) -> bool {
+        matches!(self, Phase::Running | Phase::DamagePause)
+    }
+}
+
+/// Something that happens to a character from outside the turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stroke {
+    pub health_gained: i32,
+    /// The count of its idle frames starts again.
+    pub idling_restarts: bool,
+}
+
+/// What came of one frame, and how.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub game: Game,
+    /// Everybody after the first half of the frame, when all had moved and nobody had acted.
+    pub flown: Bodies,
+    /// What every character was told, with what the turn did to it at the end of the frame.
+    pub orders: Vec<Orders>,
 }
 
 /// A shot from the ground, from the key that began it until the character is free again.
@@ -164,7 +191,7 @@ impl Game {
             weapon: None,
             shot: None,
             is_skipping: false,
-            accounts: Accounts::of(&world),
+            accounts: Accounts::at_start(&world, teams),
             teams: vec![Team::default(); teams],
             careers: world.characters().map(begin_career).collect(),
             full_gravity: world.rules.gravity,
@@ -176,12 +203,24 @@ impl Game {
 
     /// The game one frame later.
     pub fn advance(self, input: &TeamInput) -> Game {
+        self.play_frame(input, &[]).game
+    }
+
+    /// The same, for those who want to know more about the frame. `strokes` tells what else happens to the
+    /// characters, by their numbers; whoever is not in it is left alone.
+    pub fn play_frame(self, input: &TeamInput, strokes: &[Stroke]) -> Frame {
         let Game { world, mut flow } = self;
         let mut orders = flow.orders(&world, input);
+        for (orders, stroke) in orders.iter_mut().zip(strokes) {
+            orders.situation.health_gained = stroke.health_gained;
+            orders.situation.idling_restarts = stroke.idling_restarts;
+        }
         flow.note_input(&orders);
-        let mut world = world.after_flight(&orders).after_steps(&orders);
+        let world = world.after_flight(&orders);
+        let flown = world.bodies.clone();
+        let mut world = world.after_steps(&orders);
         flow.decide(&mut world, input, &mut orders);
-        Game { world: world.after_turn_events(&orders), flow }
+        Frame { game: Game { world: world.after_turn_events(&orders), flow }, flown, orders }
     }
 
     pub fn world(&self) -> &World {
@@ -206,6 +245,11 @@ impl Game {
         self.flow.weapon_in_hand()
     }
 
+    /// Whether the weapon in hand is one that a character with nothing to do holds up.
+    pub fn weapon_is_raised_when_idle(&self) -> bool {
+        self.flow.weapon.is_some_and(|held| held.raised_when_idle)
+    }
+
     /// The health that the game shows for a character. It falls behind the true one until the game deals
     /// with the damage.
     pub fn shown_health(&self, number: usize) -> i32 {
@@ -223,6 +267,11 @@ impl Game {
     /// it, the wind stays as it is.
     pub fn set_next_wind(&mut self, wind: Fixed) {
         self.flow.next_wind = Some(wind);
+    }
+
+    /// The wind from now on, for whoever knows that of every frame.
+    pub fn set_wind(&mut self, wind: Fixed) {
+        self.world.rules.wind = wind;
     }
 
     /// What the next player gets when its turn starts, as its team has no more of the weapon it chose last.
@@ -292,7 +341,7 @@ impl Flow {
                 turn_paused: self.phase.is_paused(),
                 weapon: weapon.map_or(Weapon::None, |selection| selection.weapon),
                 weapon_raised_when_idle: weapon.is_some_and(|held| held.raised_when_idle),
-                weapons_enabled: matches!(self.phase, Phase::Running | Phase::DamagePause),
+                weapons_enabled: self.phase.allows_weapons(),
                 selection: input.selection.filter(|_| starts || self.allows_selects()),
                 ..orders[player].situation
             },

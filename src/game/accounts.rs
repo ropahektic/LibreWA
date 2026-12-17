@@ -3,6 +3,7 @@
 //!
 //! Rules: specs/09-turn.md, part 4; who dies first in 08.
 
+use super::Interlude;
 use crate::character::State;
 use crate::unrecorded::is_first_display;
 use crate::world::{Loss, World};
@@ -23,6 +24,13 @@ pub enum Work {
     Nothing,
 }
 
+/// Health that somebody in a team has lost at one time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TeamLoss {
+    pub team: usize,
+    pub points: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accounts {
     /// By the number of the character. It is more than the true health by the damage not shown yet.
@@ -30,9 +38,9 @@ pub struct Accounts {
     /// The true health when last looked at.
     seen_health: Vec<i32>,
     /// The largest single loss of health since the latest turn was set up.
-    worst_loss: Option<Loss>,
-    /// How often damage has been shown.
-    displays: u32,
+    worst_loss: Option<TeamLoss>,
+    /// How often damage has been shown. `None` if the game was taken up midway and nobody knows.
+    displays: Option<u32>,
     /// The most that any team has had so far, with the damage that was not shown yet.
     largest_total: i32,
     /// The teams in the order in which the bars of their health are shown, the healthiest first.
@@ -44,21 +52,45 @@ pub struct Accounts {
 }
 
 impl Accounts {
-    pub fn of(world: &World) -> Accounts {
+    /// At the start of a game with so many teams.
+    pub fn at_start(world: &World, teams: usize) -> Accounts {
         let health = health_of_all(world);
-        let totals = health_of_teams(&health, world);
-        let mut ranking: Vec<usize> = (0..totals.len()).collect();
+        let totals = health_of_teams(teams, &health, world);
+        let mut ranking: Vec<usize> = (0..teams).collect();
         ranking.sort_by_key(|&team| Reverse(totals[team]));
         Accounts {
             shown_health: health.clone(),
             seen_health: health,
             worst_loss: None,
-            displays: 0,
+            displays: Some(0),
             largest_total: largest_of(&totals),
             ranking,
             bars_move_for: 0,
             next_death: None,
         }
+    }
+
+    /// In a game that is taken up between two turns.
+    pub fn taken_up(world: &World, interlude: &Interlude) -> Accounts {
+        let health = health_of_all(world);
+        let open_damage = interlude.characters.iter().map(|character| character.open_damage);
+        let mut ranking: Vec<usize> = (0..interlude.teams.len()).collect();
+        // A team without a bar has nobody left.
+        ranking.sort_by_key(|&team| interlude.teams[team].bar_place.unwrap_or(usize::MAX));
+        Accounts {
+            shown_health: health.iter().zip(open_damage).map(|(now, open)| now + open).collect(),
+            seen_health: health,
+            worst_loss: interlude.worst_loss,
+            displays: None,
+            largest_total: interlude.largest_total,
+            ranking,
+            bars_move_for: 0,
+            next_death: None,
+        }
+    }
+
+    fn totals(&self, health: &[i32], world: &World) -> Vec<i32> {
+        health_of_teams(self.ranking.len(), health, world)
     }
 
     pub fn shown_health(&self, number: usize) -> i32 {
@@ -96,11 +128,12 @@ impl Accounts {
         for &loss in &world.losses {
             // Of equal ones the first counts.
             if self.worst_loss.is_none_or(|worst| loss.points > worst.points) {
-                self.worst_loss = Some(loss);
+                let Loss { number, points } = loss;
+                self.worst_loss = Some(TeamLoss { team: world.character(number).team, points });
             }
         }
         self.seen_health = health;
-        let totals = health_of_teams(&self.shown_health, world);
+        let totals = self.totals(&self.shown_health, world);
         self.largest_total = self.largest_total.max(largest_of(&totals));
     }
 
@@ -124,7 +157,7 @@ impl Accounts {
             self.show_damage(world, team_in_play);
             return Work::Damage;
         }
-        let totals = health_of_teams(&self.shown_health, world);
+        let totals = self.totals(&self.shown_health, world);
         let is_out_of_order = |pair: &[usize]| totals[pair[0]] < totals[pair[1]];
         if let Some(upper) = self.ranking.windows(2).position(is_out_of_order) {
             self.ranking.swap(upper, upper + 1);
@@ -144,25 +177,26 @@ impl Accounts {
             world.hold_for(FRAMES_OF_MESSAGE);
         }
         let health = health_of_all(world);
-        let before = health_of_teams(&self.shown_health, world);
-        let after = health_of_teams(&health, world);
+        let before = self.totals(&self.shown_health, world);
+        let after = self.totals(&health, world);
         self.bars_move_for = frames_of_moving_bars(&before, &after, self.largest_total);
         self.shown_health = health;
-        self.displays += 1;
+        self.displays = self.displays.map(|displays| displays + 1);
     }
 
     /// Whether the game says something about the damage. Mostly it does, but not about a team that the
     /// damage has wiped out.
     fn damage_brings_message(&self, world: &World, team_in_play: usize) -> bool {
-        let totals = health_of_teams(&health_of_all(world), world);
-        let has_health = |team: usize| totals[team] > 0;
+        let totals = self.totals(&health_of_all(world), world);
+        // The turn may have been that of a team nobody knows.
+        let has_health = |team: usize| totals.get(team).is_some_and(|&total| total > 0);
         let hurt: Vec<_> = world
             .characters()
             .enumerate()
             .filter(|&(number, _)| self.has_open_damage(number, world))
             .map(|(_, character)| character)
             .collect();
-        let team_hurt_most = self.worst_loss.map(|loss| world.character(loss.number).team);
+        let team_hurt_most = self.worst_loss.map(|loss| loss.team);
         let hurt_itself = hurt.iter().any(|character| character.team == team_in_play);
         hurt_itself && has_health(team_in_play)
             || is_first_display(self.displays)
@@ -188,8 +222,7 @@ fn health_of_all(world: &World) -> Vec<i32> {
 }
 
 /// What the characters of each team have together, by the number of the team.
-fn health_of_teams(health: &[i32], world: &World) -> Vec<i32> {
-    let teams = world.characters().map(|character| character.team + 1).max().unwrap_or(0);
+fn health_of_teams(teams: usize, health: &[i32], world: &World) -> Vec<i32> {
     let mut totals = vec![0; teams];
     for (character, health) in world.characters().zip(health) {
         totals[character.team] += health;

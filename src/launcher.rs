@@ -428,6 +428,7 @@ mod tests {
 
     /// Some other weapon than the launcher. Nothing flies off when it is used.
     const DESCRIBED: OtherWeapon = OtherWeapon {
+        number: 0,
         lowest_aim: GroundAim::STRAIGHT_DOWN,
         highest_aim: GroundAim::STRAIGHT_UP,
         aim_step: AimStep::Still,

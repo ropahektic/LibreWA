@@ -110,8 +110,18 @@ fn given_name<'a>(case: &Case, column: &'a str) -> Option<&'a str> {
     is_given(plain_name, case.describes_rope()).then_some(plain_name)
 }
 
+/// A character with all that the case tells about it. `row` is its own view of the row.
+pub fn character_in_row(case: &Case, number: usize, row: &Row) -> Result<Character, String> {
+    if case.rules.walks_need_a_pause && !row.knows_last_walk() {
+        return Err("walk_delay is on, but the case does not tell about the last walk".into());
+    }
+    // Also for somebody who is gone, whose grave acts with the team.
+    let team = case.teams[number];
+    Ok(Character { team, ..row.character(case.water_dampings[number])? })
+}
+
 /// One view of a row per character, in which its columns have their plain names.
-fn character_rows<'a>(case: &'a Case, values: &'a [String]) -> impl Iterator<Item = Row<'a>> {
+pub fn character_rows<'a>(case: &'a Case, values: &'a [String]) -> impl Iterator<Item = Row<'a>> {
     case.prefixes.iter().map(|prefix| Row { columns: &case.columns, values, prefix })
 }
 
@@ -123,12 +133,7 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
     // expecting it. A grave that is new on the row is theirs.
     let mut unexpected_dead = None;
     for (number, row) in character_rows(case, values).enumerate() {
-        if case.rules.walks_need_a_pause && !row.knows_last_walk() {
-            return Err("walk_delay is on, but the case does not tell about the last walk".into());
-        }
-        // Also for somebody who is gone, whose grave acts with the team.
-        let team = case.teams[number];
-        let mut character = Character { team, ..row.character(case.water_dampings[number])? };
+        let mut character = character_in_row(case, number, &row)?;
         let known = world.characters().nth(number);
         // No column tells how far a shot has got, how long a character has been dying, or when it last
         // moved its aim. A run does not start there, so the frame before knows.

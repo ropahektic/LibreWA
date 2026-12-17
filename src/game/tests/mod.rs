@@ -13,6 +13,7 @@ use crate::vector::Vector;
 mod effects;
 mod endings;
 mod game_end;
+mod interlude;
 mod order;
 mod settling;
 mod start;
@@ -39,6 +40,7 @@ const RULES: TurnRules = TurnRules {
 
 /// Fires in the second frame after the key, and flies nowhere.
 const QUICK_WEAPON: OtherWeapon = OtherWeapon {
+    number: 0,
     lowest_aim: GroundAim::STRAIGHT_DOWN,
     highest_aim: GroundAim::STRAIGHT_UP,
     aim_step: AimStep::Still,

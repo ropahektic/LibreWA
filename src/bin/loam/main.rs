@@ -5,6 +5,8 @@
 mod case;
 mod check;
 mod columns;
+mod flow;
+mod flow_columns;
 mod grave_columns;
 mod page;
 mod predict;
@@ -14,7 +16,7 @@ mod rope_columns;
 mod row_log;
 
 use case::{write_bitmap, Case};
-use predict::Mode;
+use predict::{Mode, Predicted};
 use replay::Outputs;
 use std::fs;
 use std::io::{self, Write};
@@ -24,10 +26,13 @@ use std::process::ExitCode;
 const USAGE: &str = "usage:
   loam step <run.tsv>    predict every row from the recorded row before it
   loam free <run.tsv>    start from the first row and go on from the program's own rows
-                         both take --land-after <file.pbm>, for the land after the last frame: the
-                         same part of the map as in the case's land image
+  loam flow <run.tsv>    play a whole turn from the top of the case, the first row and the input,
+                         turns and all
+                         all three take --land-after <file.pbm>, for the land after the last frame:
+                         the same part of the map as in the case's land image
   loam check <folder> [--ignore <column>,<column>...]
-                         run both over every case in a folder and report the differences
+                         run step and free over every case in a folder, or flow over those with
+                         whole turns, and report the differences
   loam list <folder>     do the same, and print every single value that differs
   loam replay <file>     play a recorded session again and print the state at its end
                          --land <file.pbm>  also write the land of the whole map at the start, and
@@ -44,6 +49,8 @@ fn main() -> ExitCode {
         ["step", path, "--land-after", file] => answer(path, Mode::Step, Some(file)),
         ["free", path] => answer(path, Mode::Free, None),
         ["free", path, "--land-after", file] => answer(path, Mode::Free, Some(file)),
+        ["flow", path] => answer_flow(path, None),
+        ["flow", path, "--land-after", file] => answer_flow(path, Some(file)),
         ["check", folder] => check::check_folder(Path::new(folder), &[]),
         ["check", folder, "--ignore", columns] => {
             let ignored: Vec<&str> = columns.split(',').collect();
@@ -78,6 +85,20 @@ fn answer(path: &str, mode: Mode, land_file: Option<&str>) -> Result<(), String>
     let case = Case::load(Path::new(path))?;
     let predicted = predict::predict(&case, mode)?;
     eprintln!("columns taken from the case: {}", predict::given_columns(&case).join(" "));
+    print(&case, &predicted, land_file)
+}
+
+/// The same for a whole turn. What the case does not tell about it is named apart from the table too.
+fn answer_flow(path: &str, land_file: Option<&str>) -> Result<(), String> {
+    let case = Case::load(Path::new(path))?;
+    let played = flow::play(&case)?;
+    for unknown in &played.not_told {
+        eprintln!("the case does not tell: {unknown}");
+    }
+    print(&case, &played.predicted, land_file)
+}
+
+fn print(case: &Case, predicted: &Predicted, land_file: Option<&str>) -> Result<(), String> {
     if let Some(file) = land_file {
         let image = write_bitmap(predicted.land.window_width(), predicted.land.window_pixels());
         fs::write(file, image).map_err(|error| format!("{file}: {error}"))?;

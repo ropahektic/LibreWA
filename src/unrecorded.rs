@@ -56,7 +56,8 @@ pub(crate) const SELECTS_COUNT_IN_RETREAT: bool = false;
 
 /// Whether the display of damage after so many others is a first one, which always brings a message. The
 /// game keeps a mark for that, and nobody has traced when it is cleared. Here it lasts for the whole
-/// game.
-pub(crate) fn is_first_display(displays_before: u32) -> bool {
-    displays_before == 0
+/// game. In a game that is taken up midway nobody knows how many there were (`None`), and then no display
+/// counts as a first one.
+pub(crate) fn is_first_display(displays_before: Option<u32>) -> bool {
+    displays_before == Some(0)
 }

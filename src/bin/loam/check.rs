@@ -1,11 +1,15 @@
 //! Comparing predictions with recorded runs, and summing up where they part.
 
+mod turns;
+
 use crate::case::Case;
-use crate::predict::{predict, Mode};
+use crate::flow::play;
+use crate::predict::{predict, Mode, Predicted};
 use loam::Land;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use turns::TurnReport;
 
 /// How many runs are named per kind of difference.
 const EXAMPLES_PER_KIND: usize = 4;
@@ -15,38 +19,54 @@ const EXAMPLES_PER_KIND: usize = 4;
 pub fn check_folder(folder: &Path, ignored: &[&str]) -> Result<(), String> {
     let paths = case_files(folder)?;
     let mut reports = [Report::new(Mode::Step), Report::new(Mode::Free)];
+    let mut turns = TurnReport::default();
     for path in &paths {
         let case = Case::load(path)?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let in_run = |message| format!("{name}: {message}");
+        if case.turns.is_some() {
+            let played = play(&case).map_err(in_run)?;
+            turns.add(&name, &case, &played, ignored);
+            continue;
+        }
         for report in &mut reports {
-            let in_run = |message| format!("{name}: {message}");
             let predicted = predict(&case, report.mode).map_err(in_run)?;
             report.add(&name, &compare(&case, &predicted.rows, ignored));
             report.add_land(&name, wrong_pixels(&case, &predicted.land));
         }
     }
-    for report in &reports {
+    for report in reports.iter().filter(|report| report.runs > 0) {
         report.print();
     }
+    turns.print();
     Ok(())
 }
 
-/// Prints every single value that is wrong in any case of a folder, in both modes, as a table. The
+/// What every command that fits the case makes of it, by the name of the mode.
+fn all_predictions(case: &Case) -> Result<Vec<(String, Predicted)>, String> {
+    if case.turns.is_some() {
+        return Ok(vec![("Flow".to_string(), play(case)?.predicted)]);
+    }
+    let in_mode = |mode| predict(case, mode).map(|predicted| (format!("{mode:?}"), predicted));
+    [Mode::Step, Mode::Free].into_iter().map(in_mode).collect()
+}
+
+/// Prints every single value that is wrong in any case of a folder, in every mode, as a table. The
 /// frame is that of the wrong row itself.
 pub fn list_differences(folder: &Path) -> Result<(), String> {
     println!("run\tmode\tframe\tcolumn\texpected\tpredicted");
     for path in &case_files(folder)? {
         let case = Case::load(path)?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
-        for mode in [Mode::Step, Mode::Free] {
-            let predicted = predict(&case, mode).map_err(|message| format!("{name}: {message}"))?;
+        let predictions = all_predictions(&case).map_err(|message| format!("{name}: {message}"))?;
+        for (mode, predicted) in predictions {
             for (index, row) in predicted.rows.iter().enumerate() {
                 let recorded = &case.rows[index + 1];
                 let frame = value_in(&case, recorded, "frame");
                 for column in wrong_columns(&case, recorded, row) {
                     let (column, expected, got) =
                         (&case.columns[column], &recorded[column], &row[column]);
-                    println!("{name}\t{mode:?}\t{frame}\t{column}\t{expected}\t{got}");
+                    println!("{name}\t{mode}\t{frame}\t{column}\t{expected}\t{got}");
                 }
             }
         }
@@ -97,11 +117,14 @@ struct Difference {
     details: String,
 }
 
+/// Whether one of the names is that of the column. A plain name stands for the column of every character.
+fn names_column(names: &[&str], case: &Case, column: &str) -> bool {
+    let plain_name = case.owner(column).map_or(column, |(_, name)| name);
+    names.contains(&column) || names.contains(&plain_name)
+}
+
 fn compare(case: &Case, predicted: &[Vec<String>], ignored: &[&str]) -> Comparison {
-    let is_ignored = |column: &str| {
-        let plain_name = case.owner(column).map_or(column, |(_, name)| name);
-        ignored.contains(&column) || ignored.contains(&plain_name)
-    };
+    let is_ignored = |column: &str| names_column(ignored, case, column);
     let wrong_after = |index: usize| -> Vec<usize> {
         let mut wrong = wrong_columns(case, &case.rows[index + 1], &predicted[index]);
         wrong.retain(|&column| !is_ignored(&case.columns[column]));

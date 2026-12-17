@@ -2,6 +2,7 @@
 
 mod bitmap;
 mod settings;
+pub mod turns;
 
 use bitmap::read_bitmap;
 pub use bitmap::write_bitmap;
@@ -10,6 +11,7 @@ use settings::{team_key, water_damping_key, Settings};
 use std::fs;
 use std::path::Path;
 use std::str::FromStr;
+use turns::Turns;
 
 /// One recorded run. Values stay text until somebody needs them.
 pub struct Case {
@@ -29,6 +31,8 @@ pub struct Case {
     pub rows: Vec<Vec<String>>,
     pub rules: Rules,
     pub land: Land,
+    /// How the turns go, if the case is about them.
+    pub turns: Option<Turns>,
     /// The pixels of the same part of the map after the last row, if the case has them.
     pub land_after: Option<Vec<bool>>,
 }
@@ -48,14 +52,16 @@ impl Case {
             return Err(in_file("a row does not fit the column names".into()));
         }
         let prefixes = settings.prefixes().map_err(in_file)?;
+        let other_weapons = settings.other_weapons().map_err(in_file)?;
         Ok(Case {
+            turns: settings.turns(prefixes.len(), &other_weapons).map_err(in_file)?,
             rules: settings.rules().map_err(in_file)?,
             land: load_land(path, &settings).map_err(in_file)?,
             land_after: load_land_after(path, &settings).map_err(in_file)?,
             water_dampings: settings.water_dampings(prefixes.len()).map_err(in_file)?,
             teams: settings.teams(prefixes.len()).map_err(in_file)?,
             grave_teams: settings.grave_teams().map_err(in_file)?,
-            other_weapons: settings.other_weapons().map_err(in_file)?,
+            other_weapons,
             prefixes,
             columns,
             rows,

@@ -25,6 +25,7 @@ const HANGING: &str = "y 7864320 state rope gravity_applied 1 rest_counter 0 in_
 
 /// Fires on the press, at a fixed aim.
 const OTHER_WEAPON: OtherWeapon = OtherWeapon {
+    number: 0,
     lowest_aim: GroundAim::from_units(40960),
     highest_aim: GroundAim::from_units(40960),
     aim_step: AimStep::Notch,
@@ -96,6 +97,7 @@ fn after_rows_with(
         rows,
         rules: Rules::default(),
         land: Land::empty(300, 200).with_window(0, 0, 300, solid),
+        turns: None,
         land_after: None,
     };
     let wanted_of = |row: &Vec<String>| {

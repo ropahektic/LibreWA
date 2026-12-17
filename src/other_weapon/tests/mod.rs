@@ -16,6 +16,7 @@ const DOWN: Controls = Controls { down: true, ..NOTHING };
 
 /// Kind A of the spec. The others differ from it in one thing or another.
 const AIMED: OtherWeapon = OtherWeapon {
+    number: 0,
     lowest_aim: GroundAim::from_units(32768),
     highest_aim: GroundAim::from_units(55296),
     aim_step: AimStep::Notch,

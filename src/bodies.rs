@@ -16,6 +16,8 @@ pub enum Body {
     Character(usize),
     Projectile(Projectile),
     Grave(Grave),
+    /// Something of which nothing is known but that it takes a place. It lies still and stays.
+    Unknown,
     /// What was here has moved to the end or has left the world. Such places close up at the end
     /// of the frame.
     Empty,
@@ -67,6 +69,31 @@ impl Bodies {
         order.extend(behind);
         let mut bodies = Bodies { characters, order, graves_made: 0 };
         bodies.sort_by_place();
+        bodies
+    }
+
+    /// Characters in their own places among bodies that nobody has described: those are in the places that
+    /// the characters leave free. Nobody tells the places of the graves either, so they take the first of
+    /// the free ones.
+    pub fn among_unknown(
+        characters: Vec<Character>,
+        is_present: impl Fn(usize) -> bool,
+        graves: Vec<Grave>,
+    ) -> Bodies {
+        let mut listed: Vec<usize> = (0..characters.len()).filter(|&it| is_present(it)).collect();
+        listed.sort_by_key(|&number| characters[number].place_in_order);
+        let graves_made = graves.iter().map(|grave| grave.number + 1).max().unwrap_or(0);
+        let mut graves = graves.into_iter().map(Body::Grave);
+        let mut order = Vec::new();
+        for number in listed {
+            while (order.len() as i32) < characters[number].place_in_order - 1 {
+                order.push(graves.next().unwrap_or(Body::Unknown));
+            }
+            order.push(Body::Character(number));
+        }
+        order.extend(graves);
+        let mut bodies = Bodies { characters, order, graves_made };
+        bodies.close_gaps();
         bodies
     }
 
@@ -315,6 +342,24 @@ mod tests {
         let places: Vec<i32> =
             bodies.characters().map(|character| character.place_in_order).collect();
         assert_eq!(places, [4, 3, 1]);
+    }
+
+    #[test]
+    fn characters_keep_their_places_among_bodies_that_nobody_has_described() {
+        let characters = [6, 2, 5].map(in_place).to_vec();
+        let grave = Grave::rising_from(Vector::ZERO, 1);
+        let mut bodies = Bodies::among_unknown(characters, |number| number != 2, vec![grave]);
+        let places = |bodies: &Bodies| [0, 1].map(|it| bodies.characters[it].place_in_order);
+        assert_eq!(places(&bodies), [6, 2]);
+        assert_eq!(bodies.order.len(), 6);
+        assert_eq!(bodies.acting(), [0, 1]);
+        assert_eq!((bodies.graves().next().unwrap().place_in_order, bodies.graves_made()), (1, 2));
+
+        // Who changes its group goes behind all of them, and they move up.
+        bodies.characters[1].enter(State::Sliding);
+        bodies.regroup(1);
+        bodies.close_gaps();
+        assert_eq!(places(&bodies), [5, 6]);
     }
 
     #[test]

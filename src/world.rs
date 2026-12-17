@@ -155,7 +155,7 @@ impl World {
                 }
                 Body::Projectile(projectile) => projectile.fly(&obstacles, &scene),
                 Body::Grave(grave) => grave.fly(&scene),
-                Body::Empty => {}
+                Body::Unknown | Body::Empty => {}
             }
             index += 1;
         }

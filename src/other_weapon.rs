@@ -54,6 +54,8 @@ impl AimPauses {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OtherWeapon {
+    /// Tells weapons apart that are the same in all the rest.
+    pub number: usize,
     /// Where it can be aimed. If both are the same, the aim does not move.
     pub lowest_aim: GroundAim,
     pub highest_aim: GroundAim,

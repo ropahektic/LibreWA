@@ -129,6 +129,7 @@ impl<'a> Settings<'a> {
         let later_value =
             |name: &str, default| self.number_or(&format!("o{number}_{name}"), default);
         Ok(OtherWeapon {
+            number,
             lowest_aim: aim("aim_low")?,
             highest_aim: aim("aim_high")?,
             aim_step: match value("aim_step")? {
@@ -276,6 +277,7 @@ mod tests {
         ];
         let expected = [
             OtherWeapon {
+                number: 0,
                 lowest_aim: GroundAim::from_units(32768),
                 highest_aim: GroundAim::from_units(55296),
                 aim_step: AimStep::Notch,
@@ -287,6 +289,7 @@ mod tests {
                 select_clamps: false,
             },
             OtherWeapon {
+                number: 1,
                 lowest_aim: GroundAim::from_units(24576),
                 highest_aim: GroundAim::from_units(40960),
                 aim_step: AimStep::Wide(8192),
@@ -312,6 +315,7 @@ mod tests {
             "# o0_in_air 0",
         ];
         let anything = OtherWeapon {
+            number: 0,
             lowest_aim: GroundAim::STRAIGHT_DOWN,
             highest_aim: GroundAim::STRAIGHT_UP,
             aim_step: AimStep::Notch,
