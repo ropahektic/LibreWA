@@ -27,7 +27,8 @@ A `World` and one `Orders` per character go in, and the next `World` comes out. 
 
 A `World` knows nothing of turns. A `Game` (`src/game/`) stands around it: it tells every character in
 each frame what it may do, and decides from what came of it when a turn starts, pauses and ends, who is
-next, and when the game is over. What the specs leave open about that is in `src/unrecorded.rs`, one small
+next, and when the game is over. `Game::take_up` goes on with a game between two of its turns, which is how
+`loam flow` plays the whole turns of `cases/3a-flow`. What the specs leave open about that is in `src/unrecorded.rs`, one small
 answer each. The page does not use `Game` yet; its practice without turns is `src/session/`.
 
 The order matters everywhere. Swapping two steps that look independent usually breaks some case.
@@ -72,6 +73,12 @@ Its rules need a spec first, and cases to check it by. Then follow `Weapon::Laun
     cargo test --release
     ./target/release/loam check cases/1a-flight     # the same for every folder in cases/
     ./target/release/loam list cases/2b-settle      # every single value that differs, as a table
+    ./target/release/loam flow cases/3a-flow/f001.tsv   # a whole turn, as a table like those of step and free
+
+`step` and `free` name the columns they take over from the case, and refuse a case with a column that nobody
+knows. `flow` names what the game had to know and the case does not tell. All of that goes to the error output,
+apart from the table. For whole turns `check` judges the phase, the clocks and whose turn it is apart from the
+motion and from the rest of the turn.
 
 The page needs the Rust target `wasm32-unknown-unknown`. A test fails while the page is older than the
 code. `cargo fmt` keeps the layout.

@@ -1,7 +1,7 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a and 2b-settle are
-exact.
+exact. Those of 3a-flow are not; see 108 to 119.
 
 ## Open
 
@@ -17,7 +17,49 @@ Milestone 2. The code does what is written here until it is answered:
     plain move of 02, with its contacts, and the angle rolls on.
 
 The turn (09). What 09 itself calls open or not recorded is in `src/unrecorded.rs`, with what the code does
-meanwhile. Beyond that:
+meanwhile. The questions from here on come from the 13 whole turns of 3a-flow. Rows count from 0.
+
+Start values or inputs that are missing. `loam flow` takes none of them from later rows:
+
+108. **The player's own selects**: `in_select_team` only ever names a team that is not in play (f001 row 639: team 2,
+     while c8 of team 3 plays; f005 row 174: team 2, while the only character is of team 1). The player's selects show
+     only in `c<k>_in_select` and `c<k>_in_select_late`, which are compared and not given: f001 rows 918 and 930, f005
+     rows 672 and 727, f006 rows 455 and 1171. Can they be given? The late ones inside a running turn have no rule in
+     09 either (f005 rows 527, 727, 789). The code takes selects from `in_select_team` alone.
+109. **Who still counts as waiting for its first turn**: `c<k>_had_first_turn` 0 does not say whether the character has
+     kept its starting state, which any change of state ends. Taken as "has kept it", it disagrees with the runs twice.
+     The next player: f011 has c0 at row 382 and not c6, the only one without a turn; f012 has c10 at row 783 and not
+     c8, likewise. And the count at the turn's end: f001 shows `activity` 100 at row 3007, and 09 gives 12. Without
+     the rule that only teams with such a character are taken, all 13 runs have the right player.
+110. **The weapon that the game picks** if `c<k>_last_weapon` is `none` or `c<k>_has_last_weapon` is 0. In five
+     runs the player needs it (f001 c8, f002 c2, f003 c6, f004 c7, f010 c10). The code leaves the hand empty. Also, is an `other j` held up when idle? Neither the keys `o<j>_` nor `c<k>_last_weapon` say (f013 c4). The
+     code does not raise it.
+111. **Which team leaves** with `in_team_gone` 1 (f013 rows 1456, 1552, 1554, 1560, 1611, 1613)? The code ignores it.
+112. **The full gravity**: the header of f001 has 7864, and from row 338 on `gravity_now` is 15728. The code takes the
+     header's value.
+113. **Damage that is not shown yet when the run begins**: `c<k>_damage_pending` is 0 everywhere and
+     `c<k>_shown_health` equals `health` in every row, yet displays follow (f001 row 158, f012 row 119). Is
+     `shown_health` the number that waits for the display? 09, part 4 and 05 say so; in the runs it falls with the hit
+     (f001 c13 shows 0 at row 27). The mark of the first display has no start value either.
+114. **Bodies that nobody describes**: the places of the characters leave gaps (f001 c0 is at place 25 of 16
+     characters). What lies there, and when does it go? The code keeps those places taken for the whole run. The places
+     of the graves at row 0 are not given; the code puts them into the first gaps.
+
+Where 09 and the runs disagree. The code follows 09:
+
+115. **When the turn start happens**: in all 13 runs `has_turn`, `weapons_on`, the last weapon, the late select and the
+     idle count come at the beginning of the start wait, not at its end (f001 row 337: `start_wait`, `has_turn` 1,
+     `c8_weapon` launcher; the idle count runs from row 338). Full gravity comes back one row later, at 338.
+116. **The clock after a wait that ran out by itself**: the first row of the turn is one frame less than the turn time
+     (f005 row 437 and f007 row 379: 39980, not 40000). By 09, part 3, the clocks come before that turn start.
+117. **Waits between turns**: the damage display comes about 20 frames after the first still one (f001 row 158 and not
+     138, f002 38 and not 18, f012 119 and not 99). The start wait begins where the code has it in f005 to
+     f009, and 62 to 181 rows later in the other eight (f001 at 337, not 275; f012 at 783, not 603). Part of that may
+     be damage not shown yet (113). 09 calls some of these waits unexplained.
+118. **Health lost in a still frame, without a hit**: f002 row 139 (c9 from 14 to 9), f010 row 100 (c11 and c15 from 90
+     to 85), 5 points each. There is no rule for it.
+119. **The state `other`**: f005 row 728, f006 row 1172, f009 row 549, f010 row 1828 and f012 row 1762 have a character
+     with the turn in it. No spec describes that state, and 05 says the group uses only the launcher and the rope.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
