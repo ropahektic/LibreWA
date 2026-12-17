@@ -103,6 +103,15 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
 - While the input lock (`input_lock`) is set, both jump keys are ignored (except on the rope).
 - **Weapon select** (`in_select`; the weapon chosen is the one the next row shows in `weapon`,
   and `weapon_raised` follows it there too; both stay given):
+  - **Only the character that has the turn.** A select (first or late) acts only on a character
+    whose `has_turn` is 1 on the next row, that is, which has the turn at the end of the frame (a
+    turn that starts in the frame starts before the select). For any other character a select
+    in its columns changes nothing: idle count, state, aim and weapon all stay as they were.
+    Recorded (every character of a set of whole games): `has_turn` 0 on the row and on the next, 15
+    selects (12 first, 3 late), all 15 kept everything (two characters with idle counts 1999 and
+    211 kept them through four selects each); `has_turn` 0 then 1 (the turn starts in that frame), 7 selects, the weapon
+    taken in all 7 and the idle count as below (1 after a first select, 0 after a late one);
+    `has_turn` 1 then 0: none.
   - The idle count is set back to 0, like the other events listed in step 3 of the behaviour step;
     that step then adds one where its conditions hold, so an idle character shows 1 on the row.
     The exceptions in the recordings follow from step 3 itself: in `idle_d` it stays 0, on the

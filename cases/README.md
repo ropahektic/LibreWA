@@ -129,6 +129,8 @@ run (05, "How an `other` weapon is aimed and used").
 
 - `in_select` counts only the selects that come first in their frame; `in_select_late` counts
   the late ones (03, "Late selects").
+- `t110` and `t111` were picked by hand for the 16-frame key repeat of `o<j>_aim_step` (05);
+  `t111` starts in the middle of a turn.
 - `in_idle_restart` is read from the result of its frame, so it is given, not a check: it is 1 in
   one row of one run, and that row says nothing about whether a program would predict it.
 

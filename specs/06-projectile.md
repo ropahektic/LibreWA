@@ -152,6 +152,20 @@ two rows, then the projectile).
   in a later frame while weapons stay enabled and the bazooka stays selected. With the standard settings a
   second shot never comes: in all 16 recorded rope shots, `weapons_on` became 0 and `weapon`
   became none in the frame of the shot.
+- **The character's own columns at a use from the rope.** The rule, for the frame of the fire
+  event: `power` becomes P, the value of step 3 of "The start of the flight (from the rope)" below
+  (P = L / 24 of the character's own speed); for an `other` weapon it becomes its `o<j>_power`
+  (3276 in most recorded uses). `weapon_in_use` is 0 before and after. The state stays rope, the
+  rope stays attached (`rope_on` 1) and swings on as in 04, with the speeds the shot did not
+  change. Given by the case, not predicted: the next row shows `weapon` none, `weapon_raised` 0
+  and `weapons_on` 0 (the weapon is put away and weapons are off for the rest of the turn), and
+  they stay so. What follows from those given values, not from a rule of its own: the fire event
+  does nothing more, not on the rope and not in rope_fall after letting go (no re-shoot of the
+  rope, 04); only letting go (the jump event) and the rope keys still act. Recorded (whole-turn runs of the 1g export before cutting, 55 uses from the
+  rope: 5 of the bazooka, 50 of other weapons): all 55 show this on the next row; all 55 keep
+  `weapon` none and `weapons_on` 0 to the end of their run (up to 252 rows); 44 of them have fire
+  events in rope_fall afterwards and none re-shoots the rope; no fire event came on the rope
+  after the use. Which other weapons may be used there: for later (a weapon spec).
 
 What happens to the character after the shot (how long after_shot lasts, the end of the turn) is
 part of 08.
