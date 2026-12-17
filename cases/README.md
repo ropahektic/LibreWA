@@ -22,8 +22,10 @@ group are numbered without gaps.
   end of the next (05, "Whole turns with the turn flow"; 09).
 - `4a-bouncer/` (`x001` to `x028`, more to come) one bouncer thrown each, to its blast and until
   every character has settled (10, Block B).
-- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a) the land after
-  the last row.
+- `4b-twin-gun/` (`y001` to `y020`) one use of the twin gun each: both shots, then every
+  character to rest (10, Block G).
+- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a, 4b) the land
+  after the last row.
 
 ## File format
 
@@ -196,3 +198,19 @@ and `c<k>_bounce_high`.
 - A character that is gone (drowned, or its death blast) has `present` 0 and all its other
   columns 0 from the next row on, as in 05.
 - The land after the last row is `land/<id>.after.pbm`, compared as in `2a-launcher/`.
+
+## Twin gun uses (`4b-twin-gun/`)
+
+Columns as `4a-bouncer/` without the bouncer columns, plus:
+- `shot`: 1 on the row after the frame in which a shot went out (as `blast`); `shot_met` (0
+  nothing, 1 land, 2 a character), `shot_x`, `shot_y` (the meeting point, fx) on that row, 0 on
+  every other row;
+- per character `c<k>_gun_shots_left` (2 at the select, then 1, then 0; 0 for the others);
+- row columns `turn_clock` and `retreat_clock` (as in `3a-flow/`, ms) and `paused`;
+- `clock_kind` `gun_wait` and `gun_fire` with `clock` while firing (10, Block G).
+
+- Every run starts on the row of the first fire press and has one use: the first shot, the time
+  between the shots (the character may move and aim), the second shot, then every character to
+  rest. Fire presses while firing do nothing.
+- The land changes where a shot meets something; the land after the last row is
+  `land/<id>.after.pbm`.

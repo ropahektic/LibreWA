@@ -339,8 +339,8 @@ hurt characters' sounds and visual effects (as 07).
 - `weapon` gains `twin_gun`; `clock_kind` gains `gun_wait` and `gun_fire`.
 - Character column `gun_shots_left`: shots left in this use (2 at the select, then 1, then 0);
   carried.
-- Row columns, compared on the shot's row (0 elsewhere): `shot` (1 on the row of the frame in which
-  a shot went out), `shot_met` (0 nothing, 1 land, 2 a character), `shot_x`, `shot_y` (the meeting
+- Row columns, compared on the shot's row (0 elsewhere): `shot` (1 on the row after the frame in
+  which a shot went out, as `blast`), `shot_met` (0 nothing, 1 land, 2 a character), `shot_x`, `shot_y` (the meeting
   point, fx).
 - The turn-flow columns of 3a (`paused`, the clocks) for the wait between the shots.
 - Runs: one use, both shots, every frame until the second use ends and every character has
