@@ -4,7 +4,6 @@
 //! Rules: specs/10-weapons.md, "Records".
 
 use crate::fixed::Fixed;
-use crate::unrecorded::BOUNCER_WAIT_AFTER_SHOT;
 
 /// All shares are in percent, all times in milliseconds.
 #[derive(Debug, PartialEq, Eq)]
@@ -99,7 +98,7 @@ pub const LAUNCHER: &WeaponRecord = &WeaponRecord {
 pub const BOUNCER: &WeaponRecord = &WeaponRecord {
     name: "bouncer",
     muzzle: 0,
-    wait_after_shot: BOUNCER_WAIT_AFTER_SHOT,
+    wait_after_shot: 5,
     gravity_share: 100,
     wind_share: 0,
     air_keep: 100,

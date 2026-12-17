@@ -274,7 +274,6 @@ mod tests {
 
     #[test]
     fn the_record_says_how_long_the_thrower_waits_after_the_shot() {
-        static SLOW: WeaponRecord = WeaponRecord { wait_after_shot: 5, ..*BOUNCER };
         let rows_after = |record| {
             let mut world = on_floor();
             let mut begin = orders(Controls { fire_release: true, ..press() });
@@ -287,7 +286,7 @@ mod tests {
             }
             rows
         };
-        assert_eq!((rows_after(LAUNCHER), rows_after(&SLOW)), (1, 6));
+        assert_eq!((rows_after(LAUNCHER), rows_after(BOUNCER)), (1, 6));
     }
 
     #[test]
