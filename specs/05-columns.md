@@ -310,6 +310,8 @@ they are first selected), and the given column `other_kind` (the j of the select
 | o<j>_power | see `o<j>_charged` |
 | o<j>_after_shot | the rows of after_shot after the shot; then shot_done for one row, then standing |
 | o<j>_in_air | 1: usable in a jump (08, "The jump and landing after a weapon used in the air") |
+| o<j>_aim_in_use (proposed) | 1: up and down go on moving the aim (by `o<j>_aim_step`, kept within the range) in every row with `weapon_in_use` 1 (firing, after_shot, shot_done), as for the projectile weapon of 06; 0: they do nothing while `weapon_in_use` is 1. Most aimed weapons have 1; recorded 0 for one swung weapon (11 after_shot rows with up held and the aim inside its range, kept) and 1 for one several-shot weapon (8 rows in firing, after_shot and shot_done, each moved 512). A walk key held in the same frame stops it (not recorded) |
+| o<j>_select_clamp (proposed) | 1: a select of this weapon puts the aim into [`o<j>_aim_low`, `o<j>_aim_high`] at once, in every state (getting_up too), with no rounding; when the character is then in aiming, the entry's rounding follows (05 `o<j>_aim_step`). 0 (most weapons): a select changes the aim only by entering aiming. Recorded: b277 (getting_up, aim 60928, select: 55705 on the next row, still no aiming) and 3 selects in aiming from above 55705 (for example 57344 and 55808) to 55296, that is 55705 rounded down to 512; 2 weapons have it (the swung one above and one with range 16384 .. 49152) |
 
 Values seen in the recordings (unknown where no run reaches them, and no waiting run depends on
 those):

@@ -59,13 +59,16 @@ level, 65536 straight up, on the side the character faces.
   rope's).
 - Entering aiming (by a key or by itself after the idle time, 03 step 3) sets the power to 0 and
   rounds A down to a multiple of 512. Nothing else is clamped on entry.
-- In the charging and firing states the up and down keys still change A by 512 a frame in the
+- In the charging and firing states, and in after_shot and shot_done (every row with
+  `weapon_in_use` 1), the up and down keys still change A by 512 a frame in the
   same way (rounded down to a multiple of 512, kept within [0, 65536]), but the state stays
   what it is: no aiming entry, no power reset. This happens in the direction-key part of the
   behaviour step, before the charging step and before the projectile is made, so the shot uses
   the aim of its own frame. Recorded: 637 charging or firing rows with up or down held; 619
   changed A by exactly 512 the right way, and the other 18 (one shot) held up with A already
-  at 65536.
+  at 65536. In after_shot and shot_done: b118 (after_shot and shot_done, up, +512 each) and b459
+  (shot_done, down, -512), and in the whole-turn recordings 2 more bazooka rows at 65536 (kept).
+  A walk key (left or right) held in the same frame stops it (not recorded).
 
 ## Charging and firing
 
@@ -112,7 +115,7 @@ two rows, then the projectile).
     standing_b while it is 1 does nothing at all: no charge, and no turn to the walk key. The same
     holds with weapons disabled or no weapon selected.
   - In the idle states it blocks up and down (03).
-  - In charging and firing, up and down change the aim (see "Aiming") only while it is 1.
+  - In charging, firing, after_shot and shot_done, up and down change the aim (see "Aiming") only while it is 1.
 
   Recorded over the 521 fire presses that started a bazooka charge on the ground:
   - it became 1 in the frame of the fire press;

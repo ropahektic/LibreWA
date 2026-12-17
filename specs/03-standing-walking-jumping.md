@@ -185,7 +185,8 @@ In this order (parts for the rope are in 04):
    - If left and right are both held, both count as not held; the same for up and down.
    - No left / right held: if the state is walking it becomes standing. If up or down is held and
      the state is idle, the aim moves (04, "Aim"; for the `other` weapons 05, `o<j>_aim_step`;
-     nothing happens without a weapon or with one whose `o<j>_aim_step` is -1).
+     nothing happens without a weapon or with one whose `o<j>_aim_step` is -1). In the states with
+     `weapon_in_use` 1 the aim keys follow 06, "Aiming" (05, `o<j>_aim_in_use`).
    - Left or right held: if a rope shot is flying nothing happens; if the state is not idle
      nothing happens; otherwise exactly one walk step ("Walking"). (A fast-walk utility, not part
      of milestone 1, would allow more than one step per frame.)
