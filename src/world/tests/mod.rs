@@ -11,6 +11,7 @@ use crate::vector::Vector;
 
 mod death;
 mod frame;
+mod laid;
 mod settling;
 mod thrown;
 mod water;

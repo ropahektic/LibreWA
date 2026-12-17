@@ -3,8 +3,9 @@
 //! Rules: specs/08-bodies-after-the-shot.md.
 
 use crate::land::Land;
-use crate::outline::CHARACTER;
+use crate::outline::{Outline, CHARACTER, KEG, PROJECTILE};
 use crate::vector::Vector;
+use crate::world::Scene;
 
 /// Somebody who stands in the way: a character's number and where it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +17,7 @@ pub struct Bystander {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Obstacle {
     Land,
+    Keg,
     /// The character with this number.
     Character(usize),
 }
@@ -25,6 +27,7 @@ pub enum Obstacle {
 pub struct Obstacles<'a> {
     land: &'a Land,
     bystanders: Vec<Bystander>,
+    kegs: Vec<Vector>,
 }
 
 impl<'a> Obstacles<'a> {
@@ -32,7 +35,14 @@ impl<'a> Obstacles<'a> {
     /// two would never come apart.
     pub fn from(start: Vector, land: &'a Land, bystanders: &[Bystander]) -> Obstacles<'a> {
         let is_apart = |other: &&Bystander| !CHARACTER.meets(start, &CHARACTER, other.position);
-        Obstacles { land, bystanders: bystanders.iter().filter(is_apart).copied().collect() }
+        let bystanders = bystanders.iter().filter(is_apart).copied().collect();
+        Obstacles { land, bystanders, kegs: Vec::new() }
+    }
+
+    /// The same with everything that the character can see.
+    pub fn in_scene(start: Vector, scene: &Scene<'a>, bystanders: &[Bystander]) -> Obstacles<'a> {
+        let kegs = kegs_apart_from(start, &CHARACTER, scene.kegs);
+        Obstacles { kegs, ..Obstacles::from(start, scene.land, bystanders) }
     }
 
     /// Where this character stands in the way, if it does.
@@ -45,10 +55,13 @@ impl<'a> Obstacles<'a> {
         self.bystanders.retain(|other| other.number != number);
     }
 
-    /// What a character at `place` would touch. Land comes before anybody who stands there too.
+    /// What a character at `place` would touch. Land and kegs come before anybody who stands there too.
     pub fn at(&self, place: Vector) -> Option<Obstacle> {
         if self.land.blocks(place) {
             return Some(Obstacle::Land);
+        }
+        if self.kegs.iter().any(|&keg| CHARACTER.meets(place, &KEG, keg)) {
+            return Some(Obstacle::Keg);
         }
         let touched = |other: &&Bystander| CHARACTER.meets(place, &CHARACTER, other.position);
         self.bystanders.iter().find(touched).map(|other| Obstacle::Character(other.number))
@@ -62,6 +75,39 @@ impl<'a> Obstacles<'a> {
     pub fn support(&self, place: Vector) -> bool {
         self.block(place.offset_pixels(0, 1))
     }
+}
+
+/// Everything that can stop a thrown body or a trap on one stretch of its way: land, characters whatever
+/// they do, and kegs.
+pub struct Blockers<'a> {
+    land: &'a Land,
+    characters: Vec<Vector>,
+    kegs: Vec<Vector>,
+}
+
+impl<'a> Blockers<'a> {
+    /// For a body that sets off from `start`. What overlaps it there does not stop it.
+    pub fn from(start: Vector, characters: &[Vector], scene: &Scene<'a>) -> Blockers<'a> {
+        let is_apart = |&&place: &&Vector| !PROJECTILE.meets(start, &CHARACTER, place);
+        Blockers {
+            land: scene.land,
+            characters: characters.iter().filter(is_apart).copied().collect(),
+            kegs: kegs_apart_from(start, &PROJECTILE, scene.kegs),
+        }
+    }
+
+    pub fn block(&self, place: Vector) -> bool {
+        let touches = |outline: &Outline, places: &[Vector]| {
+            places.iter().any(|&other| PROJECTILE.meets(place, outline, other))
+        };
+        self.land.overlaps(&PROJECTILE, place)
+            || touches(&CHARACTER, &self.characters)
+            || touches(&KEG, &self.kegs)
+    }
+}
+
+fn kegs_apart_from(start: Vector, outline: &Outline, kegs: &[Vector]) -> Vec<Vector> {
+    kegs.iter().filter(|&&keg| !outline.meets(start, &KEG, keg)).copied().collect()
 }
 
 #[cfg(test)]

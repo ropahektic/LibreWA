@@ -48,6 +48,15 @@ pub struct Blast {
     pub factor: i32,
 }
 
+/// What becomes of something that was laid on the land, at the end of a frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaidFate {
+    Stays,
+    /// Gone without a blast.
+    Sinks,
+    GoesOff(Blast),
+}
+
 impl Blast {
     /// A thrown weapon goes off at `position`.
     pub fn of_weapon(record: &WeaponRecord, position: Vector) -> Blast {
@@ -101,6 +110,16 @@ impl Blast {
             self.hurt(character, damage, rules);
         }
         damage
+    }
+
+    /// The speed that it gives to a body that takes all of the push.
+    pub fn push_at(&self, position: Vector) -> Vector {
+        self.effect_at(position, Fixed::ONE).1
+    }
+
+    /// Whether it is felt here at all.
+    pub fn reaches(&self, position: Vector) -> bool {
+        (position - self.center).coarse_length() <= self.reach()
     }
 
     /// Pushes a grave up or down, half as hard as it would push a character there.

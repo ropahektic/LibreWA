@@ -39,7 +39,7 @@ pub fn pull(
     let Some(length) = character.rope.chain.as_ref().map(|chain| chain.length) else {
         return;
     };
-    let obstacles = Obstacles::from(character.position, scene.land, bystanders);
+    let obstacles = Obstacles::in_scene(character.position, scene, bystanders);
     match controls.vertical() {
         Some(Vertical::Up) => {
             reel(character, length - REEL, &obstacles);
@@ -143,7 +143,7 @@ mod tests {
         character: &mut Character,
         controls: Controls,
     ) -> i32 {
-        let scene = Scene { frame: 1, land, rules: &Rules::default() };
+        let scene = Scene { kegs: &[], frame: 1, land, rules: &Rules::default() };
         pull(character, &controls, bystanders, &scene);
         character.rope.chain.as_ref().unwrap().length.pixel()
     }

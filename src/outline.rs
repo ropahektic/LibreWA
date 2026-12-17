@@ -17,8 +17,16 @@ pub const CHARACTER: Outline =
     Outline { top: -9, half_widths: &[3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 2, 2, 2] };
 pub const PROJECTILE: Outline = Outline { top: -2, half_widths: &[3; 5] };
 pub const PIXEL: Outline = Outline { top: 0, half_widths: &[0] };
-/// A grave has the shape of a projectile.
+/// Traps and graves have the shape of a projectile.
+pub const TRAP: Outline = PROJECTILE;
 pub const GRAVE: Outline = PROJECTILE;
+pub const KEG: Outline = Outline {
+    top: -15,
+    half_widths: &[
+        10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 8,
+        7, 6, 5, 4,
+    ],
+};
 
 impl Outline {
     /// The rows of a body at `position`, each with the columns it fills.

@@ -7,7 +7,7 @@ use crate::blast::Blast;
 use crate::fixed::Fixed;
 use crate::flight::is_wake_up_frame;
 use crate::land::Land;
-use crate::outline::{CHARACTER, PROJECTILE};
+use crate::obstacles::Blockers;
 use crate::rules::Rules;
 use crate::sweep::{move_until_contact, Face, MAX_CONTACTS_PER_FRAME};
 use crate::vector::Vector;
@@ -155,9 +155,8 @@ impl Projectile {
     fn travel(&mut self, obstacles: &[Vector], scene: &Scene) {
         let mut time_left = Fixed::ONE;
         while self.contacts < MAX_CONTACTS_PER_FRAME {
-            let start = self.position;
-            let in_the_way = obstacles_apart_from(start, obstacles);
-            let blocked = |place| is_blocked(place, &in_the_way, scene.land).then_some(());
+            let in_the_way = Blockers::from(self.position, obstacles, scene);
+            let blocked = |place| in_the_way.block(place).then_some(());
             let contact =
                 move_until_contact(&mut self.position, self.velocity, &mut time_left, blocked);
             let Some((face, ())) = contact else {
@@ -191,7 +190,7 @@ impl Projectile {
     }
 
     fn is_blocked(&self, place: Vector, obstacles: &[Vector], scene: &Scene) -> bool {
-        is_blocked(place, &obstacles_apart_from(self.position, obstacles), scene.land)
+        Blockers::from(self.position, obstacles, scene).block(place)
     }
 
     /// The random numbers it draws while it flies. They decide nothing for the bodies there are so far, and
@@ -236,17 +235,6 @@ impl Projectile {
             self.rest_left = (self.rest_left - MILLISECONDS_PER_FRAME).max(0);
         }
     }
-}
-
-/// A character that already overlaps the projectile where it is now does not stop it.
-fn obstacles_apart_from(start: Vector, characters: &[Vector]) -> Vec<Vector> {
-    let overlaps = |&&character: &&Vector| PROJECTILE.meets(start, &CHARACTER, character);
-    characters.iter().filter(|character| !overlaps(character)).copied().collect()
-}
-
-fn is_blocked(place: Vector, characters: &[Vector], land: &Land) -> bool {
-    land.overlaps(&PROJECTILE, place)
-        || characters.iter().any(|&character| PROJECTILE.meets(place, &CHARACTER, character))
 }
 
 #[cfg(test)]

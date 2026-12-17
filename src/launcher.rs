@@ -26,11 +26,18 @@ const WEAKEST_THROW: Fixed = Fixed::ratio(1, 100);
 /// that the thrower faces: up and a little to that side.
 const DROPPING_POWER: Fixed = Fixed::from_units(3276);
 const DROPPING_ANGLE: Angle = Angle::from_degrees(144);
+/// As after everything that is dropped.
+const WAIT_AFTER_DROP: i32 = 5;
 
 /// What leaves a character at the end of firing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shot {
     Body(Projectile),
+    /// A trap that falls beside the character.
+    Trap {
+        position: Vector,
+        velocity: Vector,
+    },
     /// A shot of the twin gun, which goes one pixel this way in each of its steps.
     Line(Vector),
     /// An arrow, which flies in this direction. Its length is 1.
@@ -42,7 +49,7 @@ pub fn press_trigger(
     character: &mut Character,
     controls: &Controls,
     situation: &Situation,
-) -> Option<Projectile> {
+) -> Option<Shot> {
     if !situation.weapons_enabled || situation.has_no_target {
         return None;
     }
@@ -56,17 +63,18 @@ pub fn press_trigger(
             None
         }
         // The swing or the jump goes on as if nothing had happened, and so does its clock.
-        (Rope, Weapon::Thrown(record)) => Some(match record.throw {
+        (Rope, Weapon::Thrown(record)) => Some(Shot::Body(match record.throw {
             Throw::Dropped => drop_body(character, record),
             Throw::Charged | Throw::AtFullPower => shot_from_rope(character, record),
-        }),
+        })),
+        (Rope | Jumping, Weapon::Trap) => Some(drop_trap(character)),
         // The specs do not say yet which other weapons can be used on the rope, or what they do.
         (Rope, Weapon::Described(weapon)) => {
             character.power = weapon.power;
             None
         }
         (Jumping, Weapon::Thrown(record)) if record.throw == Throw::Dropped => {
-            Some(drop_body(character, record))
+            Some(Shot::Body(drop_body(character, record)))
         }
         (Jumping, Weapon::Described(weapon)) if weapon.works_in_jump => {
             character.power = weapon.power;
@@ -79,7 +87,7 @@ pub fn press_trigger(
 /// Whether the press begins a shot from the ground.
 fn can_begin(character: &Character, weapon: Weapon) -> bool {
     let has_shot = match weapon {
-        Weapon::Thrown(_) | Weapon::Described(_) => true,
+        Weapon::Thrown(_) | Weapon::Trap | Weapon::Described(_) => true,
         Weapon::PickCharacter | Weapon::JumpTo | Weapon::Beam | Weapon::Thruster => true,
         Weapon::Glider | Weapon::SpringRope => false,
         Weapon::TwinGun | Weapon::Arrow => character.shots_left > 0,
@@ -147,6 +155,10 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
                 }
             }))
         }
+        Weapon::Trap => {
+            character.wait_after_shot = WAIT_AFTER_DROP;
+            Some(drop_trap(character))
+        }
         Weapon::TwinGun => {
             character.wait_after_shot = twin_gun::WAIT_AFTER_SHOT;
             character.shots_left -= 1;
@@ -187,6 +199,7 @@ fn power_of_press(weapon: Weapon) -> Option<Fixed> {
             Throw::AtFullPower => Some(Fixed::ONE),
             Throw::Dropped => Some(DROPPING_POWER),
         },
+        Weapon::Trap => Some(DROPPING_POWER),
         Weapon::Described(weapon) => (!weapon.is_charged).then_some(weapon.power),
         _ => Some(Fixed::ZERO),
     }
@@ -196,19 +209,29 @@ fn power_from_rope(character: &Character) -> Fixed {
     character.velocity.coarse_length().fraction_of(1, FULL_SPEED)
 }
 
+fn drop_body(character: &mut Character, record: &'static WeaponRecord) -> Projectile {
+    let velocity = velocity_of_drop(character);
+    Projectile::launch(record, character.throw_settings, character.position, velocity)
+}
+
+fn drop_trap(character: &mut Character) -> Shot {
+    let velocity = velocity_of_drop(character);
+    Shot::Trap { position: character.position, velocity }
+}
+
 /// The character lets go of something, with a toss that is always the same. Only the speed of a jump adds
 /// to it, and never that of a rope.
-fn drop_body(character: &mut Character, record: &'static WeaponRecord) -> Projectile {
+fn velocity_of_drop(character: &mut Character) -> Vector {
     character.power = DROPPING_POWER;
-    let direction = match character.facing {
+    let direction = unit_vector(match character.facing {
         Facing::Right => DROPPING_ANGLE,
         Facing::Left => -DROPPING_ANGLE,
-    };
-    let mut body = shot(character, record, unit_vector(direction), DROPPING_POWER);
+    });
+    let mut velocity = direction.scaled_by(DROPPING_POWER).times(FULL_SPEED);
     if character.state == State::Jumping {
-        body.velocity.y += character.velocity.y;
+        velocity.y += character.velocity.y;
     }
-    body
+    velocity
 }
 
 /// A shot from the rope needs no aim: it goes the way the character swings, and as fast.
@@ -237,6 +260,17 @@ fn shot(
 /// An angle of 0 points down.
 fn unit_vector(direction: Angle) -> Vector {
     Vector::new(direction.sin(), direction.cos())
+}
+
+#[cfg(test)]
+impl Shot {
+    /// The thrown body, for a shot that is one.
+    pub(crate) fn body(self) -> Option<Projectile> {
+        match self {
+            Shot::Body(projectile) => Some(projectile),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -331,7 +365,8 @@ mod tests {
         character.state = State::Rope;
         character.velocity = vector(-524288, 147237);
         let situation = Situation { weapon: Weapon::BOUNCER, ..orders(press())[0].situation };
-        let thrown = press_trigger(&mut character, &press(), &situation).unwrap();
+        let thrown =
+            press_trigger(&mut character, &press(), &situation).and_then(Shot::body).unwrap();
         // The speed is that of the launcher's shot from there.
         assert_eq!(thrown.position, vector(6553600, 6553600));
         assert_eq!(thrown.velocity, vector(-21846 * 24, 6134 * 24));
@@ -586,7 +621,8 @@ mod tests {
         let situation = orders(press())[0].situation;
         let mut thrown = |velocity| {
             character.velocity = velocity;
-            let projectile = press_trigger(&mut character, &press(), &situation).unwrap();
+            let projectile =
+                press_trigger(&mut character, &press(), &situation).and_then(Shot::body).unwrap();
             (projectile, character.power.units())
         };
         // The coarse length is 540672, so the power is 22528 and the direction (-63550, 17846).

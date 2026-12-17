@@ -4,7 +4,7 @@
 
 use crate::arrow::{Arrow, ArrowFate};
 use crate::behaviour::{self, Deed};
-use crate::blast::Blast;
+use crate::blast::{Blast, LaidFate};
 use crate::bodies::{Bodies, Body};
 use crate::character::{Character, State};
 use crate::controls::{self, Orders, Weapon};
@@ -15,6 +15,7 @@ use crate::projectile::{Fate, Projectile};
 use crate::random::Random;
 use crate::rules::Rules;
 use crate::tools;
+use crate::trap::{MapTrapSettings, Trap};
 use crate::twin_gun::{self, first_in_line, Impact};
 use crate::unrecorded::{leave_arrow_in_land, FRAME_OF_DEATH_DRAW};
 use crate::vector::Vector;
@@ -72,6 +73,8 @@ pub struct Scene<'a> {
     pub frame: i32,
     pub land: &'a Land,
     pub rules: &'a Rules,
+    /// Where kegs lie. They stand in the way of whatever moves.
+    pub kegs: &'a [Vector],
 }
 
 impl World {
@@ -165,14 +168,16 @@ impl World {
         while index < self.bodies.order.len() {
             // A projectile runs into characters where their own move of this frame left them.
             let obstacles = match self.bodies.order[index] {
-                Body::Projectile(_) => self.bodies.character_positions(),
+                Body::Projectile(_) | Body::Trap(_) => self.bodies.character_positions(),
                 _ => Vec::new(),
             };
             let characters = match self.bodies.order[index] {
                 Body::Arrow(_) => self.bodies.everybody(),
                 _ => Vec::new(),
             };
-            let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules };
+            let kegs = self.bodies.keg_positions();
+            let scene =
+                Scene { frame: self.frame, land: &self.land, rules: &self.rules, kegs: &kegs };
             match &mut self.bodies.order[index] {
                 &mut Body::Character(number) => {
                     let is_dying = self.bodies.characters[number].state == State::Dying;
@@ -187,6 +192,8 @@ impl World {
                     self.random.skip(projectile.draws_in_flight(), self.frame);
                 }
                 Body::Arrow(arrow) => arrow.fly(&characters, &scene),
+                Body::Trap(trap) => trap.fly(&obstacles, &scene),
+                Body::Keg(keg) => keg.fly(&self.rules),
                 Body::Grave(grave) => grave.fly(&scene),
                 Body::Unknown | Body::Empty => {}
             }
@@ -243,13 +250,14 @@ impl World {
         let fired = controls::obey(character, orders, &self.rules);
         let uses_weapon =
             fired.used_weapon || !was_using_weapon && character.state.is_using_weapon();
-        let is_shot = matches!(orders.situation.weapon, Weapon::Thrown(_) | Weapon::Arrow);
+        let is_shot =
+            matches!(orders.situation.weapon, Weapon::Thrown(_) | Weapon::Arrow | Weapon::Trap);
         if uses_weapon && is_shot {
             self.random.skip(DRAWS_OF_PRESS, self.frame);
         }
         self.bodies.regroup(number);
-        if let Some(projectile) = fired.projectile {
-            self.bodies.add_projectile(projectile);
+        if let Some(shot) = fired.shot {
+            self.let_loose(number, shot);
         }
         if fired.opened_glider {
             self.gliders_opened.push(number);
@@ -278,7 +286,8 @@ impl World {
 
     /// One character does what its state calls for, and the world sees to what comes of it.
     fn act(&mut self, number: usize, orders: &Orders) {
-        let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules };
+        let kegs = self.bodies.keg_positions();
+        let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules, kegs: &kegs };
         let bystanders = self.bodies.bystanders(number);
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &bystanders, &scene);
@@ -292,12 +301,12 @@ impl World {
         self.note_losses(number);
         self.bodies.regroup(number);
         match deed {
-            Some(Deed::Shoots(Shot::Body(projectile))) => {
-                self.random.skip(DRAWS_OF_SHOT, self.frame);
-                self.bodies.add_projectile(projectile);
+            Some(Deed::Shoots(shot)) => {
+                if matches!(shot, Shot::Body(_) | Shot::Trap { .. }) {
+                    self.random.skip(DRAWS_OF_SHOT, self.frame);
+                }
+                self.let_loose(number, shot);
             }
-            Some(Deed::Shoots(Shot::Line(direction))) => self.shoot_line(number, direction),
-            Some(Deed::Shoots(Shot::Arrow(direction))) => self.shoot_arrow(number, direction),
             Some(Deed::LaysBeam) => {
                 let character = &mut self.bodies.characters[number];
                 tools::lay_beam(character, &mut self.land, &self.rules);
@@ -306,6 +315,17 @@ impl World {
             Some(Deed::Dies) => self.end_life(number),
             Some(Deed::Sinks) => self.bodies.remove_character(number),
             None => {}
+        }
+    }
+
+    fn let_loose(&mut self, shooter: usize, shot: Shot) {
+        match shot {
+            Shot::Body(projectile) => self.bodies.add_projectile(projectile),
+            Shot::Trap { position, velocity } => {
+                self.bodies.add_trap(Trap::dropped(position, velocity, self.frame));
+            }
+            Shot::Line(direction) => self.shoot_line(shooter, direction),
+            Shot::Arrow(direction) => self.shoot_arrow(shooter, direction),
         }
     }
 
@@ -388,44 +408,102 @@ impl World {
         }
     }
 
-    /// Lets every projectile fly on, sink or go off.
+    /// Lets everything that was shot, thrown or laid act: fly on, sink or go off.
     fn run_projectiles(&mut self) {
         self.blasts.clear();
         self.impacts.clear();
         self.struck.clear();
         for index in 0..self.bodies.order.len() {
-            let everybody = self.bodies.everybody();
-            if let Body::Arrow(arrow) = &mut self.bodies.order[index] {
-                self.unrest = stirred(self.unrest);
-                let fate = arrow.act(&everybody, &self.land, &self.rules);
-                if fate != ArrowFate::FliesOn {
-                    let arrow = arrow.clone();
-                    self.bodies.order[index] = Body::Empty;
-                    self.end_arrow(&arrow, fate);
-                }
-                continue;
+            match self.bodies.order[index] {
+                Body::Projectile(_) => self.run_projectile(index),
+                Body::Arrow(_) => self.run_arrow(index),
+                Body::Trap(_) => self.run_trap(index),
+                Body::Keg(_) => self.run_keg(index),
+                Body::Character(_) | Body::Grave(_) | Body::Unknown | Body::Empty => {}
             }
-            let Body::Projectile(projectile) = &mut self.bodies.order[index] else {
-                continue;
-            };
-            self.unrest = stirred(self.unrest);
-            self.random.skip(projectile.draws_of_step(), self.frame);
-            match projectile.act(&self.land, &self.rules) {
-                Fate::FliesOn => {}
-                Fate::Sinks => self.bodies.order[index] = Body::Empty,
-                Fate::GoesOff(blast) => {
-                    let Projectile { record, position, velocity, .. } = *projectile;
-                    self.bodies.order[index] = Body::Empty;
-                    self.set_off(blast);
-                    if let Some(pieces) = record.pieces {
-                        let random = &mut self.random;
-                        for piece in pieces.scatter(position, velocity, random, self.frame) {
-                            self.bodies.add_projectile(piece);
-                        }
+        }
+    }
+
+    fn run_projectile(&mut self, index: usize) {
+        let Body::Projectile(projectile) = &mut self.bodies.order[index] else {
+            return;
+        };
+        self.unrest = stirred(self.unrest);
+        self.random.skip(projectile.draws_of_step(), self.frame);
+        match projectile.act(&self.land, &self.rules) {
+            Fate::FliesOn => {}
+            Fate::Sinks => self.bodies.order[index] = Body::Empty,
+            Fate::GoesOff(blast) => {
+                let Projectile { record, position, velocity, .. } = *projectile;
+                self.bodies.order[index] = Body::Empty;
+                self.set_off(blast);
+                if let Some(pieces) = record.pieces {
+                    for piece in pieces.scatter(position, velocity, &mut self.random, self.frame) {
+                        self.bodies.add_projectile(piece);
                     }
                 }
             }
         }
+    }
+
+    fn run_arrow(&mut self, index: usize) {
+        let everybody = self.bodies.everybody();
+        let Body::Arrow(arrow) = &mut self.bodies.order[index] else {
+            return;
+        };
+        self.unrest = stirred(self.unrest);
+        let fate = arrow.act(&everybody, &self.land, &self.rules);
+        if fate != ArrowFate::FliesOn {
+            let arrow = arrow.clone();
+            self.bodies.order[index] = Body::Empty;
+            self.end_arrow(&arrow, fate);
+        }
+    }
+
+    fn run_trap(&mut self, index: usize) {
+        let characters = self.bodies.character_positions();
+        let Body::Trap(trap) = &mut self.bodies.order[index] else {
+            return;
+        };
+        let fate = trap.act(&characters, &self.rules, &mut self.random, self.frame);
+        // Nobody waits for one that only lies there.
+        if trap.is_active() {
+            self.unrest = stirred(self.unrest);
+        }
+        self.end_laid_body(index, fate);
+    }
+
+    fn run_keg(&mut self, index: usize) {
+        let Body::Keg(keg) = &self.bodies.order[index] else {
+            return;
+        };
+        if keg.is_active() {
+            self.unrest = stirred(self.unrest);
+        }
+        let fate = keg.act(&self.rules);
+        self.end_laid_body(index, fate);
+    }
+
+    fn end_laid_body(&mut self, index: usize, fate: LaidFate) {
+        match fate {
+            LaidFate::Stays => {}
+            LaidFate::Sinks => self.bodies.order[index] = Body::Empty,
+            LaidFate::GoesOff(blast) => {
+                self.bodies.order[index] = Body::Empty;
+                self.set_off(blast);
+            }
+        }
+    }
+
+    /// Lays a trap on the map before the game begins: it drops straight down from `place`. Returns whether
+    /// there is anything for it to lie on.
+    pub fn lay_map_trap(&mut self, place: Vector, settings: MapTrapSettings) -> bool {
+        let (characters, kegs) = (self.bodies.character_positions(), self.bodies.keg_positions());
+        let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules, kegs: &kegs };
+        let trap = Trap::on_map(place, settings, &scene, &characters);
+        let has_ground = trap.is_some();
+        trap.into_iter().for_each(|trap| self.bodies.add_trap(trap));
+        has_ground
     }
 
     fn set_off(&mut self, blast: Blast) {
@@ -439,6 +517,13 @@ impl World {
             self.bodies.regroup(number);
         }
         self.bodies.graves_mut().for_each(|grave| blast.push_grave(grave));
+        for body in &mut self.bodies.order {
+            match body {
+                Body::Trap(trap) => trap.take_push(blast.push_at(trap.position)),
+                Body::Keg(keg) => keg.is_set_off |= blast.reaches(keg.position),
+                _ => {}
+            }
+        }
         self.blasts.push(blast);
     }
 

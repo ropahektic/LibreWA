@@ -29,7 +29,7 @@ fn standing_in_row_170() -> Character {
 #[test]
 fn the_blown_look_where_they_fly_and_stand_once_they_stop() {
     let (land, rules) = (flat_floor(), Rules::default());
-    let scene = Scene { frame: 1, land: &land, rules: &rules };
+    let scene = Scene { kegs: &[], frame: 1, land: &land, rules: &rules };
     for state in [State::Blown, State::Skimmed] {
         let after = |facing, speed| {
             let mut character = standing_in_row_170();

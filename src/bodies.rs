@@ -6,9 +6,11 @@
 use crate::arrow::Arrow;
 use crate::character::{Character, Group};
 use crate::grave::Grave;
+use crate::keg::Keg;
 use crate::obstacles::Bystander;
-use crate::outline::{Outline, CHARACTER, GRAVE, PIXEL, PROJECTILE};
+use crate::outline::{Outline, CHARACTER, GRAVE, KEG, PIXEL, PROJECTILE, TRAP};
 use crate::projectile::Projectile;
+use crate::trap::Trap;
 use crate::vector::Vector;
 
 /// One place in the order in which bodies move.
@@ -18,6 +20,8 @@ pub enum Body {
     Character(usize),
     Projectile(Projectile),
     Arrow(Arrow),
+    Trap(Trap),
+    Keg(Keg),
     Grave(Grave),
     /// Something of which nothing is known but that it takes a place. It lies still and stays.
     Unknown,
@@ -146,6 +150,8 @@ impl Bodies {
     fn next_place(&self) -> i32 {
         let known = self.order.iter().filter_map(|body| match body {
             Body::Character(number) => Some(self.characters[*number].place_in_order),
+            Body::Trap(trap) => Some(trap.place_in_order),
+            Body::Keg(keg) => Some(keg.place_in_order),
             Body::Grave(grave) => Some(grave.place_in_order),
             Body::Arrow(arrow) => Some(arrow.place_in_order),
             Body::Projectile(projectile) => Some(projectile.place_in_order),
@@ -168,6 +174,8 @@ impl Bodies {
         for (place, body) in (1..).zip(&mut self.order) {
             match body {
                 Body::Character(number) => self.characters[*number].place_in_order = place,
+                Body::Trap(trap) => trap.place_in_order = place,
+                Body::Keg(keg) => keg.place_in_order = place,
                 Body::Grave(grave) => grave.place_in_order = place,
                 Body::Arrow(arrow) => arrow.place_in_order = place,
                 _ => {}
@@ -236,9 +244,30 @@ impl Bodies {
             Body::Character(number) => covers(&CHARACTER, self.characters[*number].position),
             Body::Projectile(projectile) => covers(&PROJECTILE, projectile.position),
             Body::Arrow(arrow) => covers(&PIXEL, arrow.position),
+            Body::Trap(trap) => covers(&TRAP, trap.position),
+            Body::Keg(keg) => covers(&KEG, keg.position),
             Body::Grave(grave) => covers(&GRAVE, grave.position),
             Body::Unknown | Body::Empty => false,
         })
+    }
+
+    pub fn traps(&self) -> impl Iterator<Item = &Trap> {
+        self.order.iter().filter_map(|body| match body {
+            Body::Trap(trap) => Some(trap),
+            _ => None,
+        })
+    }
+
+    pub fn kegs(&self) -> impl Iterator<Item = &Keg> {
+        self.order.iter().filter_map(|body| match body {
+            Body::Keg(keg) => Some(keg),
+            _ => None,
+        })
+    }
+
+    /// Where kegs stand in the way.
+    pub(crate) fn keg_positions(&self) -> Vec<Vector> {
+        self.kegs().map(|keg| keg.position).collect()
     }
 
     /// Something that was shot or thrown has not done its work yet.
@@ -271,6 +300,17 @@ impl Bodies {
         let place_in_order = self.next_place();
         self.order.push(Body::Grave(Grave { team, place_in_order, ..grave }));
         self.graves_made += 1;
+    }
+
+    pub(crate) fn add_trap(&mut self, trap: Trap) {
+        let place_in_order = self.next_place();
+        self.order.push(Body::Trap(Trap { place_in_order, ..trap }));
+    }
+
+    /// Puts down a keg, which a map has from the beginning.
+    pub fn add_keg(&mut self, keg: Keg) {
+        let place_in_order = self.next_place();
+        self.order.push(Body::Keg(Keg { place_in_order, ..keg }));
     }
 
     pub(crate) fn add_arrow(&mut self, arrow: Arrow) {

@@ -50,7 +50,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
         swing(character, &mut chain, &bystanders, scene);
         character.rope.chain = Some(chain);
     } else {
-        fall(character, &Obstacles::from(character.position, scene.land, &bystanders), scene);
+        fall(character, &Obstacles::in_scene(character.position, scene, &bystanders), scene);
         bodies.regroup(number);
         knocks = travel(bodies, number, orders, scene);
         roll(&mut bodies.characters[number]);
@@ -61,7 +61,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
     stop_at_kill_line(character, scene);
     character.velocity = character.velocity.limited_to(scene.rules.speed_cap);
 
-    let obstacles = Obstacles::from(character.position, scene.land, &bystanders);
+    let obstacles = Obstacles::in_scene(character.position, scene, &bystanders);
     if character.velocity.is_zero() && obstacles.support(character.position) {
         character.gravity_applied = false;
     }
@@ -91,7 +91,7 @@ fn skim(character: &mut Character, bystanders: &[Bystander], scene: &Scene) -> b
         return false;
     };
     let surface = Vector::new(character.position.x, Fixed::from_pixels(scene.rules.water_row));
-    if Obstacles::from(character.position, scene.land, bystanders).block(surface) {
+    if Obstacles::in_scene(character.position, scene, bystanders).block(surface) {
         return false;
     }
     (character.position, character.velocity) = (surface, velocity);
@@ -123,7 +123,7 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
     while contacts < MAX_CONTACTS_PER_FRAME {
         let bystanders = bodies.bystanders(number);
         let character = &mut bodies.characters[number];
-        let obstacles = Obstacles::from(character.position, scene.land, &bystanders);
+        let obstacles = Obstacles::in_scene(character.position, scene, &bystanders);
         let (position, velocity) = (&mut character.position, character.velocity);
         let obstacle_at = |place| obstacles.at(place);
         let Some((face, obstacle)) =
@@ -133,7 +133,7 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
         };
         let mut around = Around { obstacles, scene, blows: Vec::new() };
         let counts = match obstacle {
-            Obstacle::Land => {
+            Obstacle::Land | Obstacle::Keg => {
                 contact::respond(character, face, &mut around);
                 true
             }
@@ -193,7 +193,7 @@ mod tests {
 
     fn fly_over_floor(character: &mut Character, frame: i32) {
         let (land, rules) = (flat_floor(), Rules::default());
-        fly_alone(character, &Scene { frame, land: &land, rules: &rules });
+        fly_alone(character, &Scene { kegs: &[], frame, land: &land, rules: &rules });
     }
 
     fn fly_alone(character: &mut Character, scene: &Scene) {
@@ -218,7 +218,7 @@ mod tests {
     /// One frame over a kill line in row 300.
     fn flown_over_water(mut character: Character, land: &Land) -> Character {
         let rules = Rules { water_row: WATER_ROW, kill_row: 300, ..Rules::default() };
-        fly_alone(&mut character, &Scene { frame: 1, land, rules: &rules });
+        fly_alone(&mut character, &Scene { kegs: &[], frame: 1, land, rules: &rules });
         character
     }
 
@@ -283,7 +283,7 @@ mod tests {
         let rules = Rules { water_row: WATER_ROW, fall_damage: 25, ..Rules::default() };
         let fly_over = |land: &Land| {
             let mut swinger = swinger.clone();
-            fly_alone(&mut swinger, &Scene { frame: 1, land, rules: &rules });
+            fly_alone(&mut swinger, &Scene { kegs: &[], frame: 1, land, rules: &rules });
             assert_eq!((&swinger.rope.chain, swinger.in_water), (&None, false));
             swinger
         };
@@ -304,7 +304,7 @@ mod tests {
         (tumbler.state, tumbler.velocity) = (State::Tumbling, at(424823, 247230));
         tumbler.fall_hurt = 7;
         let land = Land::empty(1920, 696);
-        fly_alone(&mut tumbler, &Scene { frame: 1, land: &land, rules: &rules });
+        fly_alone(&mut tumbler, &Scene { kegs: &[], frame: 1, land: &land, rules: &rules });
         assert_eq!(tumbler.position, at(38423921, 45381554));
         assert_eq!(tumbler.velocity, at(339853, -231502));
         assert_eq!((tumbler.state, tumbler.in_water), (State::Skimmed, false));
@@ -341,7 +341,7 @@ mod tests {
     fn the_kill_line_holds_only_those_who_come_from_the_air() {
         let open = Land::empty(1000, 400);
         let rules = Rules { water_row: WATER_ROW, kill_row: 110, ..Rules::default() };
-        let scene = Scene { frame: 1, land: &open, rules: &rules };
+        let scene = Scene { kegs: &[], frame: 1, land: &open, rules: &rules };
         let mut faller = above_or_in_water(100 * 65536, at(0, 655360));
         fly_alone(&mut faller, &scene);
         assert_eq!((faller.position.y.units(), faller.in_water), (110 * 65536, true));

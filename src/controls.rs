@@ -10,9 +10,8 @@ use crate::aim::GroundAim;
 use crate::arrow;
 use crate::character::{Character, Facing, JumpKind, State};
 use crate::glider;
-use crate::launcher::{press_trigger, release_trigger};
+use crate::launcher::{press_trigger, release_trigger, Shot};
 use crate::other_weapon::OtherWeapon;
-use crate::projectile::Projectile;
 use crate::rope::keys::let_go;
 use crate::rope::shot::fire;
 use crate::rope::spring;
@@ -96,6 +95,8 @@ pub enum Weapon {
     Rope,
     /// A weapon that sends off a body, with the record of that body.
     Thrown(&'static WeaponRecord),
+    /// It falls beside the character and waits for somebody to come near.
+    Trap,
     TwinGun,
     Arrow,
     /// Lets the team go on with another of its characters.
@@ -257,18 +258,18 @@ pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Fi
     if used_weapon && situation.weapon == Weapon::JumpWeapon {
         character.use_weapon_in_jump();
     }
-    let projectile = fires.then(|| press_trigger(character, controls, situation));
+    let shot = fires.then(|| press_trigger(character, controls, situation));
     if controls.fire_release {
         release_trigger(character);
     }
     let opened_glider = flight == Some(State::Gliding);
-    Fired { projectile: projectile.flatten(), used_weapon, opened_glider }
+    Fired { shot: shot.flatten(), used_weapon, opened_glider }
 }
 
 /// What the fire key did in the frame in which it went down.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fired {
-    pub projectile: Option<Projectile>,
+    pub shot: Option<Shot>,
     /// A weapon was used, and its use is already over.
     pub used_weapon: bool,
     pub opened_glider: bool,
@@ -292,7 +293,8 @@ fn change_flight(character: &mut Character, situation: &Situation, rules: &Rules
 fn can_use_at_once(character: &Character, situation: &Situation) -> bool {
     situation.weapons_enabled
         && match (character.state, situation.weapon) {
-            (State::Rope, Weapon::Thrown(_) | Weapon::Described(_)) => true,
+            (State::Rope, Weapon::Thrown(_) | Weapon::Trap | Weapon::Described(_)) => true,
+            (State::Jumping, Weapon::Trap) => true,
             (State::Jumping, Weapon::JumpWeapon) => true,
             (State::Jumping, Weapon::Thrown(record)) => record.throw == Throw::Dropped,
             (State::Jumping, Weapon::Described(weapon)) => weapon.works_in_jump,

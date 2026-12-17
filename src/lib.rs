@@ -28,6 +28,7 @@
 //! - [`thruster`], [`glider`]: flying with a tool. The spring rope is with the [`rope`].
 //! - [`other_weapon`]: how all other weapons are aimed and used, as far as a case describes them.
 //! - [`grave`]: what is left of a character that has died.
+//! - [`trap`], [`keg`]: what is laid on the land, or lies there from the beginning, and goes off later.
 //! - [`rope`]: the rope in all parts of a frame: aiming, the shot, swinging, its keys.
 //! - [`world`], [`bodies`]: the order in which all of that happens, and to whom.
 //! - [`game`]: whose turn it is and how turns run, around a [`World`] that knows nothing of them.
@@ -49,6 +50,7 @@ pub mod game;
 pub mod glider;
 pub mod grave;
 pub mod jumping;
+pub mod keg;
 pub mod land;
 pub mod launcher;
 pub mod maps;
@@ -64,6 +66,7 @@ pub mod session;
 pub mod sweep;
 pub mod thruster;
 pub mod tools;
+pub mod trap;
 pub mod twin_gun;
 mod unrecorded;
 pub mod vector;

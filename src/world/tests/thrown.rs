@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::aim::GroundAim;
-use crate::launcher::press_trigger;
+use crate::launcher::{press_trigger, Shot};
 use crate::random::Random;
 use crate::weapon_record::{
     ThrowSettings, WeaponRecord, BIG_BOUNCER, DROPPED_CHARGE, LAUNCHER, LOBBER, SPLITTER_4,
@@ -82,7 +82,9 @@ fn a_drop_is_the_same_from_the_ground_and_from_the_rope_wherever_the_character_a
         let mut hanger = Character { facing, state: State::Rope, ..standing_at(500) };
         hanger.velocity = vector(-524288, 147237);
         let [orders] = armed_with(DROPPED_CHARGE, FIRE);
-        let body = press_trigger(&mut hanger, &orders.controls, &orders.situation).unwrap();
+        let body = press_trigger(&mut hanger, &orders.controls, &orders.situation)
+            .and_then(Shot::body)
+            .unwrap();
         assert_eq!((body.position, body.velocity), (hanger.position, velocity));
         assert_eq!((hanger.state, hanger.power.units()), (State::Rope, 3276));
     }
@@ -94,7 +96,9 @@ fn a_drop_in_a_jump_takes_the_rise_or_fall_along() {
     jumper.velocity = vector(100000, -200000);
     let [orders] = armed_with(DROPPED_CHARGE, FIRE);
     let before = jumper.clone();
-    let body = press_trigger(&mut jumper, &orders.controls, &orders.situation).unwrap();
+    let body = press_trigger(&mut jumper, &orders.controls, &orders.situation)
+        .and_then(Shot::body)
+        .unwrap();
     assert_eq!(body.velocity, vector(46200, -63624 - 200000));
     // The jump goes on as it was.
     assert_eq!(jumper, Character { power: Fixed::from_units(3276), ..before.clone() });

@@ -109,3 +109,7 @@ pub(crate) fn leave_spring_rope_after_turn(character: &mut Character, rules: &Ru
     lose_hold(character, rules);
     character.enter(State::Falling);
 }
+
+/// How much speed a sinking keg keeps in each frame. The spec gives none of the values of its body, so it
+/// sinks as most things do.
+pub(crate) const KEG_WATER_DAMPING: Fixed = Fixed::ratio(8, 10);

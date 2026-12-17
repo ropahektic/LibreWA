@@ -22,7 +22,7 @@ fn flown(arrow: &Arrow, others: &[Vector], land: &Land, rules: &Rules) -> (Arrow
     let number_them = |(index, &position)| Bystander { number: index + 1, position };
     let others: Vec<_> = others.iter().enumerate().map(number_them).collect();
     let mut arrow = arrow.clone();
-    arrow.fly(&others, &Scene { frame: 1, land, rules });
+    arrow.fly(&others, &Scene { kegs: &[], frame: 1, land, rules });
     let fate = arrow.act(&others, land, rules);
     (arrow, fate)
 }

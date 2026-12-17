@@ -6,7 +6,7 @@ use super::*;
 fn a_busy_character_neither_aims_nor_fires_the_rope() {
     let mut character = standing_in_row_170();
     let (land, rules) = (flat_floor(), Rules::default());
-    let scene = Scene { frame: 1, land: &land, rules: &rules };
+    let scene = Scene { kegs: &[], frame: 1, land: &land, rules: &rules };
     let mut orders = with_rope(Controls { up: true, fire: true, ..Controls::default() });
     character.weapon_in_use = true;
     crate::controls::obey(&mut character, &mut orders, &rules);
@@ -20,7 +20,7 @@ fn a_standing_character_ignores_all_directions_while_its_shot_flies() {
     character.rope.shot_flying = true;
     let before = character.clone();
     let (land, rules) = (flat_floor(), Rules::default());
-    let scene = Scene { frame: 1, land: &land, rules: &rules };
+    let scene = Scene { kegs: &[], frame: 1, land: &land, rules: &rules };
     let held = Controls { up: true, right: true, ..Controls::default() };
     for controls in [held, Controls { right: false, ..held }] {
         follow_direction_keys(&mut character, &with_rope(controls), &[], &scene);
@@ -114,7 +114,7 @@ fn a_rope_that_sticks_in_the_water_does_not_save_anybody() {
     let mut character = waiting_for_shot(40);
     character.in_water = true;
     let land = land_where(|_, row| row <= 120);
-    let scene = Scene { frame: 1, land: &land, rules: &Rules::default() };
+    let scene = Scene { kegs: &[], frame: 1, land: &land, rules: &Rules::default() };
     assert_eq!(act(&mut character, &with_rope(Controls::default()), &[], &scene), None);
     assert_eq!((character.state, character.health), (State::Drowning, 0));
     assert_eq!((character.rope.chain, character.fall_hurt), (None, 50));

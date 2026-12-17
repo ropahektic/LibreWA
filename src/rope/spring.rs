@@ -71,7 +71,7 @@ pub fn pull(
         Some(Vertical::Down) => spring.speed += PUSH,
         None => {}
     }
-    stretch(character, &Obstacles::from(character.position, scene.land, bystanders));
+    stretch(character, &Obstacles::in_scene(character.position, scene, bystanders));
 }
 
 /// The spring draws the rope towards its rest length. Where there is no room for that it turns back.
@@ -133,7 +133,12 @@ mod tests {
     /// One look at the keys in open air.
     fn pulled(mut character: Character, controls: Controls) -> Character {
         let (land, rules) = (open(), Rules::default());
-        pull(&mut character, &controls, &[], &Scene { frame: 1, land: &land, rules: &rules });
+        pull(
+            &mut character,
+            &controls,
+            &[],
+            &Scene { kegs: &[], frame: 1, land: &land, rules: &rules },
+        );
         character
     }
 

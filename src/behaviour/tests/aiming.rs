@@ -9,7 +9,7 @@ fn the_first_step_of_the_aim_starts_from_a_notch() {
         character.state = state;
         character.aim = GroundAim::from_units(aim);
         let (land, rules) = (flat_floor(), Rules::default());
-        let scene = Scene { frame: 1, land: &land, rules: &rules };
+        let scene = Scene { kegs: &[], frame: 1, land: &land, rules: &rules };
         follow_direction_keys(&mut character, &with_rope(controls), &[], &scene);
         assert_eq!(character.state, State::Aiming);
         character.aim.units()

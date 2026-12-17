@@ -119,7 +119,7 @@ fn at_rest_it_looks_at_the_world_only_once_in_13_frames() {
     body.place_in_order = 3;
     let open = Land::empty(1000, 400);
     let mut fly_in = |frame| {
-        body.fly(&[], &Scene { frame, land: &open, rules: &rules });
+        body.fly(&[], &Scene { kegs: &[], frame, land: &open, rules: &rules });
         (body.resting, body.velocity)
     };
     assert_eq!(fly_in(22), (true, Vector::ZERO));

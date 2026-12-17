@@ -49,7 +49,7 @@ pub fn swing(
     character.velocity = character.velocity.scaled_by(damping);
 
     for _ in 0..MAX_PASSES_PER_FRAME {
-        let obstacles = Obstacles::from(character.position, scene.land, bystanders);
+        let obstacles = Obstacles::in_scene(character.position, scene, bystanders);
         if swing_pass(character, chain, &obstacles, scene) == Pass::Finished {
             break;
         }
@@ -234,7 +234,12 @@ mod tests {
     }
 
     fn swing_over(land: &Land, character: &mut Character, chain: &mut Chain) {
-        swing(character, chain, &[], &Scene { frame: 1, land, rules: &Rules::default() });
+        swing(
+            character,
+            chain,
+            &[],
+            &Scene { kegs: &[], frame: 1, land, rules: &Rules::default() },
+        );
     }
 
     #[test]
@@ -321,7 +326,7 @@ mod tests {
             let (mut character, _) = swinger(Angle::HALF_TURN, vector(-100001, 50000));
             character.rope.pushing = pushing;
             let (land, rules) = (Land::empty(0, 0), Rules::default());
-            bounce(&mut character, &Scene { frame: 1, land: &land, rules: &rules });
+            bounce(&mut character, &Scene { kegs: &[], frame: 1, land: &land, rules: &rules });
             character.velocity
         };
         assert_eq!(bounced(false), vector(60000, -29999));
