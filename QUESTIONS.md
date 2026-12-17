@@ -1,7 +1,7 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a and 2b-settle are
-exact. Those of 3a-flow are not; see 120 to 134.
+exact. Those of 3a-flow are not (120 to 134), nor those of 4a-bouncer (135).
 
 ## Open
 
@@ -64,6 +64,15 @@ No rule yet. The code does what is written here:
      and are pushed before the next turn (f027 row 1, c5). Likewise nothing tells what most `other` weapons shoot,
      and what that does to the land. When the things in `other_places` go is not known either.
 134. **The count of idle frames after a select**: f002 rows 512 and 513 both show 1 for c7. The code has 2 in the second.
+
+Weapons (10). The code does what is written here until it is answered:
+
+135. **How long the thrower of a bouncer stays in `after_shot`**: 08 says that the wait depends on the weapon, and neither
+     Block B nor the table of records has it. The code takes the launcher's wait of 0, which makes 1 row. All 28
+     runs of 4a-bouncer show 6 rows. It is the only difference in that group.
+136. **The same for the other thrown weapons, and how a dropped one is used**: Block P tells where a dropped body starts and
+     how fast, but not which states the character goes through, in which frame after the press the body is made, and
+     how long the wait is. What is the wait of the splitters, the big bouncer and the lobber?
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
