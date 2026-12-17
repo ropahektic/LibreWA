@@ -126,7 +126,14 @@ test are rules not yet checked against every recording; the recorded counts say 
   behaviour steps, two things about the character with the turn: (a) it has lost health that
   the damage display has not shown yet; (b) its state at that moment is tumbling, blown,
   blown_b, dying or drowning. Either one ends the turn in that frame (`in_turn_end`), with no
-  retreat and no pause (unless `hurt_keeps_turn` keeps it). So a character that starts tumbling
+  retreat and no pause. With `hurt_keeps_turn` 1 neither (a) nor (b) ends it: the turn goes on
+  through tumbling, blown, dying and drowning, and ends only when the character is gone (dead
+  after dying, or removed after drowning). The state is the one at the moment of the turn logic,
+  after the behaviour step: a character that becomes tumbling in the movement and leaves
+  tumbling in its own behaviour step of the same frame (for example to getting_up) keeps the
+  turn. Not recorded: in all 29 frames with the turn in which `mid_state` became tumbling (the
+  runs and whole-turn recordings) the state was still tumbling at the end, and the turn ended.
+  So a character that starts tumbling
   in a frame, from a landing in rope_fall, a jump or a slide, loses the turn in that same frame
   with no health lost: this is how a fall that is too hard ends the turn. Sliding, landing and falling
   do not end it. Rule (a) does not follow from (b): health can go without such a state (fall
@@ -251,9 +258,12 @@ the turn-logic traces of 7 whole games (frames counted from the frame of the ste
    message about the damage, and that message starts the 100-frame hold above; without a message there is
    no hold and the step only waits for the world to be still. A message comes with nearly every
    display: always when the team in play hurt itself and still has health, at a first display with
-   damage (a mark the game keeps; when it is cleared is not traced), after a drowning, and after other damage while the team hurt last still
+   damage (a mark the game keeps; when it is cleared is not traced), after a drowning, and after other damage while the team hurt most still
    has health. None: the damage of the display was taken by a team that now has no health left
-   (and none of the others holds), or there was no damage this turn at all. Recorded: 3 of 80
+   (and none of the others holds), or there was no damage this turn at all.
+   ("The team hurt most": of all losses of health this turn, the team that took the largest
+   single one; on a tie, the first to take it, in the order the losses are dealt with in the
+   frame (08). So several characters hurt in one frame do not make the last one count.) Recorded: 3 of 80
    displays before a death had no hold (85 frames). The bar of each team's health
    then moves toward its new total by 1/100 of the largest team total a frame, and while a bar
    moves the world is active (12); the largest team total is the largest a team has had at any
