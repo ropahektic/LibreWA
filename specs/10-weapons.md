@@ -51,6 +51,33 @@ The games that matter first (rope to a pickup, then a weapon from the rope) use,
 list: the launcher, the bouncer, splitter-4, splitter-5, the dropped charge, the trap, the walker,
 the big bouncer and the fire bottle, and one rarer walker.
 
+## The wait in after_shot, for every weapon
+
+After a weapon is used the character is in after_shot (08, "The end of the shot states"). Each
+weapon has a fixed wait n: after_shot lasts n + 1 rows, then `shot_done` 1 row, then aiming or
+standing as 08 says. The waits are part of each weapon's record:
+
+| weapon | wait n | after_shot rows |
+|---|---|---|
+| launcher, lobber, seeking shot, flying seeker, arrow, rapid gun | 0 | 1 |
+| bouncer, splitter-4, splitter-5, big bouncer, fire bottle | 5 | 6 |
+| twin gun | 10 | 11 |
+| small gun, quick gun | 2 | 3 |
+| every dropped weapon: dropped charge, urn, trap, walker, flying walker, rarer walker, herd walker | 5 | 6 |
+| bomb strike, fire strike | 0 | 1 |
+| swing | 25 | 26 |
+| uppercut | see below | |
+| chop, cutter, drill, and the tools (pick character, jump-to, beam, beam pack, thruster, glider, spring rope, light gravity, pass) | 0 | 1 |
+
+- The uppercut has no fixed count: its after_shot lasts until its picture sequence has run to its
+  end, and then 1 row more. The pictures are not given as rules; the cases give the state on
+  every row.
+- After the herd walker's drop the character goes from after_shot straight to standing, with no
+  `shot_done` row (not checked on recordings).
+- Recorded: the bouncer's 6 rows in all 28 runs of 4a-bouncer; the swing's 26 (05, the values seen
+  in the recordings); the launcher's 1 row in 513 shots (08). The other rows are not checked on
+  recordings.
+
 ## Block B: the bouncer (thrown, bounces, goes off on its fuse)
 
 The bouncer is thrown like the launcher's projectile, but it does not go off when it touches
@@ -598,6 +625,19 @@ states) the same fixed throw is used, not the rope speed: the body starts at the
 position after its physics pass with (46200, -63624) facing right or (-46224, -63624) facing left,
 the values the rule above gives (recorded: 9 of 9 drops from the rope exact; changed
 2026-12-17).
+
+### Using a dropped weapon (from the ground)
+
+- The fire key in standing, walking or aiming (the states that start a launcher charge, 06 step
+  1). A dropped weapon is not charged: in the input part of the press frame P the state becomes
+  firing at once, and the power is set to 3276.
+- Firing: in the first behaviour step in firing (frame P) nothing happens; in the second (frame
+  P + 1) the body is made (as in "Starting a dropped body" above) and the state becomes
+  after_shot. So: firing on row P + 1, the body and after_shot on row P + 2.
+- after_shot lasts 6 rows (wait 5, "The wait in after_shot" above), then `shot_done` 1 row, then
+  aiming or standing as 08 says (standing when the weapon has no more uses this turn).
+- Not checked on recordings: this frame-by-frame order. A drop from the rope or in a jump
+  ("Starting a dropped body"; Block D) is open here, apart from the body's start.
 
 ### The fixed-power launch
 

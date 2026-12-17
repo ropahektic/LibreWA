@@ -635,7 +635,8 @@ w030). This rests on that one run.
 After the projectile is made (06, step 4) the shooter is in after_shot.
 - After_shot has a wait that depends on the weapon. The launcher's wait is 0: after_shot lasts 1
   row, and in the next frame's behaviour step the state becomes `shot_done`. (Weapons with a wait n
-  stay n + 1 rows, for example 6 rows for a wait of 5.)
+  stay n + 1 rows, for example 6 rows for a wait of 5. Every weapon's wait: 10, "The wait in
+  after_shot, for every weapon".)
 - `shot_done` lasts 1 row. In its first behaviour step it becomes aiming if weapons are enabled
   (`weapons_on`) and the weapon still has uses this turn; otherwise standing. The launcher has one
   use a turn, so after a launcher shot it becomes standing.

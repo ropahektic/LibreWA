@@ -308,8 +308,17 @@ on this list that is still to do, and then waits for the next still frame. The l
    time in the game, counting health not yet taken off by a display (so normally the start
    totals; it only grows); within the hold that only matters if a bar still moves in
    its last 12 frames (a loss of about 88 % of the largest total). Then, one per still frame:
-   if the bars of the teams' health are out of order (by total health), two neighbours swap places, which takes
-   17 frames (3932 of 65536 a frame), and the next still frame looks again. Recorded (295
+   if the bars of the teams' health are out of order, two neighbours swap places, which takes
+   17 frames (3932 of 65536 a frame), and the next still frame looks again. The bars stand in
+   groups, one group per side (teams that play together), the teams of a side next to each
+   other. Each team counts its total health plus 1 (0 when it has no health left or is out of
+   the game); each side counts the sum of its teams' counts. A neighbour pair is out of order
+   when the first counts strictly less than the second (a tie stays). The step of a still frame
+   is the first of these that applies: inside the first side (in the shown order) whose teams
+   are out of order, its first pair out of order swaps; else, if the sides are out of order, the
+   first pair of sides out of order swaps as a whole group, in one swap of 17 frames whatever
+   the number of teams in each. At row 0 the bars are in this order in every recorded whole
+   turn (the side with the larger count first, its teams by count). Recorded (295
    displays followed by no death): 100 frames to the next step in 194, 117 in 32 and
    134 in 1 (one or two swaps), 160 in 50, 177 in 11, 194 to 237 in 7 (160 is not explained).
 2. The deaths, one per still frame: the character at no health that is furthest left is chosen
@@ -334,7 +343,7 @@ on this list that is still to do, and then waits for the next still frame. The l
 4. The next team and character are picked and the start wait begins (part 1).
 So the turn logic does one thing per still frame; what it must add is the
 hold of each step: 100 frames after the damage display when a message comes with it, 17 frames for
-each swap of the teams' health bars, and each death's own 86 frames.
+each swap of the teams' health bars (a whole side's swap counts once), and each death's own 86 frames.
 
 **The time from the end to the next start wait, as one sequence** (question 117; recorded over
 437 turn ends with a next turn; frames from the turn's end E):
