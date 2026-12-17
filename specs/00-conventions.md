@@ -45,7 +45,7 @@ Angles feed two 1025-entry tables. Entry i of the sine table is 65536 times the 
 the right entries; rounding to nearest instead would be wrong in 472 of them. Spot values: sine[1] = 402,
 sine[85] = 32651, sine[128] = 46340, sine[255] = 65534, sine[256] = 65536, sine[512] = 0,
 sine[1024] = 0; the sum of the absolute values of the 1025 sine entries is 42722232. The cosine
-table equals the sine table shifted by 256 entries.) The code may hold the tables as constants
+table equals the sine table shifted by 256 entries.) A program may hold the tables as constants
 generated once; the simulation itself must not compute them with floating point.
 
 To get sin(a) for an angle a (any 32-bit value):

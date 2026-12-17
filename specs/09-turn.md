@@ -17,8 +17,18 @@ test are rules not yet checked against every recording; the recorded counts say 
    with what the turn left: damage is taken off, the characters left at no health die one after
    the other (each dying character keeps the world from being still while it dies), then objects
    may be dropped in and, late in a game, the water may rise. Then the next team and its next character
-   are picked: the teams take turns in their order, and inside a team the next living character
-   after the one that played its last turn.
+   are picked: the turns go round the sides (teams that play together form one side), on each
+   side to its next team, and inside a team the next living character after the one that played
+   its last turn. In full: the sides are numbered in a fixed order; the side whose turn comes next is the one
+   after the side that played last, and each side remembers the team it played last. The next turn goes to the first side, from the next one on and round,
+   that has a team that can play; on that side, the first team after the one it played last, in
+   the order of the team numbers and round (teams of other sides are passed over), that can
+   play. A team can play when it has not left the game and has a character with health above 0.
+   Example (the 3a sample): teams 1 and 2 on side 1, team 3 on side 2. Team 1 plays, then side 2
+   (team 3), then side 1 again, whose last team was 1: team 2. So two teams on one side each play
+   half as often as a team alone on its side. While some character has not had its first turn yet,
+   only a team with such a character is taken. (This is the order of the turns; the order of the
+   behaviour steps within a frame stays team by team, by number, 08.)
 2. **Start wait.** The new turn is set up (turn clock set to the turn time of the settings, a new wind),
    but its clock does not run yet. The start wait ends at the first key of the team in play, or when its own
    time runs out. Looking around the map and opening the weapon list are not keys here.
@@ -50,7 +60,7 @@ test are rules not yet checked against every recording; the recorded counts say 
 | after the end | 0 | 0 | stopped | nothing |
 
 - **Turn start** (the end of the start wait): `has_turn` becomes 1, `weapons_on` becomes 1, the
-  idle count is set to 0 and the uses of the turn are cleared. A character in standing_b
+  idle count is set to 0 and the uses of the turn are cleared. A character in waiting
   becomes standing. Where in the frame this happens depends on what ended the start wait (part 3):
   - a key: the turn starts in the input part, just before that key's event, so the character's
     behaviour step of that frame already runs with the turn (the idle count then shows 1 on the
@@ -73,7 +83,7 @@ test are rules not yet checked against every recording; the recorded counts say 
   start wait in those runs ended by a key of its own.)
 - **Selects.** A select acts only on the character that has the turn at the end of its frame (03).
   Between a use and the start of its retreat the game ignores selects; in the retreat weapons are
-  off. (Whether a select in the retreat still changes `weapon` is not traced yet.)
+  off. (Whether a select in the retreat still changes `weapon` is not recorded yet.)
 - **The use and the retreat.** A use counts when the character's own part of it is over: for a
   weapon fired from the ground, when `weapon_in_use` goes back to 0 at the end of shot_done; for
   a use from the rope or a drop in the air, in the frame of the fire event. In that same frame the
@@ -95,18 +105,16 @@ test are rules not yet checked against every recording; the recorded counts say 
   frozen while `weapon_in_use` is 1 and runs again when it goes back to 0 without a retreat (the
   rope shot once it holds, a tool that does not end the turn); 0, the clock keeps counting but
   stops at 0 without ending the turn until `weapon_in_use` is 0. Which weapons freeze it is
-  therefore not a list: every weapon whose use sets `weapon_in_use`. Recorded (turn-logic traces
-  of 4 games, every frame with the turn): with 1 (3 games), the clock was frozen in all 1,335
+  therefore not a list: every weapon whose use sets `weapon_in_use`. Recorded (every frame with the turn): with 1, the clock was frozen in all 1,335
   frames with a use in progress and ran in 50,193 of 59,238 other frames of running turns; with
-  0 (1 game), it ran in 3,122 of 5,530 use frames. Between the shots of a several-shot weapon
+  0, it ran in 3,122 of 5,530 use frames. Between the shots of a several-shot weapon
   `weapon_in_use` follows the shots (not counted separately yet).
 - **The retreat's end** is a pause, then a turn end, in two separate frames. In frame N the turn
   is paused (`in_pause`); what that does to a character on the rope, by `turn_end_hold`, is 04
   "Losing the turn on the rope" (with 0: falling, speeds kept, so it lands on the ground and does
   not slide, unlike a character that let go by hand). In a later frame, checked every frame from frame N + 1 on, the turn ends
   (`in_turn_end`, 04 "Contacts end the turn's rope") as soon as no fired projectile is in flight
-  anywhere in the world. The game keeps a count of them (one up when a fired
-  projectile starts, one down when it is gone); the characters' motion plays no part, so a
+  anywhere in the world (a fired projectile counts from when it starts until it is gone); the characters' motion plays no part, so a
   falling, jumping, walking or landing character does not delay it. A falling character is not
   changed by the end. Recorded, two separate sets: (a) the settle and turn runs: all 55
   retreat ends come in frame N + 1 (16 of them falling, others jumping, crouch, landing,
@@ -117,7 +125,7 @@ test are rules not yet checked against every recording; the recorded counts say 
   the character standing still from frame 8311 on: the rule above allows that if a projectile of
   its use was still in flight, but what flew is not checked (not recorded as a body). So 68 of
   69 ends in frame N + 1, and none against the rule. Followed on until the world was still
-  (whole recorded games, setting 0): 28 of 32 retreat ends on the rope land (falling, then
+  (setting 0): 28 of 32 retreat ends on the rope land (falling, then
   landing, then standing) without sliding.
 - **The turn's end** (`in_turn_end`): `has_turn` 0, `paused` 0, `weapons_on` 0; a character in a
   shot state or aiming becomes standing (04); a weapon still held is put away. On the rope: 04,
@@ -125,7 +133,7 @@ test are rules not yet checked against every recording; the recorded counts say 
 - **Losing control ends the turn at once**: the turn logic checks every frame, after the
   behaviour steps, two things about the character with the turn: (a) it has lost health that
   the damage display has not shown yet; (b) its state at that moment is tumbling, blown,
-  blown_b, dying or drowning. Either one ends the turn in that frame (`in_turn_end`), with no
+  skimmed, dying or drowning. Either one ends the turn in that frame (`in_turn_end`), with no
   retreat and no pause. With `hurt_keeps_turn` 1 neither (a) nor (b) ends it: the turn goes on
   through tumbling, blown, dying and drowning, and ends only when the character is gone (dead
   after dying, or removed after drowning). The state is the one at the moment of the turn logic,
@@ -141,8 +149,7 @@ test are rules not yet checked against every recording; the recorded counts say 
   whose next row is in one of those states, the runs and the whole-turn recordings): 13 + 28, the
   turn ended in that frame in all of them, none with health lost (from rope_fall 10 + 19, from
   a jump 1 + 5, from sliding 2 + 2; from the rope 1 + 2, which are other ends turning the
-  character to tumbling, 04). None went on. In the turn-logic traces these are 10 of the 26
-  ends not otherwise explained.
+  character to tumbling, 04). None went on. These are 10 of the 26 ends not otherwise explained.
 - **The clock running out, hurt, dying** (only possible with no use in progress): the turn ends
   in that frame (`in_turn_end`) with no retreat and no pause before it, so 04 "Contacts end the turn's rope"
   applies as written: aiming becomes standing, and a character on the rope or another tool
@@ -154,10 +161,10 @@ test are rules not yet checked against every recording; the recorded counts say 
   weapons still on, no pause before and no health lost): 34. 10 of them are not clock ends but
   the tumbling rule above (7 with setting 0, 3 with 10: the character touched land in rope_fall
   in that frame's movement, `mid_state` already tumbling). The other 24: setting 0, 1 on the
-  rope (t089, frame 15899), tumbling on the next row while `mid_state` is still rope, so the end
+  rope (w089, frame 15899), tumbling on the next row while `mid_state` is still rope, so the end
   itself made it tumbling, and 5 rope_fall kept; setting 10, 6 rope kept, 12 rope_fall kept.
-  Followed on in whole recorded games: with setting 0, a clock end on the rope made the
-  character tumbling at once in 6 of 6 (t089 is one such end), and an end by lost health on the
+  Followed on: with setting 0, a clock end on the rope made the
+  character tumbling at once in 6 of 6 (w089 is one such end), and an end by lost health on the
   rope made it tumbling or blown at once in 14 of 14; with setting 10 it stayed on the rope.
 
 ## 2b. Effects that last a turn
@@ -191,7 +198,7 @@ column `gravity_now`).
 
 ## 3. The order within a frame
 
-The order of the characters' parts is 00 "Frames" (all physics passes in body-list order, then
+The order of the characters' parts is 00 "Frames" (all physics passes in the movement order, then
 the input events, then the behaviour steps in the fixed character order, 08). The turn logic adds
 two places to it:
 1. At the frame's start, before the physics passes, the world's activity count (part 4) steps
@@ -213,7 +220,7 @@ The world keeps one activity count, a number of frames.
   blast, a dying character, a shaking of the whole map, a health total still counting down on
   the display. Setting it puts it at 12 even when it was higher.
 - Two steps of the turn logic set longer values. The turn's end sets it to 100 (36 while some
-  character is in standing_b, 12 while some character has not had its first turn yet; if both,
+  character is in waiting, 12 while some character has not had its first turn yet; if both,
   12). "Has not had its first turn" is the character's starting state, which it keeps until its
   first turn starts or it starts dying or drowning (any change of state ends it); a character in that state counts whatever its health,
   while its team is still in the game; anything
@@ -251,19 +258,21 @@ What the turn logic does in a still frame:
   water rising, the next team and character, the start wait).
 
 **One step per still frame, and how long each holds.** Each still frame does the first thing
-on this list that is still to do, and then waits for the next still frame. The lengths are from
-the turn-logic traces of 7 whole games (frames counted from the frame of the step before):
+on this list that is still to do, and then waits for the next still frame. The lengths are as recorded (frames counted from the frame of the step before):
 1. The damage display, if any character took damage since the last one: all of it is taken
    off at once (each character's lost health is cleared in that frame). With it the game shows a
    message about the damage, and that message starts the 100-frame hold above; without a message there is
    no hold and the step only waits for the world to be still. A message comes with nearly every
    display: always when the team in play hurt itself and still has health, at a first display with
-   damage (a mark the game keeps; when it is cleared is not traced), after a drowning, and after other damage while the team hurt most still
+   damage (a mark the game keeps; when it is cleared is not recorded), after a drowning, and after other damage while the team hurt most still
    has health. None: the damage of the display was taken by a team that now has no health left
    (and none of the others holds), or there was no damage this turn at all.
    ("The team hurt most": of all losses of health this turn, the team that took the largest
    single one; on a tie, the first to take it, in the order the losses are dealt with in the
-   frame (08). So several characters hurt in one frame do not make the last one count.) Recorded: 3 of 80
+   frame (08). So several characters hurt in one frame do not make the last one count. A loss
+   counts the health really taken off, not the hit's value: 50 points of damage to a character
+   with 10 left count as 10. A drowning counts as the loss of all the health that was left. Not
+   recorded.) Recorded: 3 of 80
    displays before a death had no hold (85 frames). The bar of each team's health
    then moves toward its new total by 1/100 of the largest team total a frame, and while a bar
    moves the world is active (12); the largest team total is the largest a team has had at any
@@ -271,8 +280,8 @@ the turn-logic traces of 7 whole games (frames counted from the frame of the ste
    totals; it only grows); within the hold that only matters if a bar still moves in
    its last 12 frames (a loss of about 88 % of the largest total). Then, one per still frame:
    if the bars of the teams' health are out of order (by total health), two neighbours swap places, which takes
-   17 frames (3932 of 65536 a frame), and the next still frame looks again. Recorded (20
-   games, 295 displays followed by no death): 100 frames to the next step in 194, 117 in 32 and
+   17 frames (3932 of 65536 a frame), and the next still frame looks again. Recorded (295
+   displays followed by no death): 100 frames to the next step in 194, 117 in 32 and
    134 in 1 (one or two swaps), 160 in 50, 177 in 11, 194 to 237 in 7 (160 is not explained).
 2. The deaths, one per still frame: the character at no health that is furthest left is chosen
    in a still frame and starts dying in its own behaviour step of the next frame. Recorded (77
@@ -289,10 +298,10 @@ the turn-logic traces of 7 whole games (frames counted from the frame of the ste
    Otherwise, between turns: a first step of the next turn's sequence (1 frame), then the drop
    check in the next frame. If something is dropped in, the next turn waits until the world is
    still again (the drop fell for 32 to 59 frames, then 1 to 28 more frames, 27 cases); if not,
-   the next start wait begins in the frame after the first step (57 of 79; in two games 85 or
+   the next start wait begins in the frame after the first step (57 of 79; in some games 85 or
    105 frames later every time, not explained). Doubled damage ends at that first step.
 4. The next team and character are picked and the start wait begins (part 1).
-So the turn logic does one thing per still frame, as the program does; what it must add is the
+So the turn logic does one thing per still frame; what it must add is the
 hold of each step: 100 frames after the damage display when a message comes with it, 17 frames for
 each swap of the teams' health bars, and each death's own 86 frames.
 
@@ -312,9 +321,9 @@ the death of a character at 0 and the turn's own end work, not the health value.
 | b277 (select while getting up) | not a turn-flow matter: 05 `o<j>_select_clamp` (proposed; its file follows) |
 
 - **The start wait's length** is a game setting in seconds (`start_wait`, proposed header key,
-  times 50 frames). Recorded (turn-logic traces): the longest start waits were exactly 250 frames
-  in two games and 500 in another (the full setting, 5 s and 10 s); all the others ended earlier,
-  by a key (101 start waits in 4 games).
+  times 50 frames). Recorded: the longest start waits were exactly 250 frames
+  in some games and 500 in another (the full setting, 5 s and 10 s); all the others ended earlier,
+  by a key (101 start waits).
 
 Open: whether every key ends the start wait (a select does, b020); which weapons keep
 `weapon_in_use` 1 between the shots of a several-shot weapon.
@@ -334,16 +343,16 @@ or a length of its own. From the ground the retreat is the longer of the weapon'
 made at least `rope_retreat_time`: the longer of the two applies (so `rope_retreat_time` is a
 least value, not a replacement; with it below `retreat_time` a use from the rope still gets
 `retreat_time`, and a weapon without a retreat used there gets `rope_retreat_time`). Recorded:
-in every game the longer retreats are at or above the ground one (3 and 5 s in 9 games, 5 and
-10 s in 2, 3 and 10 s in 1; only the ground length in 8), so which of "least value" or "replacement" holds is not told apart by a recording: the
+in every game the longer retreats are at or above the ground one (3 and 5 s, 5 and 10 s, 3 and
+10 s; in others only the ground length), so which of "least value" or "replacement" holds is not told apart by a recording: the
 least value above is not recorded.
 **A weapon without a retreat** ends the turn the same way as a retreat of one frame: frame U
 of the use starts it (`weapons_on` 0, part 2); in frame U + 1 its time is over and the turn is
 paused (`in_pause`, with what that does on the rope: 04 "Losing the turn on the rope"); the turn
 ends in frame U + 2 or, with a fired projectile still flying, later (part 2, "The retreat's
-end"). Recorded (20 games): 32 such ends, the pause at U + 1 in all 32, the end at U + 2 in 30,
-878 and 1,114 frames later in 2. Recorded (7 games, 120 retreats): 18 of one frame (weapons without a retreat); in
-3 games two different lengths (5 and 10 s; 3 and 5 s). A case with a retreat should therefore
+end"). Recorded: 32 such ends, the pause at U + 1 in all 32, the end at U + 2 in 30,
+878 and 1,114 frames later in 2. Recorded (120 retreats): 18 of one frame (weapons without a retreat); in
+some games two different lengths (5 and 10 s; 3 and 5 s). A case with a retreat should therefore
 give its length (proposed header key `retreat_frames`, the length for the run's own use), not
 only the setting.
 
@@ -388,11 +397,11 @@ no select with `has_turn` 1 then 0).
 weapon without a retreat: the turn ends in the frame after the fire press (the frame in which
 `weapon_in_use` would first show 1 ends it), with no retreat and no pause, like a hurt end; so on
 the rope 04 "Contacts end the turn's rope" applies, and `rope_retreat_time` plays no part.
-Recorded (turn-logic traces): 7 skips, 1 surrender and 2 uses of one more tool that ends the
+Recorded: 7 skips, 1 surrender and 2 uses of one more tool that ends the
 turn the same way; all 10 end in the frame after the fire press, none with a pause. Skipping
 does nothing else. Surrendering, or leaving the game, takes the team out of the game: it no
 longer counts as a side for the game's end, and its characters get no more turns. A team that
-leaves ends the turn in that frame the same way (4 in the traces); the case gives the end
+leaves ends the turn in that frame the same way (4 recorded); the case gives the end
 (`in_turn_end`), so nothing more is needed for the rows. The game ends only when fewer than two sides are left, so
 with two other sides still in, it goes on. What happens to the characters of a team that is out
 is not covered (not recorded).

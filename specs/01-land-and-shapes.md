@@ -58,17 +58,16 @@ A character at y = 170.99998 px (11206655) has anchor row 170 and bottom outline
 At y = 171.0 px (11206656) the bottom row is 177: blocked. So a character resting on that floor
 has a y in pixel 170; 01's test never distinguishes 170.0 from 170.99998.
 
-## The top border (an option)
+## The roof (a setting)
 
-Some games add an invisible roof for characters. Let b be the low 8 bits of the header value
-`top_border`. The roof is on when b is not 0 and at least one of the header values `roof_a`,
-`roof_b` is not 0. Then the overlap test also reports "blocked" for any position whose y is
-less than 17 * 65536 (negative y included) provided the anchor column ax satisfies
--4 <= ax < W + 4 (or for every ax when b is above 1). This check happens before and regardless
-of the outline. Standard settings: off (b = 0).
+Some games add an invisible roof for characters. The header value `roof` says which: 0 no roof,
+1 a roof over the map's width, 2 a roof everywhere. With a roof the overlap test also reports
+"blocked" for any position whose y is less than 17 * 65536 (negative y included), with 1
+provided the anchor column ax satisfies -4 <= ax < W + 4, with 2 for every ax. This check
+happens before and regardless of the outline. Standard settings: 0.
 
 ## Other bodies
 
 Milestone 1 runs have nothing else near the character, so the overlap test only looks at the land
-(and the top border). Rules for other characters and other bodies are not part of these
+(and the roof). Rules for other characters and other bodies are not part of these
 specs.

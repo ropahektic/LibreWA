@@ -1,7 +1,7 @@
 # 07 The blast (milestone 2)
 
 A spent projectile (06) goes off: it makes a blast at a point. The blast cuts a hole in the land,
-and every character in reach loses health and is pushed. This file gives the blast of the bazooka
+and every character in reach loses health and is pushed. This file gives the blast of the launcher
 (damage 50, push strength 100) and the rules that hold for any blast, so the other weapons can
 reuse them later. What a character does after the blast frame (flying, landing, fall damage,
 settling, dying) is 02, 03 and 08.
@@ -26,21 +26,21 @@ frame no character is moved by it; the push changes speeds only, and the next fr
 pass makes them fly.
 
 Measured: in all 2,385 recorded character hits (every weapon) the blast came before the
-character's behaviour step of the same frame; in all 564 bazooka hits the character's position
+character's behaviour step of the same frame; in all 564 launcher hits the character's position
 at the end of the frame was its position after its physics pass, and its speed that speed plus
 the push.
 
 ## The blast point and the blast's numbers
 
 The blast point (bx, by) is the projectile's position at the end of its physics pass, in 16.16
-units (06, "Contact"), not rounded. The bazooka's blast has:
+units (06, "Contact"), not rounded. The launcher's blast has:
 - damage D = 50 (a whole number of health points at the centre, and the size of the blast);
 - push strength S = 100 (a percentage);
-- a damage spread of 0 % (see "Random draws"; the bazooka's damage is always exactly 50);
+- a damage spread of 0 % (see "Random draws"; the launcher's damage is always exactly 50);
 - a height offset of 0 (other weapons move the blast point down by offset * D / 200 pixels).
 
 The reach of the blast is R = (D + 2) * 2 px, as a 16.16 value R = (D + 2) * 131072. For the
-bazooka R = 104 px = 6815744.
+launcher R = 104 px = 6815744.
 
 ## The hole in the land
 
@@ -59,8 +59,8 @@ made solid).
 4. **What cannot be removed.** Only pixels inside the carvable rectangle are removed: columns
    from `carve_left` up to but not including `carve_right`, rows from `carve_top` up to but not
    including `carve_bottom` (new header keys, 05). Land outside it stays, even inside the disc.
-   Recorded games: (0, 0, 1920, 696) in 260 games, (0, 8, 1920, 696) in 91 (the top 8 rows cannot be
-   cut), (8, 8, 1912, 688) in 4. A whole-map "indestructible land" option (off in every recorded
+   Recorded games: (0, 0, 1920, 696) in most, also (0, 8, 1920, 696) (the top 8 rows cannot be
+   cut) and (8, 8, 1912, 688). A whole-map "indestructible land" option (off in every recorded
    game, new header key `land_indestructible`) makes the blast leave all land as it is.
 5. The disc does not depend on the land around it: there is no rim, no extra pixels, and the
    blast pixel itself is in the disc.
@@ -70,7 +70,7 @@ w = floor(sqrt(2450)) = 49, columns 481 to 577; rows 98 and 100 (j = 1): w = flo
 2)) = floor(49.48) = 49, columns 481 to 577 again; rows 51 and 147 (j = 48): w = floor(sqrt(2450 -
 2352)) = floor(9.90) = 9, columns 521 to 537. Nothing outside rows 51 to 147 changes.
 
-Measured: all 527 bazooka blasts that went off (one blast in the frame): the land after the frame
+Measured: all 527 launcher blasts that went off (one blast in the frame): the land after the frame
 equals the land before with this disc removed, 0 pixels different. Over every projectile kind,
 2,045 of 2,076 such craters exact with this formula (radii 6, 18, 24, 31, 49, 74, 100); the other
 31 were all made by other weapons and were not examined further.
@@ -159,14 +159,14 @@ Second example (recorded, walking character): blast (55688501, 35782655), charac
 65536 = 5.77, so 5; push (-328530 / 5, 3560 / 5) = (-65706, 712); health 95; abs sum 66418 <
 458752: tumbling; facing left (it was). Recorded: the same.
 
-### Measured (bazooka, one blast in the frame)
+### Measured (launcher, one blast in the frame)
 
 564 characters in reach, in 524 blasts (53 blasts reached nobody, 391 one character, 72 two,
 7 three, 1 four):
 - health: 562 of 564 exact; speed: 562 of 564 exact; state rule: 562 of 562 with H > 0; facing:
   562 of 562 with H > 0. The other 2 had H = 0 at the very edge of the reach and were left alone
   by the blast (their changes that frame came from elsewhere, 08).
-- states before the hit: standing 541, walking 11, crouch 4, jumping 2, rope 2, `idle_d` (a
+- states before the hit: standing 541, walking 11, crouch 4, jumping 2, rope 2, `shot_done` (a
   state after the shot, 08) 2, falling 1, after_shot 1.
 - 70 characters reached health 0 (what follows is 08).
 - 40 of the hits were on the shooter itself, 25 on its team mates.
@@ -206,11 +206,11 @@ the air is not pushed by a blast.
 
 ## Random draws
 
-No draw changes a bazooka blast, and the cases carry no generator (05). For a later milestone, the
+No draw changes a launcher blast, and the cases carry no generator (05). For a later milestone, the
 main generator's draws in the blast frame, in order: the projectile's two (06); one for the damage
-spread (D' = (r * c) / 255 - c + D, r = low 8 bits of the draw, c = D * spread / 100; spread 0
+spread (D' = (r * c) / 255 - c + D, r = the draw modulo 256, c = D * spread / 100; spread 0
 gives D); then, for each character in reach with H > 2, 5 * (2n + 1) with n = 25 * H / 500.
-Sound and visual effects draw from a separate generator. Measured: 508 of 524 bazooka blast frames
+Sound and visual effects draw from a separate generator. Measured: 508 of 524 launcher blast frames
 exact (the other 16 had other bodies drawing).
 
 ## Rules with no recorded case

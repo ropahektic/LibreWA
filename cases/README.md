@@ -3,19 +3,25 @@
 Recorded runs of one character, frame by frame, from recorded games. A run is cut before anything
 else can touch the character (another object near it, a blast, damage, water, a change of turn).
 
-- `1a-flight/` runs without inputs (flying, sliding, landing, standing still).
-- `1b-walk/` runs with inputs (walking, crouching, jumping).
-- `1c-rope/` runs with the rope: aiming, the shot, attaching, swinging, wrapping, reeling,
-  letting go, shooting again, and the flight and contact after.
-- `1e-schemes/` flight, walking and rope runs from games with other settings (options,
-  gravity, rope power and mode, limited rope shots, map borders, water heights).
-- `2a-bazooka/` one bazooka shot each: from the fire press to the row after the blast, with every
-  character in reach.
-- `2b-settle/` several characters until everything has come to rest: after a shot, or after an
-  event between characters or with the land or the water (05, 07, 08).
-- `1g-turns/` whole turns of one character (walking, jumping, rope, aiming, firing, weapon
-  selects), each to one of the ends of 05, "Whole turns".
-- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a) the land after the last row.
+Every group has been exported again with the names of the current specs, and the runs of each
+group are numbered without gaps.
+
+- `1a-flight/` (`a001` to `a500`) runs without inputs (flying, sliding, landing, standing still).
+- `1b-walk/` (`k001` to `k251`) runs with inputs (walking, crouching, jumping).
+- `1c-rope/` (`r001` to `r367`) runs with the rope: aiming, the shot, attaching, swinging,
+  wrapping, reeling, letting go, shooting again, and the flight and contact after.
+- `1e-schemes/` (`e001` to `e679`) flight, walking and rope runs from games with other settings
+  (options, gravity, rope power and mode, limited rope shots, the roof, water heights).
+- `1g-turns/` (`w001` to `w110`) whole turns of one character (walking, jumping, rope, aiming,
+  firing, weapon selects), each to one of the ends of 05, "Whole turns".
+- `2a-launcher/` (`l001` to `l087`) one launcher shot each: from the fire press to the row after
+  the blast, with every character in reach.
+- `2b-settle/` (`b001` to `b538`) several characters until everything has come to rest: after a
+  shot, or after an event between characters or with the land or the water (05, 07, 08).
+- `3a-flow/` (`f001` to `f013`) whole turns with the turn flow: from the end of one turn to the
+  end of the next (05, "Whole turns with the turn flow"; 09).
+- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a) the land after the
+  last row.
 
 ## File format
 
@@ -38,6 +44,7 @@ in 1/65536 of a turn. Words are used for states and clock kinds. The land image 
   `in_right`, `in_up`, `in_down`, `in_face_left`, `in_face_right`, `in_jump`, `in_backjump`,
   `in_fire`, `in_no_turn`, and in newer files `in_select` (weapon selects; the weapon chosen is
   the next row's `weapon`; 03, "Input events"). A file without `in_select` has no selects.
+- **Roof:** the header key `roof` (01): 0 none, 1 a roof over the map's width, 2 everywhere.
 - **Given facts** (read from the row, change only where a rule says so): `list_index`,
   `input_lock`, `shot_flying`, `has_turn`, `paused`, `weapon` (`none`, `rope`, `other`),
   `weapon_raised` (the selected weapon is one an idle character raises), `weapon_in_use` (a
@@ -49,7 +56,7 @@ in 1/65536 of a turn. Words are used for states and clock kinds. The land image 
   compared like the rest but not carried.
 - `state` and `mid_state` use the words of the specs; `other` is any state outside milestone 1.
 - `clock_kind` names which clock runs (`crouch`, `land_short`, `land_long`, `land_after_fire`,
-  `land_chute`, `getup`, `getup_long`, `getup_hard`, `walk`, `jump_after_fire`, else `other`);
+  `land_gentle`, `getup`, `getup_long`, `getup_hard`, `walk`, `jump_after_fire`, else `other`);
   `clock` is its value (0 for `other`).
 
 - **Grave columns** (newer files): one group per grave, `g<k>_x`, `g<k>_y`, `g<k>_vx`, `g<k>_vy`
@@ -64,12 +71,14 @@ order is not measured. Face events do not occur in these runs. A weapon select c
 
 ## Commands
 
-A program under test answers two commands, each printing the header row and then one predicted
-row per row of the run except the last:
+A program under test answers these commands, each printing the header row and then one
+predicted row per row of the run except the last:
 
 - `step <run.tsv>`: predict row N+1 from the recorded row N (every frame starts from the truth).
 - `free <run.tsv>`: start from row 0 and keep going on your own predictions; only the inputs and
   the given facts come from the file.
+- `flow <run.tsv>` (`3a-flow/` only): start from the header and row 0; of the later rows only the
+  input columns come from the file (05, "Whole turns with the turn flow").
 
 A run counts as exact when every compared value of every frame matches.
 
@@ -99,12 +108,12 @@ header keys differ between runs here: read them per run, none is fixed. Two more
 columns right after `walk_cycle`: `walk_distance` (x moved since the walk last restarted, 16.16)
 and `walk_start_frame` (the `frame` of that restart).
 
-## Bazooka shots (`2a-bazooka/`)
+## Launcher shots (`2a-launcher/`)
 
 Columns as 05 "Shot runs": `frame`, the projectile columns, then one group per character with the
 prefix `c0_`, `c1_`, ... The numbers follow the order of the behaviour steps (team by team, each
 team's characters in turn) and belong to one character for the whole run; `c<k>_list_index` gives
-the body list order. Each group has the rope-run columns plus `health`, `power`, `in_fire_up`; in
+the place in the movement order. Each group has the rope-run columns plus `health`, `power`, `in_fire_up`; in
 runs from games with a walk delay also `walk_distance` and `walk_start_frame` (as 1e). Header keys:
 those of `1c-rope/` plus `wind`, `carve_left`, `carve_top`, `carve_right`, `carve_bottom`,
 `land_indestructible`, `bodies` (the number of character groups).
@@ -122,7 +131,7 @@ those of `1c-rope/` plus `wind`, `carve_left`, `carve_top`, `carve_right`, `carv
 
 ## Whole turns (`1g-turns/`)
 
-Columns as `1c-rope/` plus `health`, `power`, `in_fire_up` (as `2a-bazooka/`), `in_select`,
+Columns as `1c-rope/` plus `health`, `power`, `in_fire_up` (as `2a-launcher/`), `in_select`,
 `in_select_late`, `in_heal`, `in_idle_restart` and `other_kind` (05, "Whole turns"). Header keys:
 those of `1c-rope/` plus `ends`, which says how the run ends (`turn_end`, `to_shot`, `to_weapon`,
 `to_throw`, `to_contact`; 05), and one set `o<j>_aim_low`, `o<j>_aim_high`, `o<j>_aim_step`,
@@ -133,24 +142,21 @@ they hold the default (1 and 0).
 
 - `in_select` counts only the selects that come first in their frame; `in_select_late` counts
   the late ones (03, "Late selects").
-- `t110` and `t111` were picked by hand for the 16-frame key repeat of `o<j>_aim_step` (05);
-  `t111` starts in the middle of a turn.
+- `w109` and `w110` were picked by hand for the 16-frame key repeat of `o<j>_aim_step` (05);
+  `w110` starts in the middle of a turn.
 - `in_idle_restart` is read from the result of its frame, so it is given, not a check: it is 1 in
   one row of one run, and that row says nothing about whether a program would predict it.
 
 - Only the character of the turn is in the run; `health` is compared on every row.
-- These files use the new case words (`shot_done`, `standing_alt`, `land_gentle`, the column
-  `double_back_jump`); the other groups still use the old ones (`idle_d`, `standing_b`,
-  `land_chute`, `backflip`). Accept both until those groups are exported again (05, "Case words").
 - A weapon select in `in_select` comes before every other input event of its frame (03, "Input events").
 
 ## Several characters to the settle (`2b-settle/`)
 
 538 runs, `b001` to `b538`, each with `land/<id>.pbm` and `land/<id>.after.pbm`. Columns as
-`2a-bazooka/` (`frame`, the projectile columns, `blast`, then one group `c<k>_` per character)
+`2a-launcher/` (`frame`, the projectile columns, `blast`, then one group `c<k>_` per character)
 with the whole-turn columns of `1g-turns/` in every group, plus `c<k>_in_die` and `c<k>_present`
 (08), and one group `g<k>_x`, `g<k>_y`, `g<k>_vx`, `g<k>_vy` per grave (05, "Grave columns").
-Header keys: those of `2a-bazooka/`, plus `c<k>_water_damping` and `c<k>_team` per character, the
+Header keys: those of `2a-launcher/`, plus `c<k>_water_damping` and `c<k>_team` per character, the
 `o<j>_` keys of each `other` weapon of the run (05), and `g<k>_team` per grave: the team of the
 character whose death made it, as `c<k>_team`, or 0 when that character is not in the run.
 
@@ -163,6 +169,11 @@ Runs whose recording held something the specs do not cover were left out.
 - `in_idle_restart` is 0 everywhere in this group.
 - `gravity_now` (row column, 05): the gravity of the row's frame. Only `b424` and `b459` have it;
   in every other run the header `gravity` holds for every row.
-- Eight runs still differ in a detail of selects or aims that we are looking into: `b020`,
-  `b096`, `b118`, `b217`, `b277`, `b378`, `b459`, `b512`. Their motion is exact. Report their
-  differences like any other, but do not change a rule to fit them.
+
+## Whole turns with the turn flow (`3a-flow/`)
+
+13 runs, `f001` to `f013`, each with `land/<id>.pbm` and `land/<id>.after.pbm`; the land is the
+whole map, and every character and grave of the map is a body. Columns as `2b-settle/` plus the
+turn-flow columns and input columns of 05, "Whole turns with the turn flow"; header keys as
+`2b-settle/` plus the settings and start values listed there. Run them with `flow`: the header,
+row 0 and the input columns are all a program gets. If a start value a rule needs is missing, ask.

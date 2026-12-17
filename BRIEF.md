@@ -35,8 +35,8 @@ Everything you need is in this folder, and you work only here.
 
 - Work only from `specs/`, `cases/` and the messages in `inbox/`. If a rule is unclear or
   missing, write it in `QUESTIONS.md`, put a short note in `outbox/`, and go on with something
-  else. Never tune a constant or special-case a run to make a case pass. An independent judge
-  also runs the program on runs you do not see.
+  else. Never tune a constant or special-case a run to make a case pass: the rules must hold for
+  runs you have not seen as well.
 - Don't look for, recall or imitate the code or internals of any existing game. If you think
   you know how some other program does something, don't use it: ask for the rule.
 - Messages:

@@ -8,7 +8,7 @@ character that is not on the rope, plus what each state change does. Flight itse
 | state | what it is |
 |---|---|
 | standing | still on the ground, ready |
-| standing_b | a second standing state some game events use; behaves as standing, except that leaving it for standing does not reset anything (below) |
+| waiting | standing while waiting for the next turn, set by some game events and ended at the turn start (09); behaves as standing, except that leaving it for standing does not reset anything (below) |
 | aiming | standing with a weapon raised (entered by itself after a short idle time when a weapon is selected, or by the up / down keys) |
 | walking | moving along the ground by key |
 | stop_pause | the one frame after a walk step found no ground: standing still, about to fall |
@@ -23,20 +23,20 @@ character that is not on the rope, plus what each state change does. Flight itse
 | rope | hanging on the rope (04) |
 | rope_fall | let go of the rope (04) |
 | blown | thrown by a blast; flies like tumbling (02) and stands when it stops |
-| blown_b | thrown off the water by a skim (02, "Water"); every rule of blown holds for it: the tumbling group in contacts (its first contact on any face but top makes it sliding or tumbling, 02), the flying group (08), and the blown rules of steps 8 and 9 below |
+| skimmed | thrown off the water by a skim (02, "Water"); every rule of blown holds for it: the tumbling group in contacts (its first contact on any face but top makes it sliding or tumbling, 02), the flying group (08), and the blown rules of steps 8 and 9 below |
 | drowning | in the water, sinking to the kill line (08, "Drowning") |
 
 These words are the values of the case column `state` (05). Any other value in a case means the
 run is outside milestone 1 from that row on.
 
-"Idle" means: standing, standing_b, aiming, walking or stop_pause.
+"Idle" means: standing, waiting, aiming, walking or stop_pause.
 
 ## What a state change does
 
 Every state change that enters a state applies these effects, in addition to anything the rule
 that caused it says:
-- **Entering standing** (or standing_b, or stop_pause) from anything other than
-  standing_b: the largest contact speeds (max_ax, max_ay), the hard-landing mark and the fall-hurt
+- **Entering standing** (or waiting, or stop_pause) from anything other than
+  waiting: the largest contact speeds (the side peak and the vertical peak), the hard-landing mark and the fall-hurt
   value are reset to 0.
 - **Entering tumbling** (and entering rope_fall): the angle becomes 0.
 - **Entering crouch**: if left or right (exactly one of them) is already held this frame, the
@@ -74,14 +74,14 @@ weapon at the turn start": the character's last weapon is selected again; after 
 the same select comes first). That description is not shown to pick out every late select without
 exception, so do not build a rule on it. The cases give the two kinds apart: `in_select` counts
 only the selects that come first, `in_select_late` the late ones (05). (The earlier 1g files counted both
-in `in_select`.) Seen so far (not a rule): t024 frame 36386 and t094 frame 21933 are late selects,
+in `in_select`.) Seen so far (not a rule): w024 frame 36386 and w094 frame 21933 are late selects,
 right after the rope took hold from the air, and left the idle count as it was (5, 4); of 72
 recorded air attaches with a select in the frame, 70 kept the count, and the 2 that went to 0 had an
 input event in the frame (a fire, or a select that came first, with up held).
 
 **What a late select does** (`in_select_late`): nothing in its frame. The state, the idle count
 and the aim are those the frame gives without it; the weapon it chooses shows on the next row's
-`weapon` as for any select. Recorded (the 38 games of the 1g turns, every character, 2,819 late
+`weapon` as for any select. Recorded (every character, 2,819 late
 selects): aim kept in all 2,819; the idle count kept in 2,258; the other 561 changed with
 something else in the same frame: the end of a turn (to 0, about 390), the rope taking hold (to 1,
 169, as at every attach, 04). No state change came from a late select: the ones seen in its frames
@@ -93,14 +93,14 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
 - **No turn**: for the rest of this frame, a walk step, the crouch entry and the rope fire event
   (04) do not change the facing. It is cleared at the end of the direction-key part (step 7).
 - **Jump**:
-  - idle states: the jump kind becomes "forward", the backflip mark is cleared, state crouch.
+  - idle states: the jump kind becomes "forward", the double-back-jump mark is cleared, state crouch.
   - crouch: the jump kind becomes "back" (whatever it was).
   - rope: let go (04).
   - rope_fall: nothing.
   - any other state: nothing.
 - **Back jump**:
-  - crouch with jump kind "hop" (neither forward nor back): the backflip mark is set.
-  - idle states: state crouch, then the jump kind becomes "hop" and the backflip mark is cleared.
+  - crouch with jump kind "hop" (neither forward nor back): the double-back-jump mark is set.
+  - idle states: state crouch, then the jump kind becomes "hop" and the double-back-jump mark is cleared.
   - any other state: nothing.
 - While the input lock (`input_lock`) is set, both jump keys are ignored (except on the rope).
 - **Weapon select** (`in_select`; the weapon chosen is the one the next row shows in `weapon`,
@@ -123,7 +123,7 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
     Recorded: the 7 turn starts above (b217 then goes to aiming at idle count 25, step 3).
   - The idle count is set back to 0, like the other events listed in step 3 of the behaviour step;
     that step then adds one where its conditions hold, so an idle character shows 1 on the row.
-    The exceptions in the recordings follow from step 3 itself: in `idle_d` it stays 0, on the
+    The exceptions in the recordings follow from step 3 itself: in `shot_done` it stays 0, on the
     rope it stays 0, and in rope_shot it stays 0 too (step 3 does not count while `weapon_in_use` is
     1, 04). Recorded: all 128 selects in rope_shot came in the frame the rope took hold, and the
     next row shows rope with the count 1, as at every attach (04; also 25 of 25 attaches without a
@@ -131,31 +131,31 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
   - `weapons_on`: every recorded select (1,584 rows) came with `weapons_on` 1, so whether a select
     with `weapons_on` 0 still raises the weapon (standing to aiming) is not known; raise it, as
     below, until a case shows otherwise.
-  - Standing (or standing_b) with a weapon that is held up when idle (`weapon_raised` 1 on the next
+  - Standing (or waiting) with a weapon that is held up when idle (`weapon_raised` 1 on the next
     row): the state becomes aiming at once, without waiting for the idle count.
   - Aiming with a weapon that is not held up (`weapon_raised` 0): the state becomes standing.
-  - `idle_d` (after a shot): the state becomes standing at once.
+  - `shot_done` (after a shot): the state becomes standing at once.
   - Other states (walking, crouch, landing, getting_up, rope, rope_shot, rope_fall, jumping,
     falling, sliding) keep their state.
   - The aim: selecting the rope raises an aim below the rope's aim floor (`rope_aim_floor`,
-    32768) to it only when the character is aiming, standing or standing_b when the select is applied. In
+    32768) to it only when the character is aiming, standing or waiting when the select is applied. In
     every other state the aim is kept. Recorded, selects of the rope that came first, with an aim
     below the floor (the games of the 1g turns, every character): raised in aiming 15 of 15 (one
     then moved by its up key, one walking by the end of the frame) and in standing 1 of 1; kept in
     walking 8 of 8, jumping 2 of 2, crouch 1 of 1, landing 1 of 1, and in 2 states outside milestone
     1. Not recorded, so open (the rule above keeps the aim): getting_up, sliding, falling, tumbling,
-    blown, stop_pause, `idle_d`, rope_shot, rope_fall and the shot states. standing_b is not recorded either; it is raised like standing because the same thing happens to it: the select puts it in aiming and 04's entry clamp on entering aiming from standing_b raises the aim (04, "Aiming on the ground"). Some other weapons round the aim to steps of their own when the select puts the character in
+    blown, stop_pause, `shot_done`, rope_shot, rope_fall and the shot states. waiting is not recorded either; it is raised like standing because the same thing happens to it: the select puts it in aiming and 04's entry clamp on entering aiming from waiting raises the aim (04, "Aiming on the ground"). Some other weapons round the aim to steps of their own when the select puts the character in
     aiming (05, `o<j>_aim_step`). An up / down key in the same frame still moves the aim by its
     usual step, after the select.
 
   Measured (979 selects in whole turns: 169 to the rope, 810 to other weapons, 107 of them on the
   rope): idle states 566, all with idle count 1 on the row; standing to aiming 65 (23 of them from a
-  weapon that was not held up); standing kept or aiming to standing 105 + 11; `idle_d` to standing
+  weapon that was not held up); standing kept or aiming to standing 105 + 11; `shot_done` to standing
   81, idle count 0; moving and rope states 160, state kept; the rope's aim floor 7 of 7; other
   fixed aims 9 (40960 seven times, 24576 and 32768 once each).
 
 So: jump = forward jump; jump, then jump again during the crouch = back jump; back jump = hop;
-back jump, then back jump again during the crouch = backflip; back jump then jump = back jump;
+back jump, then back jump again during the crouch = double back jump; back jump then jump = back jump;
 jump then back jump = still forward.
 
 ## The behaviour step (part 3)
@@ -167,7 +167,7 @@ In this order (parts for the rope are in 04):
 3. **Idle count**: if the character has the turn, its turn is not paused, no weapon use is in
    progress and it is not moving (00), the idle count goes up by one; at 25 or more, if a weapon
    that is held up when idle (`weapon_raised` = 1) is selected and weapons are enabled and the state
-   is standing or standing_b, the state becomes aiming (with the rope selected: see 04, "Aim"). Input events for left, right, jump,
+   is standing or waiting, the state becomes aiming (with the rope selected: see 04, "Aim"). Input events for left, right, jump,
    back jump, fire, face left / right (and up / down when weapons are enabled) set the idle count
    back to 0 when they are applied.
    **Idle restart** (given event `in_idle_restart`, 05): in a frame
@@ -175,7 +175,7 @@ In this order (parts for the rope are in 04):
    before the physics pass; step 3 then adds one as usual (the row after shows 1). What causes it
    lies outside the rules of movement, so the cases give it. It has come only to a character that
    has the turn, is not paused, is not moving and has an idle count of 500 or more. Recorded once
-   (t009, frame 15281); 8 other counts reached 500 without it.
+   (w009, frame 15281); 8 other counts reached 500 without it.
 4. **Clocks**: the clock of a crouch, landing or getting_up advances by one frame (see "Clocks").
 5. **Water**: a character whose pixel row of y (after the physics pass) is at the kill line or
    below is removed (08, "Drowning"). A character with the "in water" flag becomes drowning a
@@ -196,15 +196,15 @@ In this order (parts for the rope are in 04):
    - crouch: if the crouch has finished ("Clocks"), take off ("Jumps").
    - landing: if finished, standing.
    - getting_up: if finished, standing. Before that, in getting_up, the hard-landing mark is
-     cleared in the first frame in which the clock is 44136 or more (recorded once, 1 of 1, t043
+     cleared in the first frame in which the clock is 44136 or more (recorded once, 1 of 1, w043
      frame 41504, in the hard variant: its 66th step of 668 makes 44088, the 67th 44756; for the
      other variants not recorded).
    - sliding: if not moving, getting_up (normal or long variant, "Clocks").
-   - blown, blown_b: vx < -26214 makes the facing -1 and vx > 26214 makes it +1 (every frame, no 10-frame
+   - blown, skimmed: vx < -26214 makes the facing -1 and vx > 26214 makes it +1 (every frame, no 10-frame
      limit; vx as it is now).
    - other states: nothing that moves the character.
 9. **Final check** on the state as it is now:
-    - jumping, falling, tumbling, blown, blown_b, rope_fall: if not moving, standing. (Also, when it becomes
+    - jumping, falling, tumbling, blown, skimmed, rope_fall: if not moving, standing. (Also, when it becomes
       standing here: the turn's "rope attached" mark (04) is cleared unless a rope shot is
       flying.)
     - rope: nothing.
@@ -266,11 +266,11 @@ dir = +1 if right is held, -1 if left (after the cancelling rule). x0 = the curr
 6. **No ground**: if the probe says "no ground", probe again by 1 px in the walk direction from
    (x0, y), depth 8. If that also says "no ground", the state becomes stop_pause, and the
    position becomes (x0 + 1 px in the walk direction, y unchanged). The reset of "Entering
-   standing" applies here even when the previous state was standing_b. Otherwise the step
+   standing" applies here even when the previous state was waiting. Otherwise the step
    counts as "moved": to the second probe's place if it moved, or to (x0, y) if the second probe was
    blocked (the state is then still walking, although the position stays).
 7. **Blocked**: if the result is "blocked", nothing moves, and the state becomes standing unless it
-   already is standing or standing_b (so a blocked step ends aiming and walking).
+   already is standing or waiting (so a blocked step ends aiming and walking).
 8. **Moved**: if the state is not walking it becomes walking. The position becomes the probe's
    result.
    In each of the cases 6 to 8 the character is then put at the resulting position (the same
@@ -320,12 +320,12 @@ is 65536 or more.
 | crouch | 3275 | 20 (entered by an input event) |
 | landing, short: abs(vy) at the landing contact < 6 px (393216) | 5458 | 12 (entered in the physics pass) |
 | landing, long: abs(vy) >= 6 px | 3638 | 18 |
-| getting_up, normal: entered from sliding with max_ay 8 px (524288) or less | 1488 | 45 (entered in the state rule, after the clock step) |
-| getting_up, long: entered from sliding with max_ay above 8 px | 909 | 73 |
+| getting_up, normal: entered from sliding with a vertical peak of 8 px (524288) or less | 1488 | 45 (entered in the state rule, after the clock step) |
+| getting_up, long: entered from sliding with a vertical peak above 8 px | 909 | 73 |
 | getting_up, hard: after a steep hard landing (02) | 668 | 98 (entered in the physics pass) |
 
 "Rows" counts the case rows N + 1 .. N + k for a state entered in frame N; the numbers follow
-from the steps (for example 44 steps of 1488 make 65472, the 45th reaches 66960). max_ay is the
+from the steps (for example 44 steps of 1488 make 65472, the 45th reaches 66960). The vertical peak is the
 largest vertical contact speed since the character last stood (02). The variant is chosen when the
 state is entered and the clock is not affected by anything else.
 
@@ -338,7 +338,7 @@ first row of the new state; the clock is gone from the next frame on (kind `othe
 the clock of the state entered then). The leftover has no effect on anything. A crouch that takes
 off and a walk that stops show `other` 0 at once.
 
-Kinds that no milestone-1 event starts: `land_chute` is a landing with the short step (5458). It
+Kinds that no milestone-1 event starts: `land_gentle` is a landing with the short step (5458). It
 occurs in runs that begin inside such a landing and behaves as a short one. `jump_after_fire` and
 `land_after_fire` follow a weapon fired in the air; the cases do not contain them.
 
@@ -356,10 +356,10 @@ right by 16. With f = the facing (+1 right, -1 left):
 |---|---|---|---|---|
 | forward | 10922 | 147465, 255384 | f * X = f * 147465 | -Y = -255384 |
 | back | 14563 | 51223, 290425 | -(f * X) = -f * 51223 | -290425 |
-| backflip | 15728 | 18531, 294322 | -(f * X * 3) / 2, rounded toward zero: -f * 27796 | (-Y * 4) / 3 rounded toward zero = -392429 |
+| double back jump | 15728 | 18531, 294322 | -(f * X * 3) / 2, rounded toward zero: -f * 27796 | (-Y * 4) / 3 rounded toward zero = -392429 |
 | hop | 16384 | 0, 294912 | 0 | -294912 |
 
-Which one: jump kind forward -> forward; back -> back; hop with the backflip mark -> backflip; hop
+Which one: jump kind forward -> forward; back -> back; hop with the double-back-jump mark -> double back jump; hop
 without -> hop. (The facing is the one at take-off time.)
 
 ## Landing

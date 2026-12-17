@@ -1,6 +1,6 @@
-# 06 The bazooka shot: aiming, firing, flight (milestone 2)
+# 06 The launcher shot: aiming, firing, flight (milestone 2)
 
-This file covers one weapon, the bazooka: how its aim and power are set, where the projectile
+This file covers one weapon, the launcher: how its aim and power are set, where the projectile
 starts and how fast, how it moves each frame (gravity, wind, water), what stops it, and when it
 leaves the game. What its blast does is 07. Constants are those of the standard settings unless the
 case header says otherwise; header names in `code font` are case keys (05).
@@ -27,23 +27,22 @@ The projectile takes the full `gravity` and the full wind, and keeps its speed i
 The wind is a fixed value for a whole turn (`wind`, a 16.16 speed change per frame, positive to
 the right). Recorded turns have values from -18724 to 18724 (multiples of 1872 or 1873 seen).
 
-## The body list
+## The movement order
 
-The projectile is added to the end of the body list when it is made. So in every physics pass it
+The projectile is added at the back of the movement order when it is made. So in every physics pass it
 moves after all characters, and the characters it can run into are where their own move of this
-pass has left them. (All 535 bazooka projectiles of the recordings were listed after every
+pass has left them. (All 535 launcher projectiles of the recordings were listed after every
 character.)
 
 Within a frame the parts of 00 "Frames" become, for several bodies:
-1. the physics pass of every body, in list order;
+1. the physics pass of every body, in the movement order;
 2. the input events (they may make a projectile: from the rope);
-3. the behaviour step of every projectile (its fuse, its blast: 07), in list order;
-4. the behaviour step of every character, in a fixed order that does not follow the body list:
+3. the behaviour step of every projectile (its fuse, its blast: 07), in the movement order;
+4. the behaviour step of every character, in a fixed order that does not follow the movement order:
    team by team, and within a team by the character's number in its team. This is the order of
    the `c<k>_` numbers of 05, and it does not change during a run (they may make a projectile:
-   from the ground). Measured: in all 5,385,574 frames of the 425 recorded games, the characters
-   took their behaviour steps in exactly this order. In 4,809,682 of those frames the body list
-   order was different.
+   from the ground). Measured: in every recorded frame the characters took their behaviour steps in exactly
+   this order, also in the many frames in which the movement order (02, 08) was different.
 5. the frame counter goes up.
 A projectile made in part 4 has its first behaviour step in the next frame; one made in part 2
 has it in the same frame.
@@ -53,7 +52,7 @@ has it in the same frame.
 The aim A is the same value as the ground aim of 04 (`aim`): 0 points straight down, 32768
 level, 65536 straight up, on the side the character faces.
 
-- With the bazooka selected and weapons enabled, in an idle state (03), up adds 512 and down
+- With the launcher selected and weapons enabled, in an idle state (03), up adds 512 and down
   takes 512 per frame (one per frame, no repeat delay), and the state becomes aiming. Then A is
   rounded down to a multiple of 512 and kept within [0, 65536]. There is no aim floor (unlike the
   rope's).
@@ -67,7 +66,7 @@ level, 65536 straight up, on the side the character faces.
   the aim of its own frame. Recorded: 637 charging or firing rows with up or down held; 619
   changed A by exactly 512 the right way, and the other 18 (one shot) held up with A already
   at 65536. In after_shot and shot_done: b118 (after_shot and shot_done, up, +512 each) and b459
-  (shot_done, down, -512), and in the whole-turn recordings 2 more bazooka rows at 65536 (kept).
+  (shot_done, down, -512), and in the whole-turn recordings 2 more launcher rows at 65536 (kept).
   A walk key (left or right) held in the same frame stops it (not recorded).
 
 ## Charging and firing
@@ -75,8 +74,8 @@ level, 65536 straight up, on the side the character faces.
 Three new states follow each other (new words for the `state` column, 05): `charging`, `firing`,
 `after_shot`.
 
-1. **Fire pressed** (input event `in_fire`) in standing, walking, aiming or standing_b, with the
-   bazooka selected and weapons enabled: the character first turns to the walk key held this frame
+1. **Fire pressed** (input event `in_fire`) in standing, walking, aiming or waiting, with the
+   launcher selected and weapons enabled: the character first turns to the walk key held this frame
    (if exactly one of left / right is held), the state becomes aiming if it is not already (the
    entry rule above, power 0), then the power is set to 0 and the state becomes charging.
 2. **Charging**: in the behaviour step of every frame that starts or ends up in charging,
@@ -91,16 +90,16 @@ Three new states follow each other (new words for the `state` column, 05): `char
    - Full power reached in the behaviour step of frame F: firing on rows F + 1 and F + 2, the
      projectile and after_shot on row F + 3.
 
-5. **Fire pressed again** in charging, firing, after_shot or `idle_d` (the second state after the
+5. **Fire pressed again** in charging, firing, after_shot or `shot_done` (the second state after the
    shot, 08): nothing happens. No new charge starts, and the state and power stay as they are.
-   Only the states of step 1 (standing, walking, aiming, standing_b) start a charge. Recorded:
+   Only the states of step 1 (standing, walking, aiming, waiting) start a charge. Recorded:
    974 presses in firing and 1 in after_shot, every one without effect. None was recorded in
-   charging or `idle_d`; for those two the rule is not recorded.
+   charging or `shot_done`; for those two the rule is not recorded.
 
 So a press on frame P gives power 873 on row P + 1, 873 * k on row P + k while charging, and at
 most 75 charging rows (873 * 75 = 65475); the 76th step reaches full power.
 
-Checked on the recordings: of the 519 bazooka shots from the ground, 488 had the press inside
+Checked on the recordings: of the 519 launcher shots from the ground, 488 had the press inside
 the recorded history (the other 31 were pressed before the history starts).
 In all 488 the power was 873 times the number of charging steps, 0 mismatches; 447 were
 released (firing one row, then the projectile), 41 reached full power (75 charging rows, firing
@@ -112,15 +111,15 @@ two rows, then the projectile).
   It is not computed from the shot; it is set and cleared by turn logic outside the character. What
   it does here:
   - In the idle states it blocks the fire press. A fire press in standing, walking, aiming or
-    standing_b while it is 1 does nothing at all: no charge, and no turn to the walk key. The same
+    waiting while it is 1 does nothing at all: no charge, and no turn to the walk key. The same
     holds with weapons disabled or no weapon selected.
   - In the idle states it blocks up and down (03).
   - In charging, firing, after_shot and shot_done, up and down change the aim (see "Aiming") only while it is 1.
 
-  Recorded over the 521 fire presses that started a bazooka charge on the ground:
+  Recorded over the 521 fire presses that started a launcher charge on the ground:
   - it became 1 in the frame of the fire press;
-  - it stayed 1 in every row of charging, firing, after_shot and `idle_d`;
-  - it became 0 in the frame the character left those states: standing after `idle_d` in 513;
+  - it stayed 1 in every row of charging, firing, after_shot and `shot_done`;
+  - it became 0 in the frame the character left those states: standing after `shot_done` in 513;
     blown or tumbling from a blast in 8.
   - The idle count stayed 0 in all those rows.
   - No fire press was recorded while it was 1, because no key events are given during a weapon
@@ -132,14 +131,14 @@ two rows, then the projectile).
 - **Walk keys in charging and firing.** While left or right is held in these states, the
   direction-key part of the behaviour step does nothing at all: no turn, no walk step, and no aim
   change by up or down held in the same frame. Face events (03) still turn the character.
-  Recorded: 2 bazooka rows with a walk key held while charging or firing. Weapons that take the
+  Recorded: 2 launcher rows with a walk key held while charging or firing. Weapons that take the
   same charging and firing path add 656 more rows, 347 of them with up or down held as well. In
   all 658, aim and facing were kept.
-- **Moving in a shot state.** A character in charging, firing, after_shot or `idle_d` that is
+- **Moving in a shot state.** A character in charging, firing, after_shot or `shot_done` that is
   moving at the end of its behaviour step becomes falling. This is "every other state" of 03,
   step 9. The step of its own state (charging, firing with the projectile, after_shot) runs first
   in that frame. After that the shot sequence is over: falling and landing follow 02 and 03.
-  Recorded: no bazooka shot. Weapons with a longer after_shot (08) gave 72 cases of after_shot
+  Recorded: no launcher shot. Weapons with a longer after_shot (08) gave 72 cases of after_shot
   becoming falling, all as this rule says. The other shot-state rows that ended moving were blast
   hits (07).
 - **Press and release in one frame.** The events take effect in the order they came.
@@ -150,9 +149,9 @@ two rows, then the projectile).
 
   Case rows give counts, not order. If a row has both events, take them as press first. No
   recorded frame had both (0 in the 521 recorded presses).
-- **Firing from the rope** needs the bazooka selected and weapons enabled (`weapons_on`). The
+- **Firing from the rope** needs the launcher selected and weapons enabled (`weapons_on`). The
   weapon use fact is not checked there. Nothing in the character stops a second shot from the rope
-  in a later frame while weapons stay enabled and the bazooka stays selected. With the standard settings a
+  in a later frame while weapons stay enabled and the launcher stays selected. With the standard settings a
   second shot never comes: in all 16 recorded rope shots, `weapons_on` became 0 and `weapon`
   became none in the frame of the shot.
 - **The character's own columns at a use from the rope.** The rule, for the frame of the fire
@@ -167,7 +166,7 @@ two rows, then the projectile).
   04, whatever `weapon` and `weapons_on` say (it needs only no shot flying and the shot count of
   04, unlimited in the recorded games), and the character can hang on, let go and shoot again
   for the rest of the turn. Recorded (whole-turn runs of the 1g export before cutting, 55 uses
-  from the rope: 5 of the bazooka, 50 of other weapons): all 55 show the values above on the next
+  from the rope: 5 of the launcher, 50 of other weapons): all 55 show the values above on the next
   row and keep `weapon` none and `weapons_on` 0 to the end of their run (up to 252 rows); 92 fire
   events in rope_fall came after a use: 87 shot the rope (`shot_flying` 1 on the next row), 3
   shot it and it took hold in the same frame (rope on the next row), 1 came with a shot already
@@ -202,7 +201,7 @@ Checked: 519 of 519 shots from the ground, start position and speed exact.
 
 ## The start of the flight (from the rope)
 
-Fire with the bazooka selected while on the rope (state rope) launches at once, in the input part
+Fire with the launcher selected while on the rope (state rope) launches at once, in the input part
 of the frame, with no charging. The aim plays no part: the character's own speed (vx, vy) after
 this frame's physics pass gives the direction and the power.
 
@@ -216,14 +215,14 @@ Because the projectile is made in the input part, its own behaviour step (fuse, 
 runs in this frame (its fuse reads 8980 at the end of the frame); its first physics pass is in
 the next frame. The character's position and speed used are those after its physics pass of
 this frame (the input part comes after the physics pass, 00 "Frames"). Checked: 16 of 16
-bazooka shots from the rope, start position and speed exact with these values (and wrong with
+launcher shots from the rope, start position and speed exact with these values (and wrong with
 the values from before the physics pass or after the behaviour step in 12 and 16 of them).
 Firing from states outside milestone 2 uses the same rule; not recorded. From crouch,
-jumping, landing, falling or stop_pause the bazooka cannot be fired: nothing happens.
+jumping, landing, falling or stop_pause the launcher cannot be fired: nothing happens.
 
 ## The physics pass of the projectile
 
-In every frame after the one it was made in, in its place in the body list:
+In every frame after the one it was made in, in its place in the movement order:
 
 1. **Water or gravity.** If the pixel row of y is below the water line (`water_line`, strictly
    greater), the water step of 02 applies, with this body's numbers: if its "in water" flag was 0
@@ -246,7 +245,7 @@ In every frame after the one it was made in, in its place in the body list:
 Order inside step 2 matters: gravity is added before the wind test, and the wind test uses the
 position before the move.
 
-Checked: 24,151 of 24,151 recorded flight frames of bazooka projectiles exact (position and
+Checked: 24,151 of 24,151 recorded flight frames of launcher projectiles exact (position and
 speed), 22,615 of them with wind, 10 where the wind test found land beside the projectile (no
 wind added), 731 in the water (including skims).
 
@@ -301,7 +300,7 @@ character's behaviour step (07, "When"). In it, in this order:
 
 1. **Fuse**: if the fuse clock is not 0 and the projectile is not in the water, it goes down by
    20; if that brings it to 0 or below it becomes 0 (and nothing more happens to the fuse this
-   frame). If the clock was already 0, the projectile is spent now. (So the bazooka goes off
+   frame). If the clock was already 0, the projectile is spent now. (So the launcher goes off
    by itself in the air 451 frames after it was made. No recorded shot flew that long.)
 2. **Far off the side**: if abs(pixel of x - land_width / 2) >= 12500, it is spent (never reached).
 3. **Under the kill line**: if the pixel row of y is at or below the kill line, the projectile is
@@ -320,7 +319,7 @@ empty (01), so the projectile flies on, falls, and ends in the water or on the f
 
 ## Random draws
 
-No draw changes a bazooka run, and the cases carry no random generator (05). For a later
+No draw changes a launcher run, and the cases carry no random generator (05). For a later
 milestone that specifies it (00), the draws on the main generator are: one at the fire press, one
 when the projectile is made from the ground (none from the rope), two in each projectile
 behaviour step while it is moving and not in the water, and the blast's (07). Measured: 22,554 of
@@ -330,4 +329,4 @@ behaviour step while it is moving and not in the water, and the blast's (07). Me
 
 - The aim fold-over option (off in the standard settings; 04).
 - The bounce-back charging option (off).
-- Weapons other than the bazooka.
+- Weapons other than the launcher.

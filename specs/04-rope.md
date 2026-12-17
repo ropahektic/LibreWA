@@ -43,7 +43,7 @@ then A is kept within [aim floor, 65536] and rounded down to a multiple of 512 (
 remainder by 512). (Changing the aim at all needs weapons to be enabled and no weapon use in
 progress.)
 
-Entering aiming from standing, standing_b or stop_pause with the rope selected first
+Entering aiming from standing, waiting or stop_pause with the rope selected first
 keeps A within [aim floor, 65536] and rounds it down to a multiple of 512, in the same way. This
 happens before the key's step: an up key that starts the aiming (a walking character first
 becomes standing, then aiming) clamps and rounds, then adds 512, then clamps and rounds again.
@@ -57,7 +57,7 @@ A = 32768 facing right gives a = 16384 (level, to the right); A = 49152 facing l
 
 ## Firing
 
-- **On the ground** (standing, standing_b, aiming, walking), with the rope selected,
+- **On the ground** (standing, waiting, aiming, walking), with the rope selected,
   weapons enabled and no weapon use in progress: the fire event first turns the character to the
   walk key held this frame (if exactly one of left / right is held and the "no turn" event did
   not come), then the state becomes rope_shot, A is kept within [aim floor, 65536] (no
@@ -123,13 +123,13 @@ There are two modes on the rope:
   is attached again.
 
 Enter uses a weapon only while the rope is attached. Not every weapon can be used from the rope; the
-bazooka can (06). After letting go (state rope_fall), no weapon but the rope can be used.
+launcher can (06). After letting go (state rope_fall), no weapon but the rope can be used.
 
 ## The shot in flight
 
 Part 2 of the behaviour step (03), after the physics pass, with (x, y) the character's position
 now:
-1. The shot keeps flying only in these states: standing, standing_b, rope_shot, rope_fall,
+1. The shot keeps flying only in these states: standing, waiting, rope_shot, rope_fall,
    crouch, jumping, landing, falling, stop_pause. In any other state "shot flying" is cleared
    and nothing else happens.
 2. The tip length grows by 20 px. Let L be the tip length in whole pixels. If L >= reach, the
@@ -177,8 +177,8 @@ fire the rope from the air as if no rope had been used. Example: a character fir
 and the jump lands before the shot finds land; the shot is gone, nothing attaches.
 
 When the turn ends in frame N, a character in a shot state (charging, firing, after_shot,
-`idle_d`, rope_shot) or in aiming becomes standing at the very end of frame N, and its weapon is
-put away. Recorded twice, both from firing (t081 and t082: firing on the press row, standing on
+`shot_done`, rope_shot) or in aiming becomes standing at the very end of frame N, and its weapon is
+put away. Recorded twice, both from firing (w081 and w082: firing on the press row, standing on
 the next); from the other shot states and from aiming not recorded.
 
 When the turn ends in frame N (`in_turn_end` is 1 on row N; `has_turn` is 1 on row N and 0 on row N + 1),
@@ -192,7 +192,7 @@ the retreat's, 09 part 2). Then, at the very end of frame N:
 - `turn_end_hold` 1 to 3: one that is not moving becomes standing; one that is moving keeps the
   rope and its state.
 - 4 or more: it stays in the rope state with its rope; the turn's end does not change its state.
-Recorded with 0: t089 frame 15899 (rope, moving: next row tumbling, angle 0, vx -404581 and vy
+Recorded with 0: w089 frame 15899 (rope, moving: next row tumbling, angle 0, vx -404581 and vy
 166674 being the frame's own pass, rope gone) and the skim from the rope of 02, "Water". Followed in whole
 recorded games: with 0, 6 of 6 clock ends and 14 of 14 ends by lost health on the rope made the
 character tumbling (or blown, after a hit) at once; with 10 it stayed on the rope. Not

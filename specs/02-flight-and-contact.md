@@ -22,13 +22,13 @@ unless the case header says otherwise; the header names in `code font` are the c
 
 All of the following happens in this order. Steps 1 to 3 decide whether anything moves at all.
 
-1. **Resting skip.** The character carries a resting mark (0 or 1) from the previous frame (step
-   8). If the mark is 1, the pass is skipped entirely (nothing below happens, the mark stays 1)
-   unless the character is moving (00) or the frame number plus the character's list position is
-   a multiple of 13. When the pass does run, the mark is cleared first.
-   The list position is a per-character value given on every case row (`list_index`). The
-   remainder is taken toward zero; the frame number is never negative so this is the ordinary
-   remainder.
+1. **Resting skip.** A character that came to rest in an earlier frame (step 8 sets its resting
+   mark) looks at the world again only once every 13 frames while it is not moving (00): it skips
+   its whole pass (nothing below happens, the mark stays) unless the frame number plus its place
+   in the movement order (08) is a multiple of 13. So a resting character whose land is cut away
+   starts to fall up to 12 frames late, on a frame set by its place. When the pass does run, the
+   mark is cleared first. The place is given on every case row (`list_index`); the frame number
+   is never negative, so the remainder is the ordinary one.
 2. **Flags cleared.** The "in water" flag is remembered and then cleared, and so is the "gravity
    applied" flag.
 3. **Water or gravity.** If the character is in the water region (see "Water" below) the water
@@ -141,16 +141,17 @@ does.
 
 (Blown is the state of a character thrown by a blast; milestone-1 runs may start in it. Its first
 contact handled here turns it into sliding or tumbling by step 5. Everything said here for blown
-holds for blown_b too, the state a water skim sets ("Water").)
+holds for skimmed too, the state a water skim sets ("Water").)
 
 In this order:
-1. The largest contact speeds since the character last stood are updated: max_ax = max(max_ax,
-   ax), max_ay = max(max_ay, ay).
+1. The largest contact speeds since the character last stood are updated: the side peak becomes
+   the larger of itself and ax, the vertical peak the larger of itself and ay (columns
+   `max_contact_vx`, `max_contact_vy`).
 2. **Hurt (fact only).** If the face is top or bottom and the fall-hurt value (03) is not 0, the
    contact hurts when ay >= 8 px + gravity - 1 unit (that is ay >= 540015 with standard gravity).
    Hurting does not change the motion.
-3. **Steep hard landing.** Let lim = abs(vy / 20) (division rounded toward zero first). If max_ax
-   < lim and vy >= gravity + 8 px (vy >= 540016 with standard gravity; a downward speed, any face), the speeds
+3. **Steep hard landing.** Let lim = abs(vy / 20) (division rounded toward zero first). If the side
+   peak < lim and vy >= gravity + 8 px (vy >= 540016 with standard gravity; a downward speed, any face), the speeds
    become 0, the "hard landing" mark is set and the state becomes getting_up (the hard
    variant). Done; no rebound.
 4. Otherwise the plain rebound.
@@ -236,7 +237,7 @@ it takes the plain water step (below) in every later frame, wherever it is, and 
 with the flag still 0; nothing happens until the start of the next pass, where the test above runs.
 On the rope too: the water test comes first in the rope's pass (04), before its gravity and the
 swing, so a character on the rope below the line skims or takes the water step like any other.
-(Measured: in all 425 games one character was below the line on the rope, for one frame: the
+(Measured: one character was below the line on the rope, for one frame: the
 swing ended 2 px below the line with the flag 0; the next pass skimmed it.)
 
 **The skim.** If the flag was 0 before this frame, the character first tries to skim. All of these
@@ -251,11 +252,11 @@ Then:
 - y = water line * 65536 (x is unchanged);
 - vy = -vy;
 - the "in water" flag stays 0;
-- the state becomes blown_b (a state change, with its effects: a rope is let go, 03);
+- the state becomes skimmed (a state change, with its effects: a rope is let go, 03);
 - health does not change, and the skim itself changes neither the fall-hurt value (only the rope
-  effect of 03 can) nor the facing (the behaviour step's blown_b rule can, 03).
+  effect of 03 can) nor the facing (the behaviour step's skimmed rule can, 03).
 Then gravity acts in the same frame as usual (vy = -vy + gravity), and the rest of the pass runs
-normally: the move from the water line with the new speeds, with contacts as for any blown_b
+normally: the move from the water line with the new speeds, with contacts as for any skimmed
 character (tumbling group), the speed cap and the support check.
 
 Because each skim keeps 0.8 of vx and turns vy upward, the character flies on and may come down
@@ -271,7 +272,7 @@ pass is this water step followed by a move that meets nothing.
 A character never touches the water without either skimming or drowning, on the rope or off it: there is no third case.
 Milestone-1 runs stop at the water.
 
-**Measured** (all 425 games, every frame in which a character with the flag 0 started below the
+**Measured** (every frame in which a character with the flag 0 started below the
 water line: 1,107):
 - the skim factor read 131072 for all 2,966 characters and never changed during a game; it is a
   constant, not a per-character value;
@@ -281,9 +282,9 @@ water line: 1,107):
   the rope whose move had a side contact afterwards, exact with the tumbling group's rebound
   (vx = -(mul(668798, 39321)) = -401272, vy = mul(-207470, 62914) = -199170; the speed then made it
   tumbling, 02);
-- from tumbling 6, blown 1, blown_b 2, rope 1; all ended blown_b (the rope one tumbling after its
+- from tumbling 6, blown 1, skimmed 2, rope 1; all ended skimmed (the rope one tumbling after its
   contact); health and the fall-hurt value unchanged in all 10; one character with facing +1 and
-  vx = -414823 had facing -1 after the frame (03, the blown_b rule), the other 8 kept it; the turn
+  vx = -414823 had facing -1 after the frame (03, the skimmed rule), the other 8 kept it; the turn
   ended in the rope case only. That turn end is not a rule of the skim: it is turn logic, given by
   the case (`in_turn_end`, 05), like every turn end;
 - three characters skimmed twice in a row, each time keeping 0.8 of vx (530868, 424687, 339744;
@@ -297,7 +298,7 @@ the water line is 696) with vx = 424823, vy = 247230 and the flag 0.
 - vx = mul(424823, 52428) = 339853; y = 696 * 65536 = 45613056; vy = -247230.
 - Gravity: vy = -247230 + 15728 = -231502.
 - The move is free: x = 38084068 + 339853 = 38423921, y = 45613056 - 231502 = 45381554.
-- Recorded after the pass: (38423921, 45381554), speed (339853, -231502), state blown_b.
+- Recorded after the pass: (38423921, 45381554), speed (339853, -231502), state skimmed.
 
 ## Coming to rest
 
