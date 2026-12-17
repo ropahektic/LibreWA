@@ -47,8 +47,11 @@ No rule yet. The code does what is written here:
 128. **A message without damage**: in f009 (row 87) and in f021, f022, f024, f033 and f041 (row 98) `activity` is set to
      100 before the next turn, and what comes next is 100 frames later. f010, f031, f038, f040 and f042 had no damage
      either and show none. When does it come? The code never shows one.
-129. **The 60 frames more after a death or a drowning** (09 calls the 160 unexplained): f001, f004, f006, f007, f008, f012,
-     f018, f030, f032, f047 and f048, and about 120 in f051, but none in f023 and f028. The code does not wait for them.
+129. **The line of text after a death**: 09, part 4, "The lines of text". A line goes on only in still frames, after the
+     display and the swaps: so it is in f001, f004, f006, f007, f008, f012, f018, f026, f030, f032, f047 and f048. Open:
+     (a) f023 and f028 have no such wait. As in f012, one character dies, its blast hurts another, and that brings a display
+     of 100 frames. In f012 the line comes after it, and in these two the next step does. What makes the difference?
+     (b) f051, where a drowning wiped out a team, takes 60 frames more than one line.
 130. **How fast the shown health moves**: it does so from the second row after the display's frame on, each time by about
      a tenth of what is left (f002 c4: 4915200, 4751300, 4603791, and 3276800 from row 150 on). What is the rule,
      with its rounding and its end? The code lets it jump.
@@ -68,8 +71,6 @@ is answered:
      (a) "The blast's own three draws": a body that moves draws twice in its step and once more for its blast. One that
      lies still draws only once here. Are there three draws for it too?
      (b) A piece has its first behaviour step in the frame after it is made. Or in the same frame?
-     (c) The text has 90 for left and 270 for right, but by the formulas 90 goes right and 270 left. The code follows the
-     formulas, so the pieces of the lobber fly back where it came from. Which of the two is right?
      (d) A drop in a jump or from the rope: the body is made in the frame of the press, with the power 3276, and the jump
      or the swing goes on.
      (e) The frame of dying in which a number is drawn ("about a quarter"): the code has the 21st.
@@ -84,22 +85,20 @@ is answered:
      (c) The 19 pictures of the beam. Whoever runs the game has to give them; without them no beam fits.
      (d) Putting down a target counts as a key that ends the start wait. The target stays when another weapon is selected.
 141. **Block M, the movement tools**:
-     (a) How the spring rope attaches. The rope's end is "fixed 12 px below the point where the character walked off": is
-     that the anchor, and from which point is it measured? What are the rope's length and angle at the start? By the
-     text the character would begin straight above its anchor, where no swing starts by itself. How are the drop and the
-     "fall-hurt height" measured? Until this is known, nothing in a game hangs anybody on this rope.
+     (a) The walk-off point is taken one pixel past the edge, where the walk step of 03 puts the character. The spring rope
+     also catches somebody whose very first step leads off the edge, and looks again in the frame after, if the key is
+     still held. Only land and water end the drop, not characters or kegs.
      (b) What becomes of the spring rope when the turn ends: it lets go, and the character falls.
-     (c) "Fuel below 1": one unit, or 1.0? The code has one unit.
      (d) Does the thruster stay in hand after its flight, and does the clock run during it? The code says yes to both.
      (e) "Fall hurt is tracked as there": 02 has nothing on that for other states, so the thruster does nothing.
      (f) Fire in rope_fall with the glider in hand opens the glider and does not shoot the rope.
      (g) A contact never turns the glider's facing, as with a jump.
      (h) The group of the three states in the movement order (08): one of their own.
 142. **Block D, traps and kegs**:
-     (a) The order in a trap's step: arming, then the look round. The fuse begins to go down in the step after the trigger.
      (b) The world waits for a trap that moves or burns, but not for one that lies still. The end of a retreat does not wait
      for any trap.
-     (c) A trap draws no random numbers in its steps and contacts, and its drop draws as that of other bodies does.
+     (c) "One draw at the end of the fuse" and "none in its other steps": a random fuse (-1) of a map trap is drawn at the
+     trigger all the same, as "Traps on the map" says. The drop of a trap draws as that of other bodies does.
      (d) The values of a keg's body: none falls, and no blast moves one. A sinking one keeps 52428 of its speed.
      (e) For a character, a keg is like land: a hard fall onto it hurts.
 
@@ -115,6 +114,13 @@ is answered:
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
+
+Of 137, 141 and 142, by message 2026-12-17-15:
+
+- 137c, **the angles of the pieces**: 10, Block P, "Pieces", step 2. The formulas count, as in the code.
+- 141a, **how the spring rope attaches**: 10, Block M, "Attaching".
+- 141c, **the thruster's fuel**: 10, Block M, step 4. It runs until the fuel is 0 or less.
+- 142a and 142c, **the order in a trap's step and its draw**: 10, Block D, "The order inside one behaviour step".
 
 120. **The order of the teams' bars**: 09, part 4, "the bars of the teams' health". They stand by side, and a whole side
      swaps at once.
