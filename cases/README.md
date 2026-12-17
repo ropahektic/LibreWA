@@ -126,8 +126,10 @@ Columns as `1c-rope/` plus `health`, `power`, `in_fire_up` (as `2a-bazooka/`), `
 `in_select_late`, `in_heal`, `in_idle_restart` and `other_kind` (05, "Whole turns"). Header keys:
 those of `1c-rope/` plus `ends`, which says how the run ends (`turn_end`, `to_shot`, `to_weapon`,
 `to_throw`, `to_contact`; 05), and one set `o<j>_aim_low`, `o<j>_aim_high`, `o<j>_aim_step`,
-`o<j>_charged`, `o<j>_power`, `o<j>_after_shot`, `o<j>_in_air` for each `other` weapon of the
-run (05, "How an `other` weapon is aimed and used").
+`o<j>_charged`, `o<j>_power`, `o<j>_after_shot`, `o<j>_in_air`, `o<j>_aim_in_use`,
+`o<j>_select_clamp` for each `other` weapon of the run (05, "How an `other` weapon is aimed and
+used"). The last two are new in every run of 1g and 2b; where a weapon's value is not recorded
+they hold the default (1 and 0).
 
 - `in_select` counts only the selects that come first in their frame; `in_select_late` counts
   the late ones (03, "Late selects").

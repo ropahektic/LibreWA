@@ -118,7 +118,8 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
     the game selecting the character's last weapon (09, "The weapon at the turn start"); it comes
     first after a start by a key, late after a start by the start wait's own time. It and every
     late select (all of them the game's) set `weapon` and nothing else: no raise to aiming, no
-    reset of the idle count. The rules below are for the selects made by the team in play.
+    reset of the idle count. The one exception is the clamp of a weapon with `o<j>_select_clamp`
+    1 (05): it comes with every select of that weapon, the game's too (not recorded). The rules below are for the selects made by the team in play.
     Recorded: the 7 turn starts above (b217 then goes to aiming at idle count 25, step 3).
   - The idle count is set back to 0, like the other events listed in step 3 of the behaviour step;
     that step then adds one where its conditions hold, so an idle character shows 1 on the row.

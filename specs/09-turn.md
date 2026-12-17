@@ -116,14 +116,26 @@ test are rules not yet checked against every recording; the recorded counts say 
   fourteenth ended 750 frames after its pause (pause frame 8277, the use from the rope at 8027),
   the character standing still from frame 8311 on: the rule above allows that if a projectile of
   its use was still in flight, but what flew is not checked (not recorded as a body). So 68 of
-  69 ends in frame N + 1, and none against the rule. The landing after
-  it is not recorded yet (the runs stop at the turn end).
+  69 ends in frame N + 1, and none against the rule. Followed on until the world was still
+  (whole recorded games, setting 0): 28 of 32 retreat ends on the rope land (falling, then
+  landing, then standing) without sliding.
 - **The turn's end** (`in_turn_end`): `has_turn` 0, `paused` 0, `weapons_on` 0; a character in a
   shot state or aiming becomes standing (04); a weapon still held is put away. On the rope: 04,
   "Contacts end the turn's rope", with `turn_end_hold`.
-- **Hurt ends the turn at once**: the turn logic checks every frame whether the character with
-  the turn has lost health this turn, or is dying; if so the turn ends in that frame, without a
-  retreat (unless an option of the settings keeps the turn). Drowning ends it the same way.
+- **Losing control ends the turn at once**: the turn logic checks every frame, after the
+  behaviour steps, two things about the character with the turn: (a) it has lost health that
+  the damage display has not shown yet; (b) its state at that moment is tumbling, blown,
+  blown_b, dying or drowning. Either one ends the turn in that frame (`in_turn_end`), with no
+  retreat and no pause (unless `hurt_keeps_turn` keeps it). So a character that starts tumbling
+  in a frame, from a landing in rope_fall, a jump or a slide, loses the turn in that same frame
+  with no health lost: this is how a fall that is too hard ends the turn. Sliding, landing and falling
+  do not end it. Rule (a) does not follow from (b): health can go without such a state (fall
+  damage while sliding, 02/08), so both are needed. Recorded (every row with `has_turn` 1
+  whose next row is in one of those states, the runs and the whole-turn recordings): 13 + 28, the
+  turn ended in that frame in all of them, none with health lost (from rope_fall 10 + 19, from
+  a jump 1 + 5, from sliding 2 + 2; from the rope 1 + 2, which are other ends turning the
+  character to tumbling, 04). None went on. In the turn-logic traces these are 10 of the 26
+  ends not otherwise explained.
 - **The clock running out, hurt, dying** (only possible with no use in progress): the turn ends
   in that frame (`in_turn_end`) with no retreat and no pause before it, so 04 "Contacts end the turn's rope"
   applies as written: aiming becomes standing, and a character on the rope or another tool
@@ -132,12 +144,14 @@ test are rules not yet checked against every recording; the recorded counts say 
   retreat's end (falling, then it lands); tumbling is not in the landing group, so it slides on
   the ground. A walking, jumping, falling or rope_fall character keeps its state and motion; it
   only loses the turn. Recorded (the whole-turn runs, turn ends on rope or rope_fall with
-  weapons still on, no pause before and no health lost, so the clock ran out): 34. Setting 0: 1
-  on the rope (t089, frame 15899), tumbling on the next row while `mid_state` is still rope, so
-  the end itself made it tumbling; 12 in rope_fall, all kept by the end (7 show tumbling on the
-  next row because they touched land in that frame's movement: `mid_state` is already
-  tumbling). Setting 10: 6 rope kept, 15 rope_fall kept (3 of them touched land the same way).
-  What follows the turn end is not recorded (the runs stop there).
+  weapons still on, no pause before and no health lost): 34. 10 of them are not clock ends but
+  the tumbling rule above (7 with setting 0, 3 with 10: the character touched land in rope_fall
+  in that frame's movement, `mid_state` already tumbling). The other 24: setting 0, 1 on the
+  rope (t089, frame 15899), tumbling on the next row while `mid_state` is still rope, so the end
+  itself made it tumbling, and 5 rope_fall kept; setting 10, 6 rope kept, 12 rope_fall kept.
+  Followed on in whole recorded games: with setting 0, a clock end on the rope made the
+  character tumbling at once in 6 of 6 (t089 is one such end), and an end by lost health on the
+  rope made it tumbling or blown at once in 14 of 14; with setting 10 it stayed on the rope.
 
 ## 2b. Effects that last a turn
 
@@ -194,7 +208,7 @@ The world keeps one activity count, a number of frames.
 - Two steps of the turn logic set longer values. The turn's end sets it to 100 (36 while some
   character is in standing_b, 12 while some character has not had its first turn yet; if both,
   12). "Has not had its first turn" is the character's starting state, which it keeps until its
-  first turn starts or it starts dying; a character in that state counts whatever its health,
+  first turn starts or it starts dying or drowning (any change of state ends it); a character in that state counts whatever its health,
   while its team is still in the game; anything
   still active afterwards cuts that to 12 again. The damage display (below) sets a hold that
   nothing shortens: exactly 100 frames (it counts up from -100 to 0, and an active thing only
@@ -235,9 +249,16 @@ the turn-logic traces of 7 whole games (frames counted from the frame of the ste
 1. The damage display, if any character took damage since the last one: all of it is taken
    off at once (each character's lost health is cleared in that frame). With it the game shows a
    message about the damage, and that message starts the 100-frame hold above; without a message there is
-   no hold and the step only waits for the world to be still. The bar of each team's health
+   no hold and the step only waits for the world to be still. A message comes with nearly every
+   display: always when the team in play hurt itself and still has health, at a first display with
+   damage (a mark the game keeps; when it is cleared is not traced), after a drowning, and after other damage while the team hurt last still
+   has health. None: the damage of the display was taken by a team that now has no health left
+   (and none of the others holds), or there was no damage this turn at all. Recorded: 3 of 80
+   displays before a death had no hold (85 frames). The bar of each team's health
    then moves toward its new total by 1/100 of the largest team total a frame, and while a bar
-   moves the world is active (12); within the hold that only matters if a bar still moves in
+   moves the world is active (12); the largest team total is the largest a team has had at any
+   time in the game, counting health not yet taken off by a display (so normally the start
+   totals; it only grows); within the hold that only matters if a bar still moves in
    its last 12 frames (a loss of about 88 % of the largest total). Then, one per still frame:
    if the bars of the teams' health are out of order (by total health), two neighbours swap places, which takes
    17 frames (3932 of 65536 a frame), and the next still frame looks again. Recorded (20
@@ -296,7 +317,7 @@ Open: whether every key ends the start wait (a select does, b020); which weapons
 - `rope_retreat_time`: the retreat after a use from the rope or another tool, in seconds. A
   separate setting from `retreat_time`; the two may differ either way.
 - `hurt_keeps_turn`: 1 if the settings keep the turn when the character with the turn is hurt
-  (part 2, "Hurt ends the turn at once"); 0 otherwise (every recorded game).
+  (part 2, "Losing control ends the turn at once"); 0 otherwise (every recorded game).
 The retreat is not the same for every weapon. Each weapon has its own entry: no retreat at all,
 or a length of its own. From the ground the retreat is the longer of the weapon's own length and
 `retreat_time`; a weapon without a retreat gets none. From the rope or another tool it is then
@@ -353,10 +374,16 @@ count goes back. Then the turn's end in that frame puts the weapon away (`weapon
 aiming becomes standing, as at any end (04, "Contacts end the turn's rope"). Not recorded (03:
 no select with `has_turn` 1 then 0).
 
-**Giving up** (question 95): two different things. Skipping the turn is a use of a tool
-without a retreat: it ends the turn (the way above) and nothing else. Surrendering, or leaving
-the game, takes the team out of the game: it no longer counts as a side for the game's end, and
-its characters get no more turns. The game ends only when fewer than two sides are left, so
+**Giving up** (questions 95, 100): skipping and surrendering are uses of tools, but not like a
+weapon without a retreat: the turn ends in the frame after the fire press (the frame in which
+`weapon_in_use` would first show 1 ends it), with no retreat and no pause, like a hurt end; so on
+the rope 04 "Contacts end the turn's rope" applies, and `rope_retreat_time` plays no part.
+Recorded (turn-logic traces): 7 skips, 1 surrender and 2 uses of one more tool that ends the
+turn the same way; all 10 end in the frame after the fire press, none with a pause. Skipping
+does nothing else. Surrendering, or leaving the game, takes the team out of the game: it no
+longer counts as a side for the game's end, and its characters get no more turns. A team that
+leaves ends the turn in that frame the same way (4 in the traces); the case gives the end
+(`in_turn_end`), so nothing more is needed for the rows. The game ends only when fewer than two sides are left, so
 with two other sides still in, it goes on. What happens to the characters of a team that is out
 is not covered (not recorded).
 

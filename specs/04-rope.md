@@ -193,7 +193,9 @@ the retreat's, 09 part 2). Then, at the very end of frame N:
   rope and its state.
 - 4 or more: it stays in the rope state with its rope; the turn's end does not change its state.
 Recorded with 0: t089 frame 15899 (rope, moving: next row tumbling, angle 0, vx -404581 and vy
-166674 being the frame's own pass, rope gone) and the skim from the rope of 02, "Water". Not
+166674 being the frame's own pass, rope gone) and the skim from the rope of 02, "Water". Followed in whole
+recorded games: with 0, 6 of 6 clock ends and 14 of 14 ends by lost health on the rope made the
+character tumbling (or blown, after a hit) at once; with 10 it stayed on the rope. Not
 recorded: a character not moving with 0, and every line for the values 1 to 3. (A blast also removes a character
 from the rope; outside milestone 1.)
 
