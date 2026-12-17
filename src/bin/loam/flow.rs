@@ -10,8 +10,7 @@ use crate::flow_columns::{
     columns_of, input_of_frame, value_of_event, Column, Source, Start, MILLISECONDS_PER_FRAME,
 };
 use crate::predict::{character_in_row, character_rows, Predicted};
-use loam::game::Frame;
-use loam::{Bodies, Game, Interlude, Vector, Weapon, World};
+use loam::{Bodies, Game, Interlude, Phase, Vector, Weapon, World};
 
 /// What came out, and what the case does not tell although the game had to know it.
 pub struct Played {
@@ -22,8 +21,10 @@ pub struct Played {
 /// Predicts every row after the first from the top of the case, the first row, and the input of the
 /// others. Nothing else in those is even read.
 pub fn play(case: &Case) -> Result<Played, String> {
+    let turns =
+        case.turns.as_ref().ok_or("the case has no settings for the turns, so no flow to play")?;
     let columns = columns_of(case);
-    let mut game = game_at_start(case)?;
+    let mut game = game_at_start(case, turns)?;
     let mut flown: Bodies = game.world().bodies.clone();
     let mut flown_to: Option<Vector> = None;
     let mut rows = Vec::with_capacity(case.rows.len());
@@ -33,14 +34,11 @@ pub fn play(case: &Case) -> Result<Played, String> {
         let whole_row = Row { columns: &case.columns, values, prefix: "" };
         game.set_wind(whole_row.fixed("wind")?);
         let player = game.player().map(|number| (number, game.world().character(number).team));
-        let (input, strokes) = input_of_frame(case, values, player)?;
+        let (input, strokes) = input_of_frame(case, &turns.weapons, values, player)?;
         if input.selection.is_some_and(|selection| selection.weapon == Weapon::Other) {
             let name = whole_row.text("in_select_weapon")?;
             not_told
                 .push(format!("row {index}: how the selected weapon, {name}, is aimed and used"));
-        }
-        if whole_row.flag("in_team_gone")? {
-            not_told.push(format!("row {index}: which team leaves the game"));
         }
 
         let start = Start { game: &game, flown: &flown, flown_to };
@@ -49,7 +47,17 @@ pub fn play(case: &Case) -> Result<Played, String> {
             // The frame of the last row is only played for the events in it.
             land.clone_from(&game.world().land);
         }
+        let (phase, weapon) = (game.phase(), game.weapon());
         let frame = game.play_frame(&input, &strokes);
+        let begins_retreat = matches!(frame.game.phase(), Phase::Retreat { .. });
+        if let (Phase::Running, Weapon::Described(weapon)) = (phase, weapon) {
+            not_told.extend(begins_retreat.then(|| {
+                format!(
+                    "row {index}: whether the turn goes on after a use of other {}",
+                    weapon.number
+                )
+            }));
+        }
         for (value, column) in row.iter_mut().zip(&columns) {
             if column.source == Source::Events {
                 *value = value_of_event(column, &frame.orders);
@@ -58,7 +66,6 @@ pub fn play(case: &Case) -> Result<Played, String> {
         if index > 0 {
             rows.push(row);
         }
-        not_told.extend(unknown_weapon(&frame).map(|unknown| format!("row {index}: {unknown}")));
         (game, flown) = (frame.game, frame.flown);
         flown_to = flown.projectiles().next().map(|projectile| projectile.position);
         // The tool for it ends the turn in the frame after the one of the fire key.
@@ -87,10 +94,7 @@ fn row_at_start(
 }
 
 /// The game as the run begins, when a turn has just ended.
-fn game_at_start(case: &Case) -> Result<Game, String> {
-    let Some(Turns { rules, interlude, unrest }) = &case.turns else {
-        return Err("the case has no settings for the turns, so there is no flow to play".into());
-    };
+fn game_at_start(case: &Case, turns: &Turns) -> Result<Game, String> {
     let values = case.rows.first().ok_or("the case has no rows")?;
     let whole_row = Row { columns: &case.columns, values, prefix: "" };
     if whole_row.text("phase")? != "between" {
@@ -104,31 +108,22 @@ fn game_at_start(case: &Case) -> Result<Game, String> {
     }
     // For the grave of somebody who is not in the run any team gives the same rows.
     let team_of = |number| case.grave_teams.get(number).copied().flatten().unwrap_or(0);
-    let graves = whole_row.graves(&[], team_of)?;
+    let mut graves = whole_row.graves(&[], team_of)?;
+    for grave in &mut graves {
+        let place = turns.grave_places.get(grave.number);
+        grave.place_in_order =
+            *place.ok_or_else(|| format!("no place is given for grave {}", grave.number))?;
+    }
 
     let mut world = World::new(case.rules.clone(), case.land.clone(), Vec::new());
     world.frame = whole_row.number("frame")?;
     world.rules.gravity = whole_row.fixed("gravity_now")?;
-    world.unrest = *unrest;
-    world.bodies = Bodies::among_unknown(characters, |number| present[number], graves);
+    world.unrest = turns.unrest;
+    world.bodies =
+        Bodies::among_unknown(characters, |number| present[number], graves, turns.last_other_place);
     let clock = whole_row.number("turn_clock")? / MILLISECONDS_PER_FRAME;
-    Ok(Game::take_up(world, rules.clone(), Interlude { clock, ..interlude.clone() }))
-}
-
-/// What nobody tells about the weapon that a character finds in its hand as its turn starts.
-fn unknown_weapon(frame: &Frame) -> Option<String> {
-    let starts = |orders: &loam::Orders| orders.situation.turn_starts.is_some();
-    let number = frame.orders.iter().position(starts)?;
-    match frame.game.weapon() {
-        Weapon::None => Some(format!(
-            "which weapon the game picks for c{number}, whose last one is none or used up"
-        )),
-        Weapon::Described(weapon) => Some(format!(
-            "whether c{number} holds up its weapon, other {}, when it has nothing to do",
-            weapon.number
-        )),
-        _ => None,
-    }
+    let interlude = Interlude { clock, ..turns.interlude.clone() };
+    Ok(Game::take_up(world, turns.rules.clone(), interlude))
 }
 
 #[cfg(test)]

@@ -34,7 +34,7 @@ fn after_turn_with_effects(teams: &[usize]) -> Game {
 }
 
 #[test]
-fn doubled_damage_ends_one_frame_before_the_next_start_wait_and_halved_gravity_after_it() {
+fn doubled_damage_ends_one_frame_before_the_next_turn_and_halved_gravity_in_its_first_frame() {
     let ended = after_turn_with_effects(&[0, 1]);
     let last = play(ended, NOTHING, 11);
     assert_eq!(effects(&last), (7864, 2));
@@ -44,12 +44,9 @@ fn doubled_damage_ends_one_frame_before_the_next_start_wait_and_halved_gravity_a
     let waiting = due.advance(&NOTHING);
     assert!(is_next_wait(&waiting));
 
-    // The first frame with the turn ends it. After a start by itself that is the frame after it.
-    let by_key = start_turn(waiting.clone());
-    assert_eq!(effects(&by_key), NO_EFFECTS);
-    let by_itself = until(waiting, |game| game.phase().is_turn());
-    assert_eq!(effects(&by_itself), (7864, 1));
-    assert_eq!(effects(&by_itself.advance(&NOTHING)), NO_EFFECTS);
+    // The turn began after the steps of that frame. From the next one on its team decides.
+    assert_eq!(effects(&waiting), (7864, 1));
+    assert_eq!(effects(&waiting.advance(&NOTHING)), NO_EFFECTS);
 }
 
 #[test]

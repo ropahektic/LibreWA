@@ -115,7 +115,10 @@ mod tests {
         }
         for state in [Standing, Aiming] {
             assert_eq!(after(state, true, None, false), (Aiming, 1, 32768));
-            assert_eq!(after(state, false, Some(TurnStart::ByKey), false), (Aiming, 1, 32768));
+            assert_eq!(
+                after(state, false, Some(TurnStart::BeforeSteps), false),
+                (Aiming, 1, 32768)
+            );
         }
         // In the last frame of the turn it acts as ever. Then the end puts the weapon away.
         for state in [Standing, Aiming] {

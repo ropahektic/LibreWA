@@ -24,9 +24,9 @@ pub(crate) fn rope_outlasts_turn(hold: TurnEndHold, is_moving: bool) -> bool {
     }
 }
 
-/// Whether this input ends the wait before a turn. A select does, and here every other key as well.
-/// Letting go of a key is not pressing one.
-pub(crate) fn ends_start_wait(controls: &Controls, selection: Option<&Selection>) -> bool {
+/// Whether this input is a key that ends the wait at the start of a turn. A select is one, and here every
+/// other key as well. Letting go of a key is not pressing one.
+pub(crate) fn is_key(controls: &Controls, selection: Option<&Selection>) -> bool {
     selection.is_some() || Controls { fire_release: false, ..*controls } != Controls::NONE
 }
 
@@ -54,10 +54,17 @@ pub(crate) fn retreat_from_rope(on_the_ground: i32, setting: i32) -> i32 {
 /// Whether the player can still take another weapon in hand during the retreat.
 pub(crate) const SELECTS_COUNT_IN_RETREAT: bool = false;
 
-/// Whether the display of damage after so many others is a first one, which always brings a message. The
-/// game keeps a mark for that, and nobody has traced when it is cleared. Here it lasts for the whole
-/// game. In a game that is taken up midway nobody knows how many there were (`None`), and then no display
-/// counts as a first one.
-pub(crate) fn is_first_display(displays_before: Option<u32>) -> bool {
-    displays_before == Some(0)
+/// Whether a display of damage is a first one, which always brings a message. The game keeps a mark for
+/// that, and nobody has traced when it is cleared. Here it is never cleared.
+pub(crate) fn is_first_display(has_displayed: bool) -> bool {
+    !has_displayed
 }
+
+/// For so long the world is active after every display of damage. That is what a display without a message
+/// takes until the next step, 84 frames later, less the 12 that the world then needs to be still. Nobody
+/// says what it is that moves for so long.
+pub(crate) const ACTIVE_FRAMES_AFTER_DISPLAY: i32 = 72;
+
+/// Whether the panel with the health of the teams is in view in a game that is taken up between two turns.
+/// Mostly it is not, as it leaves soon after the first key of a turn.
+pub(crate) const PANEL_IS_IN_VIEW_MIDWAY: bool = false;

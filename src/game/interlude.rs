@@ -27,39 +27,47 @@ pub struct Interlude {
     pub largest_total: i32,
     /// The largest single loss of the latest turn.
     pub worst_loss: Option<TeamLoss>,
+    /// Damage has been shown before in this game.
+    pub has_displayed: bool,
     /// What the gravity is when nobody changes it. The world may still be under that of the latest turn.
     pub full_gravity: Fixed,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TeamPast {
     /// The character that played its last turn.
     pub last_player: Option<usize>,
     /// Where the bar of its health is shown, counted from the top. `None` if it has none.
     pub bar_place: Option<usize>,
+    /// What it can use when its next turn starts, in the order of the game.
+    pub usable_weapons: Vec<Selection>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CharacterPast {
-    /// The weapon it chose last, if its team still has that.
+    /// The weapon it chose last.
     pub last_weapon: Option<Selection>,
-    pub has_had_turn: bool,
+    /// It is still in the state in which it began the game, and has had no turn.
+    pub is_as_at_start: bool,
     /// Health that it has lost and the game has not shown yet.
     pub open_damage: i32,
+    /// The health that a sickness takes from it before each turn.
+    pub sick_dose: i32,
 }
 
 impl Game {
-    /// Goes on with a game in which a turn has just ended. Whoever has not had a turn yet counts as still
-    /// being as it began the game.
+    /// Goes on with a game in which a turn has just ended.
     pub fn take_up(world: World, rules: TurnRules, interlude: Interlude) -> Game {
-        let teams = interlude
-            .teams
-            .iter()
-            .map(|past| Team { last_player: past.last_player, ..Team::default() });
+        let teams = interlude.teams.iter().map(|past| Team {
+            last_player: past.last_player,
+            usable_weapons: Some(past.usable_weapons.clone()),
+            ..Team::default()
+        });
         let careers =
             interlude.characters.iter().zip(world.characters()).map(|(past, character)| Career {
                 last_weapon: past.last_weapon,
-                starting_state: (!past.has_had_turn).then_some(character.state),
+                starting_state: past.is_as_at_start.then_some(character.state),
+                sick_dose: past.sick_dose,
             });
         let flow = Flow {
             rules,
@@ -77,7 +85,6 @@ impl Game {
             careers: careers.collect(),
             full_gravity: interlude.full_gravity,
             next_wind: None,
-            weapon_instead: None,
             order: SideOrder { next_side: interlude.next_side, last_teams: interlude.last_teams },
         };
         Game { world, flow }

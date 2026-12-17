@@ -297,22 +297,23 @@ impl<'a> Row<'a> {
         }
     }
 
-    /// Whether the first select of the frame is the game's own. After a start by a key it gives the
-    /// character its last weapon, which is then simply in hand: nobody raises it for that.
+    /// Whether the first select of the frame is the game's own, which gives the character its weapon at the
+    /// start of the turn. Nobody raises a weapon for that.
     fn game_selects(&self, turn_starts: Option<TurnStart>) -> Result<bool, String> {
-        Ok(turn_starts == Some(TurnStart::ByKey) && self.number_or("in_select", 0)? > 0)
+        Ok(turn_starts == Some(TurnStart::BeforeSteps) && self.number_or("in_select", 0)? > 0)
     }
 
-    /// Whether the turn begins in this frame, and what began it. A late select comes only with a wait
-    /// that was over by itself; otherwise any key of the frame was the one that ended the wait.
+    /// Whether the turn begins in this frame, and when. The game does it after the steps, with a late
+    /// select. In a few runs there is a first select or a key instead, and then the turn is taken to have
+    /// begun before them.
     fn turn_start(&self, next_row: &Row, controls: &Controls) -> Result<Option<TurnStart>, String> {
         if self.flag("has_turn")? || !next_row.flag("has_turn")? {
             return Ok(None);
         }
         let selects = self.number_or("in_select", 0)? > 0;
         let selects_late = self.number_or("in_select_late", 0)? > 0;
-        let by_key = !selects_late && (selects || *controls != Controls::NONE);
-        Ok(Some(if by_key { TurnStart::ByKey } else { TurnStart::ByItself }))
+        let starts_early = !selects_late && (selects || *controls != Controls::NONE);
+        Ok(Some(if starts_early { TurnStart::BeforeSteps } else { TurnStart::AfterSteps }))
     }
 
     /// The keys of the row's frame.

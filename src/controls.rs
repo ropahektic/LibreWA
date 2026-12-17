@@ -100,13 +100,14 @@ pub struct Selection {
     pub aim: Option<GroundAim>,
 }
 
-/// What ended the wait before a turn. It decides when in the frame the turn begins.
+/// When in the frame a turn begins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TurnStart {
-    /// A key of the player: the turn begins just before that key has its effect.
-    ByKey,
-    /// The wait was over: the turn begins at the end of the frame.
-    ByItself,
+    /// Before the character's own step and its input. Only three recorded runs look like that, and nobody
+    /// can say yet how the turn began there.
+    BeforeSteps,
+    /// After the steps, where the game picks the next player.
+    AfterSteps,
 }
 
 /// What the game around the character allows it to do right now.
@@ -157,7 +158,7 @@ pub struct Orders {
 ///
 /// Returns what the fire key did at once. A shot from the ground takes longer.
 pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Fired {
-    if orders.situation.turn_starts == Some(TurnStart::ByKey) {
+    if orders.situation.turn_starts == Some(TurnStart::BeforeSteps) {
         character.begin_turn();
         receive_weapon(character, &orders.situation.weapon);
         orders.situation.has_turn = true;

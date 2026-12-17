@@ -16,10 +16,12 @@ fn interlude_of(game: &Game) -> Interlude {
     let team_past = |(number, team): (usize, &Team)| TeamPast {
         last_player: team.last_player,
         bar_place: bar_place(number),
+        usable_weapons: team.usable_weapons.clone().unwrap_or_default(),
     };
     let character_past = |(number, career): (usize, &Career)| CharacterPast {
         last_weapon: career.last_weapon,
-        has_had_turn: career.starting_state.is_none(),
+        is_as_at_start: career.starting_state.is_some(),
+        sick_dose: career.sick_dose,
         open_damage: game.shown_health(number) - health(number),
     };
     Interlude {
@@ -31,6 +33,7 @@ fn interlude_of(game: &Game) -> Interlude {
         characters: flow.careers.iter().enumerate().map(character_past).collect(),
         largest_total: 200,
         worst_loss: Some(TeamLoss { team: 1, points: 30 }),
+        has_displayed: false,
         full_gravity: flow.full_gravity,
     }
 }
@@ -49,6 +52,9 @@ fn play_alike(mut one: Game, mut other: Game) {
 #[test]
 fn a_game_taken_up_between_turns_goes_on_as_it_would_have() {
     let mut game = in_later_turn(&[0, 1, 0, 1]).advance(&select(Weapon::Launcher));
+    let launcher = Selection { weapon: Weapon::Launcher, raised_when_idle: true, aim: None };
+    (0..2).for_each(|team| game.set_usable_weapons(team, vec![launcher]));
+    game.set_sick_dose(2, 5);
     // The bar of team 1 has to move down, and somebody has to die.
     hurt(&mut game, 1, 30);
     hurt(&mut game, 3, 100);

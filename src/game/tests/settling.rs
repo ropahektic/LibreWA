@@ -91,9 +91,10 @@ fn after_the_turn_comes_the_damage_then_one_death_after_the_other_and_then_the_n
     let ended = out_of_time(game);
     let is_dying =
         |number: usize| move |game: &Game| game.world().character(number).state == State::Dying;
-    // The damage comes first, with all characters still there.
+    // The damage comes first, with all characters still there. The panel for it has to come back first, as
+    // the player has pressed a key.
     let (frames, shown) = frames_until(ended, |game| game.shown_health(1) == 0);
-    assert_eq!((frames, shown.shown_health(3)), (100, 0));
+    assert_eq!((frames, shown.shown_health(3)), (100 + 20, 0));
     // The hold is over after 100 frames, and the leftmost begins to die when it acts in the next.
     let (frames, first) = frames_until(shown, is_dying(1));
     assert_eq!(frames, 100 + 1);
@@ -170,6 +171,8 @@ fn frames_of_later_display(damage: [&[(usize, i32)]; 2], drowned: Option<usize>)
         }
         game = game.advance(&NOTHING);
     }
+    // The panel has left since the first key of the turn.
+    let game = play(game, NOTHING, 20);
     let victim = damage[0][0].0;
     assert_eq!(game.shown_health(victim), game.world().character(victim).health);
     let is_dying = |game: &Game| game.world().characters().any(|one| one.state == State::Dying);
@@ -178,9 +181,9 @@ fn frames_of_later_display(damage: [&[(usize, i32)]; 2], drowned: Option<usize>)
 
 #[test]
 fn nothing_is_said_about_a_team_that_the_damage_has_wiped_out() {
-    // The bar moves for 33 frames, 99 of the largest 300. The 12th after them is still, and the death
-    // begins in the next one.
-    assert_eq!(frames_of_later_display([&[(4, 99)], &[]], None), 33 + 12 + 1);
+    // The world is active for 72 frames, longer than the bar moves: 33 frames, for 99 of the largest 300.
+    // The 12th frame after them is still, and the death begins in the next one.
+    assert_eq!(frames_of_later_display([&[(4, 99)], &[]], None), 72 + 12 + 1);
     // The player's team was hurt too, or the victim drowned: then there is a message.
     assert_eq!(frames_of_later_display([&[(1, 10), (4, 99)], &[]], None), 100 + 1);
     assert_eq!(frames_of_later_display([&[(4, 99)], &[]], Some(4)), 100);
@@ -189,7 +192,7 @@ fn nothing_is_said_about_a_team_that_the_damage_has_wiped_out() {
 #[test]
 fn the_message_goes_by_the_team_that_took_the_largest_single_loss_of_the_turn_first() {
     let with_message = 100 + 1;
-    let without = 33 + 12 + 1;
+    let without = 72 + 12 + 1;
     // Another team that was hurt less does not count, before or after.
     assert_eq!(frames_of_later_display([&[(3, 98)], &[(4, 99)]], None), without);
     assert_eq!(frames_of_later_display([&[(4, 99)], &[(3, 98)]], None), without);
@@ -211,30 +214,87 @@ fn the_losses_of_an_earlier_turn_do_not_count_for_the_message() {
     let shown = until(next, |game| game.shown_health(4) == 0);
     let is_dying = |game: &Game| game.world().character(4).state == State::Dying;
     // Teams 1 and 2 swap places in between.
-    assert_eq!(frames_until(shown, is_dying).0, 33 + 12 + 17 + 1);
+    assert_eq!(frames_until(shown, is_dying).0, 72 + 12 + 17 + 1);
 }
 
 #[test]
 fn the_largest_total_is_the_largest_of_the_whole_game() {
     let frames_to_death = |health_gained| {
-        let mut game = in_later_turn(&[0, 0, 0, 1, 2]);
+        let mut game = in_later_turn(&[0, 0, 0, 1, 1, 1, 2]);
         // It only grows: what is gained counts, and what is lost again does not matter.
         game.world.character_mut(1).health += health_gained;
         let mut game = game.advance(&NOTHING);
         assert_eq!(game.shown_health(1), 100 + health_gained);
         // In small parts, so that the team hurt most is the one that dies later.
         (0..4).for_each(|_| hurt(&mut game, 1, health_gained / 4));
-        hurt(&mut game, 1, 90);
-        hurt(&mut game, 2, 90);
+        hurt(&mut game, 6, 1);
         let first = until(game, is_paused);
         let mut game = until(first, |game| game.phase() == Phase::Running);
-        hurt(&mut game, 4, 100);
-        let shown = until(game, |game| game.shown_health(4) == 0);
-        let is_dying = |game: &Game| game.world().character(4).state == State::Dying;
+        (3..6).for_each(|number| hurt(&mut game, number, 100));
+        let shown = until(game, |game| game.shown_health(3) == 0);
+        let is_dying = |game: &Game| game.world().character(3).state == State::Dying;
         frames_until(shown, is_dying).0
     };
-    assert_eq!(frames_to_death(0), 34 + 12 + 1);
-    assert_eq!(frames_to_death(200), 20 + 12 + 1);
+    // Nothing is said about the 300 that team 1 loses. Its bar takes 100 frames for them, or 75 if the
+    // largest total was 400, and then changes places with that of team 2.
+    assert_eq!(frames_to_death(0), 100 + 12 + 17 + 1);
+    assert_eq!(frames_to_death(100), 75 + 12 + 17 + 1);
+}
+
+#[test]
+fn only_the_first_damage_to_be_shown_waits_for_the_panel_to_come_back() {
+    let frames_to_display = |game: Game| {
+        let (health, shown) = (game.world().character(1).health, game.shown_health(1));
+        assert!(shown > health);
+        frames_until(game, |game| game.shown_health(1) == health).0
+    };
+    // The first frame pauses the turn, and the next one shows the damage. The panel leaves 50 frames after
+    // the first key, and that was in the latest frame.
+    let begun = in_turn(&[0, 1, 1]);
+    for (frames_since_key, frames) in [(47, 2), (48, 2 + 20), (300, 2 + 20)] {
+        let mut game = play(begun.clone(), NOTHING, frames_since_key);
+        hurt(&mut game, 1, 30);
+        assert_eq!(frames_to_display(game), frames, "{frames_since_key}");
+    }
+    let mut game = play(begun, NOTHING, 60);
+    hurt(&mut game, 1, 30);
+    let mut game = until(until(game, is_paused), |game| game.phase() == Phase::Running);
+    hurt(&mut game, 1, 10);
+    assert_eq!(frames_to_display(game), 2);
+
+    // Without any key it is in view for the whole turn, and after the turn.
+    let mut game = until(in_later_turn(&[0, 1]).advance(&SKIP), is_next_wait);
+    game = until(game, |game| game.phase() == Phase::Running);
+    hurt(&mut game, 0, 30);
+    let ended = out_of_time(game);
+    assert_eq!(frames_until(ended, |game| game.shown_health(0) == 70).0, 100);
+}
+
+#[test]
+fn a_sickness_takes_its_dose_before_each_turn_but_never_kills() {
+    /// The health it leaves, and the frames from there to the next turn.
+    fn after_dose(mut game: Game, dose: i32) -> (i32, usize) {
+        game.set_sick_dose(1, dose);
+        let ended = out_of_time(game);
+        let is_weak = |game: &Game| game.world().character(1).health < 100;
+        let (frames, weakened) = frames_until(ended, is_weak);
+        assert_eq!((frames, weakened.shown_health(1)), (100, 100));
+        assert!(is_between_turns(&weakened));
+        let (frames, waiting) = frames_until(weakened, is_next_wait);
+        let health = waiting.world().character(1).health;
+        assert_eq!(waiting.shown_health(1), health);
+        (health, frames)
+    }
+    // The next frame shows it, without a message. If a key was pressed in the turn, the panel has to come
+    // back first.
+    let with_key = in_later_turn(&[0, 1]);
+    let without_key = until(with_key.clone().advance(&SKIP), is_next_wait);
+    let without_key = until(without_key, |game| game.phase() == Phase::Running);
+    assert_eq!(after_dose(without_key, 5), (95, 1 + 72 + 12));
+    assert_eq!(after_dose(with_key.clone(), 5), (95, 1 + 20 + 72 + 12));
+    // Nobody is left with less than 1, and the bar moves for 99 frames.
+    assert_eq!(after_dose(with_key.clone(), 200), (1, 1 + 20 + 99 + 12));
+    assert_eq!(frames_until(out_of_time(with_key), is_next_wait).0, 100 + 1);
 }
 
 #[test]

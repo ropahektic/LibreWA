@@ -72,26 +72,32 @@ impl Bodies {
         bodies
     }
 
-    /// Characters in their own places among bodies that nobody has described: those are in the places that
-    /// the characters leave free. Nobody tells the places of the graves either, so they take the first of
-    /// the free ones.
+    /// Characters and graves in their own places among bodies that nobody has described: those are in the
+    /// places that are left free, up to the `last_place`.
     pub fn among_unknown(
         characters: Vec<Character>,
         is_present: impl Fn(usize) -> bool,
         graves: Vec<Grave>,
+        last_place: i32,
     ) -> Bodies {
-        let mut listed: Vec<usize> = (0..characters.len()).filter(|&it| is_present(it)).collect();
-        listed.sort_by_key(|&number| characters[number].place_in_order);
         let graves_made = graves.iter().map(|grave| grave.number + 1).max().unwrap_or(0);
-        let mut graves = graves.into_iter().map(Body::Grave);
-        let mut order = Vec::new();
-        for number in listed {
-            while (order.len() as i32) < characters[number].place_in_order - 1 {
-                order.push(graves.next().unwrap_or(Body::Unknown));
+        let present = (0..characters.len()).filter(|&number| is_present(number));
+        let mut described: Vec<(i32, Body)> = present
+            .map(|number| (characters[number].place_in_order, Body::Character(number)))
+            .chain(graves.into_iter().map(|grave| (grave.place_in_order, Body::Grave(grave))))
+            .collect();
+        described.sort_by_key(|&(place, _)| place);
+
+        let mut order: Vec<Body> = Vec::new();
+        for (place, body) in described {
+            while (order.len() as i32) < place - 1 {
+                order.push(Body::Unknown);
             }
-            order.push(Body::Character(number));
+            order.push(body);
         }
-        order.extend(graves);
+        while (order.len() as i32) < last_place {
+            order.push(Body::Unknown);
+        }
         let mut bodies = Bodies { characters, order, graves_made };
         bodies.close_gaps();
         bodies
@@ -347,19 +353,20 @@ mod tests {
     #[test]
     fn characters_keep_their_places_among_bodies_that_nobody_has_described() {
         let characters = [6, 2, 5].map(in_place).to_vec();
-        let grave = Grave::rising_from(Vector::ZERO, 1);
-        let mut bodies = Bodies::among_unknown(characters, |number| number != 2, vec![grave]);
+        let grave = Grave { place_in_order: 3, ..Grave::rising_from(Vector::ZERO, 1) };
+        let mut bodies = Bodies::among_unknown(characters, |number| number != 2, vec![grave], 7);
         let places = |bodies: &Bodies| [0, 1].map(|it| bodies.characters[it].place_in_order);
         assert_eq!(places(&bodies), [6, 2]);
-        assert_eq!(bodies.order.len(), 6);
+        assert_eq!(bodies.order.len(), 7);
         assert_eq!(bodies.acting(), [0, 1]);
-        assert_eq!((bodies.graves().next().unwrap().place_in_order, bodies.graves_made()), (1, 2));
+        assert_eq!((bodies.graves().next().unwrap().place_in_order, bodies.graves_made()), (3, 2));
 
         // Who changes its group goes behind all of them, and they move up.
         bodies.characters[1].enter(State::Sliding);
         bodies.regroup(1);
         bodies.close_gaps();
-        assert_eq!(places(&bodies), [5, 6]);
+        assert_eq!(places(&bodies), [5, 7]);
+        assert_eq!(bodies.graves().next().unwrap().place_in_order, 2);
     }
 
     #[test]

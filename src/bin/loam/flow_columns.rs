@@ -3,13 +3,13 @@
 //!
 //! Rules: specs/05-columns.md, "Whole turns with the turn flow".
 
-use crate::case::turns::selection_named;
+use crate::case::turns::Arsenal;
 use crate::case::Case;
 use crate::columns::{word_for_weapon, Prediction, Row};
 use crate::grave_columns::grave_value;
 use crate::projectile_columns::projectile_value;
 use loam::game::Stroke;
-use loam::{Bodies, Game, Orders, Phase, TeamInput, TurnStart, Vector, Weapon};
+use loam::{Bodies, Fixed, Game, Orders, Phase, TeamInput, Vector, Weapon};
 
 pub const MILLISECONDS_PER_FRAME: i32 = 20;
 
@@ -31,15 +31,8 @@ const INPUTS: [&str; 13] = [
 ];
 
 /// The input that belongs to no character.
-const INPUTS_OF_ALL: [&str; 7] = [
-    "wind",
-    "in_select_team",
-    "in_select_weapon",
-    "in_skip",
-    "in_surrender",
-    "in_team_gone",
-    "in_damage_message",
-];
+const INPUTS_OF_ALL: [&str; 6] =
+    ["wind", "in_select_team", "in_select_weapon", "in_skip", "in_surrender", "in_damage_message"];
 
 /// What the turn does to a character during the frame of the row.
 const EVENTS: [&str; 5] = ["in_select", "in_select_late", "in_pause", "in_turn_end", "in_die"];
@@ -86,6 +79,7 @@ pub fn columns_of(case: &Case) -> Vec<Column<'_>> {
 /// only its keys count. Nothing is read but input.
 pub fn input_of_frame(
     case: &Case,
+    weapons: &Arsenal,
     values: &[String],
     player: Option<(usize, usize)>,
 ) -> Result<(TeamInput, Vec<Stroke>), String> {
@@ -105,11 +99,7 @@ pub fn input_of_frame(
     let selects = whole_row.number("in_select_team")? == team as i32 + 1;
     let input = TeamInput {
         controls: row_of(player).controls()?,
-        selection: if selects {
-            selection_named(whole_row.text("in_select_weapon")?, &case.other_weapons)?
-        } else {
-            None
-        },
+        selection: if selects { weapons.named(whole_row.text("in_select_weapon")?)? } else { None },
         skips_turn: whole_row.flag("in_skip")?,
     };
     Ok((input, strokes))
@@ -191,7 +181,7 @@ impl Start<'_> {
             "list_index" => character.place_in_order,
             // Nothing in the rules of the turn locks a character.
             "input_lock" => 0,
-            "shown_health" => game.shown_health(number),
+            "shown_health" => Fixed::from_pixels(game.shown_health(number)).units(),
             _ => return None,
         };
         Some(number.to_string())
@@ -201,13 +191,10 @@ impl Start<'_> {
 /// How often an event of this name happens to its character in a frame with these orders.
 pub fn value_of_event(column: &Column, orders: &[Orders]) -> String {
     let situation = &orders[column.owner.unwrap_or(0)].situation;
-    let count = match column.name {
-        // Every turn start comes with a select of the game's own.
-        "in_select" => {
-            i32::from(situation.turn_starts == Some(TurnStart::ByKey))
-                + i32::from(situation.selection.is_some())
-        }
-        "in_select_late" => (situation.turn_starts == Some(TurnStart::ByItself)).into(),
+    let count: i32 = match column.name {
+        "in_select" => situation.selection.is_some().into(),
+        // Every turn starts with a select of the game's own.
+        "in_select_late" => situation.turn_starts.is_some().into(),
         "in_pause" => situation.turn_pauses.into(),
         "in_turn_end" => situation.turn_ends.into(),
         _ => situation.starts_dying.into(),

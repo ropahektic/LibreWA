@@ -85,7 +85,7 @@ fn the_game_brings_the_aim_into_the_range_as_well_when_it_hands_over_the_weapon(
     let clamping = OtherWeapon { highest_aim, select_clamps: true, ..AIMED };
     for (weapon, aim) in [(clamping, 55705), (AIMED, 60928)] {
         let by_key = Situation {
-            turn_starts: Some(TurnStart::ByKey),
+            turn_starts: Some(TurnStart::BeforeSteps),
             has_turn: false,
             weapon_raised_when_idle: true,
             ..holding(weapon)

@@ -3,9 +3,10 @@
 //!
 //! Rules: specs/09-turn.md, part 4; who dies first in 08.
 
+use super::panel::HealthPanel;
 use super::Interlude;
 use crate::character::State;
-use crate::unrecorded::is_first_display;
+use crate::unrecorded::{is_first_display, ACTIVE_FRAMES_AFTER_DISPLAY};
 use crate::world::{Loss, World};
 use std::cmp::Reverse;
 
@@ -17,6 +18,8 @@ const FRAMES_OF_SWAP: i32 = 17;
 /// What was dealt with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Work {
+    /// Nothing yet, as the panel has to come into view first.
+    PanelComes,
     Damage,
     Swap,
     Death,
@@ -33,20 +36,23 @@ pub struct TeamLoss {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accounts {
+    pub panel: HealthPanel,
     /// By the number of the character. It is more than the true health by the damage not shown yet.
     shown_health: Vec<i32>,
     /// The true health when last looked at.
     seen_health: Vec<i32>,
-    /// The largest single loss of health since the latest turn was set up.
+    /// The largest single loss of health since the latest turn began.
     worst_loss: Option<TeamLoss>,
-    /// How often damage has been shown. `None` if the game was taken up midway and nobody knows.
-    displays: Option<u32>,
+    /// The damage to be shown comes from a sickness, about which the game says nothing.
+    is_sickness: bool,
+    /// Damage has been shown before in this game.
+    has_displayed: bool,
     /// The most that any team has had so far, with the damage that was not shown yet.
     largest_total: i32,
     /// The teams in the order in which the bars of their health are shown, the healthiest first.
     ranking: Vec<usize>,
-    /// For so many frames a bar still moves.
-    bars_move_for: i32,
+    /// For so many frames the world stays active after damage was shown.
+    active_for: i32,
     /// The character that begins to die in the next frame.
     next_death: Option<usize>,
 }
@@ -59,13 +65,15 @@ impl Accounts {
         let mut ranking: Vec<usize> = (0..teams).collect();
         ranking.sort_by_key(|&team| Reverse(totals[team]));
         Accounts {
+            panel: HealthPanel::default(),
             shown_health: health.clone(),
             seen_health: health,
             worst_loss: None,
-            displays: Some(0),
+            is_sickness: false,
+            has_displayed: false,
             largest_total: largest_of(&totals),
             ranking,
-            bars_move_for: 0,
+            active_for: 0,
             next_death: None,
         }
     }
@@ -78,13 +86,15 @@ impl Accounts {
         // A team without a bar has nobody left.
         ranking.sort_by_key(|&team| interlude.teams[team].bar_place.unwrap_or(usize::MAX));
         Accounts {
+            panel: HealthPanel::midway(),
             shown_health: health.iter().zip(open_damage).map(|(now, open)| now + open).collect(),
             seen_health: health,
             worst_loss: interlude.worst_loss,
-            displays: None,
+            is_sickness: false,
+            has_displayed: interlude.has_displayed,
             largest_total: interlude.largest_total,
             ranking,
-            bars_move_for: 0,
+            active_for: 0,
             next_death: None,
         }
     }
@@ -137,15 +147,22 @@ impl Accounts {
         self.largest_total = self.largest_total.max(largest_of(&totals));
     }
 
-    /// A new turn is set up. What was lost in the one before does not count any more.
-    pub fn forget_losses(&mut self) {
+    /// A new turn begins. What was lost in the one before does not count any more, and everybody can see
+    /// the panel.
+    pub fn begin_turn(&mut self) {
         self.worst_loss = None;
+        self.panel = HealthPanel::default();
     }
 
-    /// The world is busy while a bar moves.
+    /// A sickness has just taken its dose.
+    pub fn note_sickness(&mut self) {
+        self.is_sickness = true;
+    }
+
+    /// The world is active while a bar moves.
     pub fn move_bars(&mut self, world: &mut World) {
-        if self.bars_move_for > 0 {
-            self.bars_move_for -= 1;
+        if self.active_for > 0 {
+            self.active_for -= 1;
             world.stir();
         }
     }
@@ -154,6 +171,9 @@ impl Accounts {
     /// Each of them keeps the world busy, so that the next step has to wait until it is over.
     pub fn settle_next(&mut self, world: &mut World, team_in_play: usize) -> Work {
         if self.any_open_damage(world) {
+            if !self.panel.is_ready() {
+                return Work::PanelComes;
+            }
             self.show_damage(world, team_in_play);
             return Work::Damage;
         }
@@ -179,14 +199,18 @@ impl Accounts {
         let health = health_of_all(world);
         let before = self.totals(&self.shown_health, world);
         let after = self.totals(&health, world);
-        self.bars_move_for = frames_of_moving_bars(&before, &after, self.largest_total);
+        let bars_move_for = frames_of_moving_bars(&before, &after, self.largest_total);
+        self.active_for = bars_move_for.max(ACTIVE_FRAMES_AFTER_DISPLAY);
         self.shown_health = health;
-        self.displays = self.displays.map(|displays| displays + 1);
+        (self.has_displayed, self.is_sickness) = (true, false);
     }
 
     /// Whether the game says something about the damage. Mostly it does, but not about a team that the
-    /// damage has wiped out.
+    /// damage has wiped out, and never about a sickness.
     fn damage_brings_message(&self, world: &World, team_in_play: usize) -> bool {
+        if self.is_sickness {
+            return false;
+        }
         let totals = self.totals(&health_of_all(world), world);
         // The turn may have been that of a team nobody knows.
         let has_health = |team: usize| totals.get(team).is_some_and(|&total| total > 0);
@@ -199,7 +223,7 @@ impl Accounts {
         let team_hurt_most = self.worst_loss.map(|loss| loss.team);
         let hurt_itself = hurt.iter().any(|character| character.team == team_in_play);
         hurt_itself && has_health(team_in_play)
-            || is_first_display(self.displays)
+            || is_first_display(self.has_displayed)
             || hurt.iter().any(|character| character.state == State::Drowning)
             || team_hurt_most.is_some_and(has_health)
     }

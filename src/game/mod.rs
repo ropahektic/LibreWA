@@ -10,13 +10,14 @@
 mod accounts;
 mod interlude;
 mod order;
+mod panel;
 mod turn_rules;
 
 use crate::bodies::Bodies;
 use crate::character::{Character, State};
 use crate::controls::{Controls, Orders, Selection, Situation, TurnStart, Weapon};
 use crate::fixed::Fixed;
-use crate::unrecorded::{ends_start_wait, was_last_shot, SELECTS_COUNT_IN_RETREAT};
+use crate::unrecorded::{is_key, was_last_shot, SELECTS_COUNT_IN_RETREAT};
 use crate::world::{World, FRAMES_TO_SETTLE};
 pub use accounts::TeamLoss;
 use accounts::{Accounts, Work};
@@ -46,7 +47,7 @@ pub enum Phase {
     /// Nobody has the turn. The game waits for the world to be still, deals with what the latest turn
     /// left, and then picks the next character.
     BetweenTurns,
-    /// The next character is picked, and its turn waits for a key.
+    /// The turn has begun, and only its clock still waits for a key.
     StartWait {
         frames_left: i32,
     },
@@ -63,9 +64,9 @@ pub enum Phase {
 }
 
 impl Phase {
-    /// Whether the picked character has the turn.
+    /// Whether somebody has the turn.
     pub fn is_turn(self) -> bool {
-        !matches!(self, Phase::BetweenTurns | Phase::StartWait { .. } | Phase::GameOver)
+        !matches!(self, Phase::BetweenTurns | Phase::GameOver)
     }
 
     /// Whether the turn is paused. The player's keys do nothing then.
@@ -75,7 +76,7 @@ impl Phase {
 
     /// Whether the player's weapons work.
     pub fn allows_weapons(self) -> bool {
-        matches!(self, Phase::Running | Phase::DamagePause)
+        matches!(self, Phase::StartWait { .. } | Phase::Running | Phase::DamagePause)
     }
 }
 
@@ -112,7 +113,7 @@ struct Use {
 }
 
 /// What the game remembers about a team from one turn to the next.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Team {
     /// The character that played its last turn.
     last_player: Option<usize>,
@@ -120,6 +121,19 @@ struct Team {
     is_out: bool,
     /// What it has done to the world for its latest turn.
     marks: Marks,
+    /// What it can use at the start of a turn, in the order of the game. `None` if nobody has told.
+    usable_weapons: Option<Vec<Selection>>,
+}
+
+impl Team {
+    /// What the game gives to a character of this team that chose `last` before.
+    fn weapon_at_start(&self, last: Option<Selection>) -> Option<Selection> {
+        let Some(usable) = &self.usable_weapons else {
+            return last;
+        };
+        let is_usable = |last: &Selection| usable.iter().any(|it| it.weapon == last.weapon);
+        last.filter(is_usable).or(usable.first().copied())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -135,6 +149,8 @@ struct Career {
     last_weapon: Option<Selection>,
     /// The state it began the game in, for as long as it has kept that and has not had its first turn.
     starting_state: Option<State>,
+    /// The health that a sickness takes from it before each turn.
+    sick_dose: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,7 +166,7 @@ struct Flow {
     phase: Phase,
     /// Between turns: everything is dealt with, and the next turn may be set up.
     next_turn_is_due: bool,
-    /// The character that has the turn, or is about to have it. Between turns, the latest one.
+    /// The character that has the turn. Between turns, the latest one.
     player: Option<usize>,
     /// The team of the player.
     team: usize,
@@ -169,7 +185,6 @@ struct Flow {
     /// What the gravity is when nobody changes it.
     full_gravity: Fixed,
     next_wind: Option<Fixed>,
-    weapon_instead: Option<Selection>,
 }
 
 impl Game {
@@ -196,7 +211,6 @@ impl Game {
             careers: world.characters().map(begin_career).collect(),
             full_gravity: world.rules.gravity,
             next_wind: None,
-            weapon_instead: None,
         };
         Game { world, flow }
     }
@@ -215,7 +229,7 @@ impl Game {
             orders.situation.health_gained = stroke.health_gained;
             orders.situation.idling_restarts = stroke.idling_restarts;
         }
-        flow.note_input(&orders);
+        flow.note_input(input, &orders);
         let world = world.after_flight(&orders);
         let flown = world.bodies.clone();
         let mut world = world.after_steps(&orders);
@@ -231,7 +245,7 @@ impl Game {
         self.flow.phase
     }
 
-    /// The character that has the turn or waits for it to begin.
+    /// The character that has the turn.
     pub fn player(&self) -> Option<usize> {
         self.flow.active_player()
     }
@@ -274,10 +288,16 @@ impl Game {
         self.world.rules.wind = wind;
     }
 
-    /// What the next player gets when its turn starts, as its team has no more of the weapon it chose last.
-    /// No spec says what a team has or how the game picks, so whoever runs the game does both.
-    pub fn set_weapon_instead(&mut self, weapon: Selection) {
-        self.flow.weapon_instead = Some(weapon);
+    /// The weapons that a team can use at the start of a turn, in the order of the game. A player whose last
+    /// weapon is not among them starts with the first one, or with nothing if there is none. Whoever runs the
+    /// game keeps count of what a team has; without any word each player gets its last weapon back.
+    pub fn set_usable_weapons(&mut self, team: usize, weapons: Vec<Selection>) {
+        self.flow.teams[team].usable_weapons = Some(weapons);
+    }
+
+    /// Makes a character sick, so that it loses so much health before each turn, or well again with 0.
+    pub fn set_sick_dose(&mut self, number: usize, dose: i32) {
+        self.flow.careers[number].sick_dose = dose;
     }
 
     /// Halves the gravity for the rest of the turn, as some tools do. It stays so for a while after the
@@ -305,8 +325,7 @@ impl Game {
 
 impl Flow {
     fn active_player(&self) -> Option<usize> {
-        let is_active = self.phase.is_turn() || matches!(self.phase, Phase::StartWait { .. });
-        self.player.filter(|_| is_active)
+        self.player.filter(|_| self.phase.is_turn())
     }
 
     fn weapon_in_hand(&self) -> Weapon {
@@ -326,23 +345,15 @@ impl Flow {
         let Some(player) = self.active_player() else {
             return orders;
         };
-        let starts = matches!(self.phase, Phase::StartWait { .. })
-            && (ends_start_wait(&input.controls, input.selection.as_ref()) || input.skips_turn);
-        if !self.phase.is_turn() && !starts {
-            return orders;
-        }
-        // The weapon of the start comes before the key that starts the turn.
-        let weapon = if starts { self.weapon_at_start(player) } else { self.weapon };
         orders[player] = Orders {
             controls: self.keys_that_count(&input.controls),
             situation: Situation {
-                has_turn: self.phase.is_turn(),
-                turn_starts: starts.then_some(TurnStart::ByKey),
+                has_turn: true,
                 turn_paused: self.phase.is_paused(),
-                weapon: weapon.map_or(Weapon::None, |selection| selection.weapon),
-                weapon_raised_when_idle: weapon.is_some_and(|held| held.raised_when_idle),
+                weapon: self.weapon_in_hand(),
+                weapon_raised_when_idle: self.weapon.is_some_and(|held| held.raised_when_idle),
                 weapons_enabled: self.phase.allows_weapons(),
-                selection: input.selection.filter(|_| starts || self.allows_selects()),
+                selection: input.selection.filter(|_| self.allows_selects()),
                 ..orders[player].situation
             },
         };
@@ -363,47 +374,37 @@ impl Flow {
     /// From the key that begins a use until its retreat, the weapon stays what it is.
     fn allows_selects(&self) -> bool {
         match self.phase {
+            Phase::StartWait { .. } => true,
             Phase::Running => self.shot.is_none() && !self.is_skipping,
             Phase::Retreat { .. } => SELECTS_COUNT_IN_RETREAT,
             _ => false,
         }
     }
 
-    /// The weapon that a character finds in hand when its turn starts. The game selects it, not the player:
-    /// so nobody raises it for that.
-    fn weapon_at_start(&self, player: usize) -> Option<Selection> {
-        self.weapon_instead.or(self.careers[player].last_weapon)
-    }
-
     /// Follows what the player's keys change before anybody acts.
-    fn note_input(&mut self, orders: &[Orders]) {
-        let Some(player) = self.player else {
+    fn note_input(&mut self, input: &TeamInput, orders: &[Orders]) {
+        let has_key = input.skips_turn || is_key(&input.controls, input.selection.as_ref());
+        self.accounts.panel.follow(has_key && self.phase.is_turn());
+        let Some(player) = self.active_player() else {
             return;
         };
-        let situation = &orders[player].situation;
-        if situation.turn_starts.is_some() {
-            self.begin_turn(player);
+        if has_key && matches!(self.phase, Phase::StartWait { .. }) {
+            self.phase = Phase::Running;
         }
-        if situation.selection.is_some() {
-            self.weapon = situation.selection;
-            self.careers[player].last_weapon = self.weapon;
+        let selection = orders[player].situation.selection;
+        if selection.is_some() {
+            self.weapon = selection;
+            self.careers[player].last_weapon = selection;
         }
-    }
-
-    fn begin_turn(&mut self, player: usize) {
-        self.phase = Phase::Running;
-        self.weapon = self.weapon_at_start(player);
-        self.weapon_instead = None;
-        self.careers[player].starting_state = None;
-        self.teams[self.team].marks = Marks::default();
     }
 
     /// Looks at what everybody did in this frame, and decides what it means for the turn. `orders` take up
     /// what that does to the characters at the end of the frame.
     ///
-    /// The order is part of the rules: the clocks, what ends the turn, a use of a weapon, the end of the
-    /// retreat, then what needs a still world, and last a turn that starts by itself.
+    /// The order is part of the rules: the end of the wait, the clocks, what ends the turn, a use of a
+    /// weapon, the end of the retreat, and then what needs a still world, up to the start of the next turn.
     fn decide(&mut self, world: &mut World, input: &TeamInput, orders: &mut [Orders]) {
+        self.run_start_wait();
         self.keep_up_effects(world);
         self.accounts.watch(world);
         self.accounts.move_bars(world);
@@ -420,15 +421,20 @@ impl Flow {
             } else {
                 self.finish_retreat(world, orders);
             }
-        } else if matches!(self.phase, Phase::StartWait { .. }) && self.teams[self.team].is_out {
-            self.phase = Phase::BetweenTurns;
         }
         self.accounts.forget_next_death();
         if world.is_settled() {
             self.use_stillness(world, orders);
         }
-        if matches!(self.phase, Phase::StartWait { frames_left } if frames_left <= 0) {
-            self.start_turn_by_itself(orders);
+    }
+
+    /// The wait ends before the clocks run, so that the clock of the turn counts in the same frame.
+    fn run_start_wait(&mut self) {
+        if let Phase::StartWait { frames_left } = &mut self.phase {
+            *frames_left -= 1;
+            if *frames_left <= 0 {
+                self.phase = Phase::Running;
+            }
         }
     }
 
@@ -485,7 +491,7 @@ impl Flow {
 
     fn run_clocks(&mut self, world: &World, use_is_over: bool) {
         match &mut self.phase {
-            Phase::StartWait { frames_left } | Phase::Retreat { frames_left } => *frames_left -= 1,
+            Phase::Retreat { frames_left } => *frames_left -= 1,
             Phase::Running => {
                 let stands_still = self.rules.use_freezes_clock && self.is_busy(world);
                 if !use_is_over && !stands_still {
@@ -602,7 +608,7 @@ impl Flow {
                 self.order_pause(orders);
             }
             Phase::DamagePause => self.go_on_in_pause(world),
-            Phase::BetweenTurns => self.go_on_between_turns(world),
+            Phase::BetweenTurns => self.go_on_between_turns(world, orders),
             _ => {}
         }
     }
@@ -620,8 +626,9 @@ impl Flow {
         self.accounts.are_open(world) && !self.is_busy(world) && !is_on_rope
     }
 
-    /// The damage and the deaths come first, and then the next turn in two frames.
-    fn go_on_between_turns(&mut self, world: &mut World) {
+    /// The damage and the deaths come first. Then one still frame belongs to the sick and the next one to
+    /// the new turn, unless the sickness has left something to show.
+    fn go_on_between_turns(&mut self, world: &mut World, orders: &mut [Orders]) {
         if self.accounts.settle_next(world, self.team) != Work::Nothing {
             return;
         }
@@ -631,37 +638,48 @@ impl Flow {
             self.next_turn_is_due = true;
             // Halved gravity stays even now.
             world.rules.damage_factor = 1;
+            self.weaken_the_sick(world);
         } else {
-            self.set_up_next_turn(world);
+            self.start_next_turn(world, orders);
         }
     }
 
-    fn set_up_next_turn(&mut self, world: &mut World) {
+    /// Sickness never kills.
+    fn weaken_the_sick(&mut self, world: &mut World) {
+        for number in world.bodies.acting() {
+            let character = world.character_mut(number);
+            let loss = self.careers[number].sick_dose.min(character.health - 1).max(0);
+            character.health -= loss;
+            if loss > 0 {
+                self.accounts.note_sickness();
+            }
+        }
+    }
+
+    /// The next player has its turn from here on, and only the clock waits for its first key. What its team
+    /// does to the gravity and the damage counts from the next frame on.
+    fn start_next_turn(&mut self, world: &mut World, orders: &mut [Orders]) {
         let Some(player) = self.next_player(world) else {
             return;
         };
         let team = world.character(player).team;
         (self.player, self.team) = (Some(player), team);
         self.teams[team].last_player = Some(player);
+        self.teams[team].marks = Marks::default();
         self.order.note_turn(self.rules.side_of(team), team);
-        self.clock = self.rules.turn_time;
-        self.accounts.forget_losses();
+        self.accounts.begin_turn();
         self.next_turn_is_due = false;
+        self.clock = self.rules.turn_time;
         self.phase = Phase::StartWait { frames_left: self.rules.start_wait };
+
         // The wind does not change before anybody's first turn.
-        if self.careers[player].starting_state.is_none() {
+        if self.careers[player].starting_state.take().is_none() {
             world.rules.wind = self.next_wind.take().unwrap_or(world.rules.wind);
         }
-    }
-
-    /// The wait was over before any key came.
-    fn start_turn_by_itself(&mut self, orders: &mut [Orders]) {
-        if let Some(player) = self.player {
-            self.begin_turn(player);
-            let situation = &mut orders[player].situation;
-            situation.turn_starts = Some(TurnStart::ByItself);
-            situation.late_weapon = self.weapon_in_hand();
-        }
+        self.weapon = self.teams[team].weapon_at_start(self.careers[player].last_weapon);
+        let situation = &mut orders[player].situation;
+        situation.turn_starts = Some(TurnStart::AfterSteps);
+        situation.late_weapon = self.weapon_in_hand();
     }
 }
 

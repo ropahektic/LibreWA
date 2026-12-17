@@ -115,7 +115,7 @@ fn take_time(character: &mut Character) -> Option<Deed> {
 /// What the game around the character has in store for it at the end of the frame.
 pub fn react_to_turn(character: &mut Character, situation: &Situation, rules: &Rules) {
     let hold = rules.rope.turn_end_hold;
-    if situation.turn_starts == Some(TurnStart::ByItself) {
+    if situation.turn_starts == Some(TurnStart::AfterSteps) {
         character.begin_turn();
     }
     receive_weapon(character, &situation.late_weapon);
