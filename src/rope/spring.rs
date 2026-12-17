@@ -1,8 +1,5 @@
 //! The spring rope: a rope that catches whoever walks off a high edge, and stretches.
 //!
-//! What is here is everything from the moment in which the character hangs on it. Where exactly the rope
-//! begins, and how the drop is measured that calls for it, the spec leaves open.
-//!
 //! Rules: specs/10-weapons.md, "The spring rope".
 
 use super::chain::Chain;
@@ -12,8 +9,10 @@ use crate::angle::Angle;
 use crate::character::{Character, State};
 use crate::controls::{Controls, Vertical};
 use crate::fixed::Fixed;
+use crate::land::Land;
 use crate::obstacles::{Bystander, Obstacles};
 use crate::rules::Rules;
+use crate::vector::Vector;
 use crate::world::Scene;
 
 /// How much speed is left after each frame, both of the swing and of the spring: 65208.
@@ -30,6 +29,17 @@ const FASTEST_SPRING: Fixed = Fixed::from_pixels(4);
 const REST_PART: Fixed = Fixed::ratio(7, 8);
 const REST_LESS: Fixed = Fixed::from_pixels(50);
 
+/// The drop is measured in steps of this many pixels.
+const DROP_STEP: i32 = 6;
+/// The rope also catches whoever would fall this much less than it takes to fall fast.
+const DROP_MARGIN: Fixed = Fixed::from_pixels(6);
+/// Falling fast begins here (8 pixels a frame), less one frame of gravity.
+const FAST_FALL: Fixed = Fixed::from_pixels(8);
+/// So long the rope is at first.
+const FIRST_LENGTH: i32 = 12;
+/// No map is deeper than this, so water below it is as good as none.
+const DEEPEST_ROW: i32 = 32000;
+
 /// What a spring rope has that others do not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Spring {
@@ -40,12 +50,64 @@ pub struct Spring {
 }
 
 /// The rest length of a rope over this drop.
-pub fn rest_length(drop: Fixed) -> Fixed {
+fn rest_length(drop: Fixed) -> Fixed {
     drop.scaled_by(REST_PART) - REST_LESS
 }
 
+/// For somebody who has just walked off an edge: hangs it below the place where it is now, if it would fall
+/// far enough from there. Returns whether it did.
+pub(crate) fn catch(character: &mut Character, bystanders: &[Bystander], scene: &Scene) -> bool {
+    let edge = character.position;
+    let drop = drop_below(edge, scene.land, scene.rules.water_row);
+    let is_deep = height_of_fast_fall(scene.rules.gravity).is_some_and(|h| drop >= h - DROP_MARGIN);
+    let chain = Chain::straight(edge, Fixed::from_pixels(FIRST_LENGTH), Angle::HALF_TURN);
+    let Some(chain) = chain.filter(|_| is_deep) else {
+        return false;
+    };
+    character.position = edge.offset_pixels(0, FIRST_LENGTH);
+    character.velocity = Vector::ZERO;
+    let obstacles = Obstacles::in_scene(character.position, scene, bystanders);
+    attach(character, chain, rest_length(drop), &obstacles);
+    true
+}
+
+/// How far it is from `edge` down to land or water.
+fn drop_below(edge: Vector, land: &Land, water_row: i32) -> Fixed {
+    let water = Fixed::from_pixels(water_row.min(DEEPEST_ROW));
+    let mut place = edge;
+    loop {
+        place = place.offset_pixels(0, DROP_STEP);
+        if place.y >= water {
+            return water - edge.y;
+        }
+        if land.blocks(place) {
+            break;
+        }
+    }
+    // The step may have gone a little into the land.
+    let last_up = DROP_STEP - 1;
+    let is_free = |&up: &i32| !land.blocks(place.offset_pixels(0, -up));
+    let up = (1..=last_up).find(is_free).unwrap_or(last_up);
+    place.offset_pixels(0, -up).y - edge.y
+}
+
+/// How far a body falls from rest before it is fast. `None` if it never is.
+fn height_of_fast_fall(gravity: Fixed) -> Option<Fixed> {
+    if gravity <= Fixed::ZERO {
+        return None;
+    }
+    let (mut height, mut speed) = (Fixed::ZERO, Fixed::ZERO);
+    loop {
+        height += speed;
+        speed += gravity;
+        if speed >= FAST_FALL - gravity {
+            return Some(height);
+        }
+    }
+}
+
 /// Hangs the character on `chain`, which has to end where it is. The spring already acts in this frame.
-pub fn attach(character: &mut Character, chain: Chain, rest: Fixed, obstacles: &Obstacles) {
+fn attach(character: &mut Character, chain: Chain, rest: Fixed, obstacles: &Obstacles) {
     character.rotation = figure_angle(&chain);
     character.enter(State::SpringRope);
     character.resting = false;
@@ -98,10 +160,8 @@ pub fn let_go(character: &mut Character, rules: &Rules) {
 mod tests {
     use super::*;
     use crate::character::Facing;
-    use crate::controls::{Orders, Situation};
+    use crate::controls::{Orders, Situation, Weapon};
     use crate::land::tests::land_where;
-    use crate::land::Land;
-    use crate::vector::Vector;
     use crate::world::World;
 
     const NOTHING: Controls = Controls::NONE;
@@ -244,5 +304,77 @@ mod tests {
         let mut hanger = hanging(100, 0, &open());
         hanger.enter(State::Blown);
         assert_eq!(hanger.rope.chain, None);
+    }
+
+    /// Ground to stand on in row 170 that ends at column 500, and a floor that begins in this row.
+    fn cliff_above(floor: i32) -> Land {
+        land_where(move |column, row| row >= floor || row >= 177 && column <= 500)
+    }
+
+    #[test]
+    fn the_drop_goes_down_to_where_a_character_would_stand_or_to_the_water() {
+        let drop = |floor, water| {
+            let edge = Vector::ZERO.offset_pixels(520, 170);
+            drop_below(edge, &cliff_above(floor), water).units()
+        };
+        // Whoever stands on row 177 is in row 170. A step of 6 rows ends 1 to 6 rows too deep.
+        for depth in [100, 101, 103, 104, 105] {
+            assert_eq!(drop(177 + depth, i32::MAX), depth * 65536);
+        }
+        // Up again it goes by 5 rows at most, so after 6 too many one is left.
+        assert_eq!(drop(177 + 102, i32::MAX), 103 * 65536);
+        // Row 302 is the first one that a step gets to past the water in row 300.
+        assert_eq!(drop(390, 300), 130 * 65536);
+        // Where a step gets to the water and into the land at once, the water counts.
+        assert_eq!(drop(307, 302), 132 * 65536);
+        // One step earlier, the land does.
+        assert_eq!(drop(302, 302), 125 * 65536);
+    }
+
+    #[test]
+    fn a_body_is_fast_after_126_pixels() {
+        // 33 times 15728 is the first speed to reach 524288 - 15728, after 15728 * (1 + .. + 32).
+        let height = height_of_fast_fall(Fixed::from_units(15728));
+        assert_eq!(height.map(Fixed::units), Some(15728 * 528));
+        assert_eq!(height_of_fast_fall(Fixed::ZERO), None);
+    }
+
+    /// Somebody who walks to the right with this in hand, as it is once it does not walk any more.
+    /// Its outline is round, so it goes down 6 rows at the edge before the ground ends. From there to the
+    /// floor it is as far as `drop` says.
+    fn walked_off(weapon: Weapon, drop: i32) -> Character {
+        let place = Vector::ZERO.offset_pixels(480, 170);
+        let walker = Character::standing_at(place, Facing::Right);
+        let mut world = World::new(Rules::default(), cliff_above(177 + 6 + drop), vec![walker]);
+        let controls = Controls { right: true, ..NOTHING };
+        let situation = Situation { has_turn: true, weapon, ..Situation::default() };
+        for _ in 0..200 {
+            world = world.advance(&[Orders { controls, situation }]);
+            if world.character(0).state != State::Walking {
+                return world.character(0).clone();
+            }
+        }
+        panic!("it walks for ever");
+    }
+
+    #[test]
+    fn it_catches_whoever_walks_off_a_high_edge() {
+        let edge = walked_off(Weapon::None, 200);
+        assert_eq!((edge.state, edge.position.y.pixel()), (State::StopPause, 176));
+        let caught = walked_off(Weapon::SpringRope, 200);
+        let chain = caught.rope.chain.as_ref().unwrap();
+        assert_eq!((caught.state, chain.anchor), (State::SpringRope, edge.position));
+        // At rest it has 200 * 7 / 8 - 50 = 125 pixels. 113 pixels over 300 are 24685.
+        assert_eq!(caught.rope.spring.rest, Fixed::from_pixels(125));
+        assert_eq!(length(&caught), 12 * 65536 + 24685);
+        assert_eq!(caught.position, edge.position.offset_pixels(0, 12) + vector(0, 24685));
+        assert_eq!(caught.velocity, Vector::ZERO);
+    }
+
+    #[test]
+    fn it_lets_whoever_would_not_fall_far_walk_off() {
+        // 15728 * 528 less 6 pixels is 120.7 pixels, and 120 rows are measured as 121.
+        assert_eq!(walked_off(Weapon::SpringRope, 119).state, State::StopPause);
+        assert_eq!(walked_off(Weapon::SpringRope, 120).state, State::SpringRope);
     }
 }

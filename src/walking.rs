@@ -64,7 +64,7 @@ enum Footing {
 
 /// One frame of walking toward `direction`. `may_turn` is off while the player holds the facing;
 /// `locked` lets the character turn but not move. Bystanders are like bumps of land: their outlines
-/// are round enough to be climbed in steps.
+/// are round enough to be climbed in steps. Returns whether the ground has ended in this step.
 pub fn walk(
     character: &mut Character,
     direction: Facing,
@@ -72,13 +72,13 @@ pub fn walk(
     locked: bool,
     bystanders: &[Bystander],
     scene: &Scene,
-) {
+) -> bool {
     let was_walking = character.state == State::Walking;
     let turns_round = character.walk.direction != Some(direction);
     character.walk.direction = Some(direction);
     if !was_walking || turns_round {
         if scene.rules.walks_need_a_pause && must_wait(&character.walk, direction, scene.frame) {
-            return;
+            return false;
         }
         start_walk(character, scene.frame);
     }
@@ -86,11 +86,11 @@ pub fn walk(
         character.facing = direction;
     }
     if locked {
-        return;
+        return false;
     }
     let start = character.position.x;
     let obstacles = Obstacles::in_scene(character.position, scene, bystanders);
-    step(character, direction, &obstacles);
+    let is_past_edge = step(character, direction, &obstacles);
     character.walk.distance += character.position.x - start;
     if !obstacles.block(character.position) {
         character.resting = false;
@@ -98,6 +98,7 @@ pub fn walk(
     if was_walking && character.state == State::Walking {
         advance_stride(character);
     }
+    is_past_edge
 }
 
 /// Whether it is too early to walk on in the direction of the last walk. Walking there in many
@@ -119,8 +120,8 @@ fn start_walk(character: &mut Character, frame: i32) {
     walk.phase = Fixed::ZERO;
 }
 
-/// Puts the character where the stride says, if the ground lets it.
-fn step(character: &mut Character, direction: Facing, obstacles: &Obstacles) {
+/// Puts the character where the stride says, if the ground lets it. Returns whether the ground has ended.
+fn step(character: &mut Character, direction: Facing, obstacles: &Obstacles) -> bool {
     let start = character.position;
     let one_pixel = direction.toward(Fixed::PIXEL);
     let distance =
@@ -152,6 +153,7 @@ fn step(character: &mut Character, direction: Facing, obstacles: &Obstacles) {
             character.pause_past_edge();
         }
     }
+    footing == Footing::Drop
 }
 
 fn stride_so_far(phase: Fixed) -> Fixed {

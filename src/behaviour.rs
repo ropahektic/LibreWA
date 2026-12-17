@@ -291,7 +291,11 @@ fn follow_direction_keys(
     }
     if let Some(direction) = controls.direction() {
         let may_turn = !controls.no_turn;
-        walk(character, direction, may_turn, situation.input_locked, bystanders, scene);
+        let is_past_edge =
+            walk(character, direction, may_turn, situation.input_locked, bystanders, scene);
+        if is_past_edge && situation.has_turn && situation.weapon == Weapon::SpringRope {
+            spring::catch(character, bystanders, scene);
+        }
         return;
     }
     if character.state == State::Walking {
