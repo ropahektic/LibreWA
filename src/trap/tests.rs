@@ -231,3 +231,33 @@ fn a_map_trap_lies_straight_below_its_place() {
     assert!(trap.resting && trap.is_armed() && trap.velocity.is_zero());
     assert_eq!(Trap::on_map(pixels(-100, 20), settings, &scene, &[]), None);
 }
+
+#[test]
+fn the_frame_that_arms_it_is_not_one_in_which_it_looks_round() {
+    let near = [pixels(500, 170)];
+    // It would look round in frame 200, in which it is armed, and so it does so ten frames later.
+    let mut dropped = resting(0);
+    assert_eq!(frames_until(&mut dropped, 1, &near, |trap, _| trap.is_triggered), 210);
+    let mut waiting = Trap { arming: Arming::AtRest, ..resting(9) };
+    assert_eq!(frames_until(&mut waiting, 10, &near, |trap, _| trap.is_armed()), 1);
+    assert_eq!(frames_until(&mut waiting, 11, &near, |trap, _| trap.is_triggered), 10);
+}
+
+#[test]
+fn it_draws_one_random_number_and_only_at_the_end_of_its_fuse() {
+    let mut random = Random::after(5);
+    let mut trap = Trap { arming: Arming::In(20), ..resting(0) };
+    let near = [pixels(500, 170)];
+    let blast_at = (1..200).find(|&frame| {
+        let before = random;
+        let fate = trap.act(&near, &Rules::default(), &mut random, frame);
+        let mut expected = before;
+        if fate != LaidFate::Stays {
+            expected.draw(frame);
+        }
+        assert_eq!(random, expected, "frame {frame}");
+        fate != LaidFate::Stays
+    });
+    // Armed in frame 1 and triggered in frame 10, it burns for 150 frames from the next one on.
+    assert_eq!(blast_at, Some(160));
+}

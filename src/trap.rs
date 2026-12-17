@@ -20,6 +20,8 @@ const ARM_DELAY_OF_DROPPED: i32 = 4000;
 const FUSE_OF_DROPPED: i32 = 3000;
 /// A fuse left to chance is shorter than this.
 const LONGEST_RANDOM_FUSE: u32 = 3000;
+/// One random number goes by at the end of every fuse. It decides nothing under the standard settings.
+const DRAWS_AT_END_OF_FUSE: i32 = 1;
 
 /// How much speed land gives back: 39321.
 const BOUNCE: Fixed = Fixed::ratio(6, 10);
@@ -230,8 +232,8 @@ impl Trap {
         true
     }
 
-    /// The second half of a frame: it gets ready, looks round, or burns down. `characters` are in the order
-    /// in which they move.
+    /// The second half of a frame. After its phase has moved on it does one thing only: it gets ready, burns
+    /// down, or looks round. `characters` are in the order in which they move.
     pub fn act(
         &mut self,
         characters: &[Vector],
@@ -242,15 +244,18 @@ impl Trap {
         if self.position.y.pixel() >= rules.kill_row {
             return LaidFate::Sinks;
         }
-        self.get_ready();
         let looks_round = self.run_phase(frame);
+        if !self.is_armed() {
+            self.get_ready();
+            return LaidFate::Stays;
+        }
         if self.in_water {
             return LaidFate::Stays;
         }
         if self.is_triggered {
-            return self.burn_down();
+            return self.burn_down(random, frame);
         }
-        if looks_round && self.is_armed() && characters.iter().any(|&place| self.notices(place)) {
+        if looks_round && characters.iter().any(|&place| self.notices(place)) {
             self.is_triggered = true;
             if self.fuse == TrapFuse::Random {
                 let time = random.draw(frame) % LONGEST_RANDOM_FUSE;
@@ -295,7 +300,7 @@ impl Trap {
         apart(x, self.position.x) + apart(y, self.position.y) <= TRIGGER_RANGE
     }
 
-    fn burn_down(&mut self) -> LaidFate {
+    fn burn_down(&mut self, random: &mut Random, frame: i32) -> LaidFate {
         let TrapFuse::Lasts(time) = &mut self.fuse else {
             return LaidFate::Stays;
         };
@@ -303,6 +308,7 @@ impl Trap {
         if *time > 0 {
             return LaidFate::Stays;
         }
+        random.skip(DRAWS_AT_END_OF_FUSE, frame);
         let center = self.position.offset_pixels(0, BLAST_DEPTH);
         LaidFate::GoesOff(Blast { center, damage: DAMAGE, strength: STRENGTH, factor: 1 })
     }
