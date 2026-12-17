@@ -431,14 +431,24 @@ fn drowning_ends_the_turn_at_once_or_if_the_settings_keep_it_when_the_player_is_
     }
 }
 
-/// The player has let go of the rope and falls onto the ground, this fast both ways. Returns the first frame in which it
-/// is in another state, or has lost the turn.
-fn after_landing_from_rope(speed: i32, hurt_keeps_turn: bool) -> Game {
+#[test]
+fn a_dying_player_keeps_the_turn_until_it_is_dead_if_the_settings_keep_it() {
+    let mut game = in_turn_with(&[0, 1, 2], TurnRules { hurt_keeps_turn: true, ..RULES });
+    hurt(&mut game, 0, 100);
+    let dying = until(game, |game| game.world().character(0).state == State::Dying);
+    assert!(dying.phase().is_turn());
+    let (frames, ended) = frames_until(dying, |game| !game.phase().is_turn());
+    assert_eq!((frames, ended.world().bodies.is_present(0)), (86, false));
+}
+
+/// The player has let go of the rope and falls onto the ground, with this speed to the side and down in
+/// pixels. Returns the first frame in which it is in another state, or has lost the turn.
+fn after_landing_from_rope([aside, down]: [i32; 2], hurt_keeps_turn: bool) -> Game {
     let mut game = in_turn_with(&[0, 1], TurnRules { hurt_keeps_turn, ..RULES });
     let faller = game.world.character_mut(0);
     (faller.state, faller.resting) = (State::RopeFall, false);
     faller.position = Vector::ZERO.offset_pixels(100, 150);
-    faller.velocity = Vector::new(Fixed::from_pixels(speed), Fixed::from_pixels(speed));
+    faller.velocity = Vector::new(Fixed::from_pixels(aside), Fixed::from_pixels(down));
     until(game, |game| {
         game.world().character(0).state != State::RopeFall || !game.phase().is_turn()
     })
@@ -446,15 +456,22 @@ fn after_landing_from_rope(speed: i32, hurt_keeps_turn: bool) -> Game {
 
 #[test]
 fn a_landing_that_makes_the_player_tumble_ends_the_turn_in_that_frame_without_any_damage() {
-    let hard = after_landing_from_rope(7, false);
+    let hard = after_landing_from_rope([7, 7], false);
     let player = hard.world().character(0);
     assert_eq!((player.state, player.health), (State::Tumbling, 100));
     assert_eq!((hard.phase(), hard.shown_health(0)), (Phase::BetweenTurns, 100));
-    assert_eq!(after_landing_from_rope(7, true).phase(), Phase::Running);
+    assert_eq!(after_landing_from_rope([7, 7], true).phase(), Phase::Running);
 
-    let soft = after_landing_from_rope(1, false);
+    let soft = after_landing_from_rope([1, 1], false);
     assert_ne!(soft.world().character(0).state, State::Tumbling);
     assert_eq!(soft.phase(), Phase::Running);
+}
+
+#[test]
+fn a_hard_landing_straight_down_keeps_the_turn_because_the_player_gets_up_in_the_same_frame() {
+    let landed = after_landing_from_rope([0, 7], false);
+    assert_eq!(player(&landed).state, State::GettingUp);
+    assert_eq!(landed.phase(), Phase::Running);
 }
 
 #[test]
@@ -506,7 +523,7 @@ fn the_turn_passes_also_while_the_player_still_moves() {
 
 /// Takes health from a bystander, as the player's blast would.
 fn hurt(game: &mut Game, number: usize, damage: i32) {
-    game.world.character_mut(number).health -= damage;
+    game.world.character_mut(number).lose_health(damage);
 }
 
 #[test]
@@ -1133,8 +1150,8 @@ fn only_a_bar_that_moves_for_more_than_88_frames_outlasts_the_message() {
 }
 
 /// The frames from a display, which is not the first of the game, until the next step. The player's team
-/// 0 has 300, team 1 has 100 and team 2 has 99, so nothing swaps when that one dies. Characters 3 and 4 are teams 1 and 2. Each list is the damage of one
-/// frame, and whoever drowns is gone at once.
+/// 0 has 300, team 1 has 100 and team 2 has 99, so nothing swaps when that one dies. Characters 3 and 4
+/// are teams 1 and 2. Each list is the damage of one frame, and whoever drowns is gone at once.
 fn frames_of_later_display(damage: [&[(usize, i32)]; 2], drowned: Option<usize>) -> usize {
     let mut game = in_later_turn(&[0, 0, 0, 1, 2]);
     hurt(&mut game, 4, 1);
@@ -1159,13 +1176,37 @@ fn nothing_is_said_about_a_team_that_the_damage_has_wiped_out() {
     // The bar moves for 33 frames, 99 of the largest 300. The 12th after them is still, and the death
     // begins in the next one.
     assert_eq!(frames_of_later_display([&[(4, 99)], &[]], None), 33 + 12 + 1);
-    // Each of these brings the message: the player's team was hurt too, or another that is still there
-    // was hurt after it, or the victim drowned.
+    // The player's team was hurt too, or the victim drowned: then there is a message.
     assert_eq!(frames_of_later_display([&[(1, 10), (4, 99)], &[]], None), 100 + 1);
-    assert_eq!(frames_of_later_display([&[(4, 99)], &[(3, 10)]], None), 100 + 1);
     assert_eq!(frames_of_later_display([&[(4, 99)], &[]], Some(4)), 100);
-    // The other way round the dead team was hurt last.
-    assert_eq!(frames_of_later_display([&[(3, 10)], &[(4, 99)]], None), 33 + 12 + 1);
+}
+
+#[test]
+fn the_message_goes_by_the_team_that_took_the_largest_single_loss_of_the_turn_first() {
+    let with_message = 100 + 1;
+    let without = 33 + 12 + 1;
+    // Another team that was hurt less does not count, before or after.
+    assert_eq!(frames_of_later_display([&[(3, 98)], &[(4, 99)]], None), without);
+    assert_eq!(frames_of_later_display([&[(4, 99)], &[(3, 98)]], None), without);
+    // Several smaller losses do not add up.
+    assert_eq!(frames_of_later_display([&[(3, 98), (3, 1), (4, 99)], &[]], None), without);
+    // Of equal ones the first counts, in one frame as in two.
+    assert_eq!(frames_of_later_display([&[(3, 99), (4, 99)], &[]], None), with_message);
+    assert_eq!(frames_of_later_display([&[(4, 99)], &[(3, 99)]], None), without);
+}
+
+#[test]
+fn the_losses_of_an_earlier_turn_do_not_count_for_the_message() {
+    let mut game = in_later_turn(&[0, 0, 0, 1, 2]);
+    hurt(&mut game, 3, 99);
+    hurt(&mut game, 4, 1);
+    let mut next = start_turn(out_of_time(game));
+    assert_eq!(next.player(), Some(3));
+    hurt(&mut next, 4, 99);
+    let shown = until(next, |game| game.shown_health(4) == 0);
+    let is_dying = |game: &Game| game.world().character(4).state == State::Dying;
+    // Teams 1 and 2 swap places in between.
+    assert_eq!(frames_until(shown, is_dying).0, 33 + 12 + 17 + 1);
 }
 
 #[test]
@@ -1176,7 +1217,9 @@ fn the_largest_total_is_the_largest_of_the_whole_game() {
         game.world.character_mut(1).health += health_gained;
         let mut game = game.advance(&NOTHING);
         assert_eq!(game.shown_health(1), 100 + health_gained);
-        hurt(&mut game, 1, 90 + health_gained);
+        // In small parts, so that the team hurt most is the one that dies later.
+        (0..4).for_each(|_| hurt(&mut game, 1, health_gained / 4));
+        hurt(&mut game, 1, 90);
         hurt(&mut game, 2, 90);
         let first = until(game, is_paused);
         let mut game = until(first, |game| game.phase() == Phase::Running);

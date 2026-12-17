@@ -1,7 +1,7 @@
 # Questions about the specs
 
-Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g and 2a are exact,
-and all of 2b-settle but b277, for which see 103.
+Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a and 2b-settle are
+exact.
 
 ## Open
 
@@ -19,16 +19,9 @@ Milestone 2. The code does what is written here until it is answered:
 The turn (09). What 09 itself calls open or not recorded is in `src/unrecorded.rs`, with what the code does
 meanwhile. Beyond that:
 
-103. **The range of the swung weapon** (05, kind A; `o3_aim_high` of b277): 05 gives 32768 .. 55296, and the files
-    have that, but the select in b277 leaves the aim at 55705, which 05 itself calls the clamp before the
-    rounding. Should `o<j>_aim_high` be 55705 for this weapon? The code follows the file and predicts 55296.
-104. **Several characters hurt in the same frame** (09, part 4, step 1, "the team hurt last"): whose team is the
-    one hurt last? The code takes the last of them in the order of the characters.
-105. **A hard landing that stops at once** (09, part 2, "Losing control ends the turn at once"): somebody who comes
-    straight down in rope_fall becomes tumbling in the movement and getting_up in the behaviour step of the same
-    frame. Its state "at that moment" is then not tumbling, so in the code the turn goes on. Is that right?
-106. **`hurt_keeps_turn` and dying or drowning** (the same place): the text keeps the turn for all of the states. The
-    code then ends it when the character is gone. Is that right?
+107. **The size of a loss** (09, part 4, step 1, "the team hurt most"): does a hit count with its whole damage, or only
+    with the health that was left to lose? The code counts what was left. So 50 points of damage to somebody
+    with 10 count as 10. Drowning counts as a loss of all that was left.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
@@ -158,13 +151,19 @@ A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 96. **A use in rope_fall**: 09, part 2. There is none, and the 27 were turn ends.
 97. **Objects that drop in and rising water**: 09, part 6. A later spec says what they do. The code has neither.
 98. **When the damage display comes without a message**: 09, part 4, step 1. When the mark of the first display is
-    cleared is not traced (`src/unrecorded.rs`). For what is left see 104.
+    cleared is not traced (`src/unrecorded.rs`). For the team hurt most see 104.
 99. **The largest team total**: 09, part 4, step 1. It is the largest of the whole game, and only grows.
 100. **The turn of a team that surrenders, and skipping on the rope**: 09, part 6, "Giving up". Both end the turn in
     the frame after the fire press, with no retreat and no pause.
 101. **`o<j>_select_clamp` and the game's own selects**: 03, "The game's own selects only take the weapon". The clamp
     comes with every select of the weapon. Not recorded.
 102. **Drowning before the first turn**: 09, part 4. Any change of state ends "has not had its first turn".
+103. **The range of the swung weapon**: 05, kind A. Its upper limit is 55705, and the files say so now.
+104. **Several characters hurt in the same frame**: 09, part 4, step 1. What counts is the team that took the largest
+    single loss of the turn, and of equal ones the first. For what is left see 107.
+105. **A hard landing that stops at once**: 09, part 2, "Losing control ends the turn at once". The state after the
+    behaviour step counts, so whoever gets up in the same frame keeps the turn. Not recorded.
+106. **`hurt_keeps_turn` and dying or drowning**: the same place. With 1 the turn ends only when the character is gone.
 79. **A wide aim step whose key still waits**: 05, `o<j>_aim_step`. The key still puts a standing or walking
     character in aiming, with the rounding of an entry, only without the step. Not recorded.
 80. **Entering aiming with `o<j>_aim_step` 0 or -1**: 05, the end of the same text. The aim stays as it is,

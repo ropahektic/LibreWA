@@ -4,8 +4,8 @@
 //! Rules: specs/09-turn.md, part 4; who dies first in 08.
 
 use crate::character::State;
-use crate::unrecorded::{is_first_display, last_of_those_hurt_together};
-use crate::world::World;
+use crate::unrecorded::is_first_display;
+use crate::world::{Loss, World};
 use std::cmp::Reverse;
 
 /// For so long everybody can read what the damage was. Nothing shortens it.
@@ -29,8 +29,8 @@ pub struct Accounts {
     shown_health: Vec<i32>,
     /// The true health when last looked at.
     seen_health: Vec<i32>,
-    /// The team that took damage last.
-    hurt_last: Option<usize>,
+    /// The largest single loss of health since the latest turn was set up.
+    worst_loss: Option<Loss>,
     /// How often damage has been shown.
     displays: u32,
     /// The most that any team has had so far, with the damage that was not shown yet.
@@ -52,7 +52,7 @@ impl Accounts {
         Accounts {
             shown_health: health.clone(),
             seen_health: health,
-            hurt_last: None,
+            worst_loss: None,
             displays: 0,
             largest_total: largest_of(&totals),
             ranking,
@@ -90,19 +90,23 @@ impl Accounts {
     /// Follows in every frame what happens to everybody's health. Only damage waits to be shown.
     pub fn watch(&mut self, world: &World) {
         let health = health_of_all(world);
-        let mut hurt = Vec::new();
         for (number, (&now, &before)) in health.iter().zip(&self.seen_health).enumerate() {
             self.shown_health[number] += (now - before).max(0);
-            if now < before {
-                hurt.push(number);
-            }
         }
-        if let Some(number) = last_of_those_hurt_together(&hurt) {
-            self.hurt_last = Some(world.character(number).team);
+        for &loss in &world.losses {
+            // Of equal ones the first counts.
+            if self.worst_loss.is_none_or(|worst| loss.points > worst.points) {
+                self.worst_loss = Some(loss);
+            }
         }
         self.seen_health = health;
         let totals = health_of_teams(&self.shown_health, world);
         self.largest_total = self.largest_total.max(largest_of(&totals));
+    }
+
+    /// A new turn is set up. What was lost in the one before does not count any more.
+    pub fn forget_losses(&mut self) {
+        self.worst_loss = None;
     }
 
     /// The world is busy while a bar moves.
@@ -158,11 +162,12 @@ impl Accounts {
             .filter(|&(number, _)| self.has_open_damage(number, world))
             .map(|(_, character)| character)
             .collect();
+        let team_hurt_most = self.worst_loss.map(|loss| world.character(loss.number).team);
         let hurt_itself = hurt.iter().any(|character| character.team == team_in_play);
         hurt_itself && has_health(team_in_play)
             || is_first_display(self.displays)
             || hurt.iter().any(|character| character.state == State::Drowning)
-            || self.hurt_last.is_some_and(has_health)
+            || team_hurt_most.is_some_and(has_health)
     }
 }
 

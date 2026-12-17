@@ -118,6 +118,7 @@ impl<'a> Row<'a> {
             double_back_jump: self.flag("double_back_jump")?,
             clock: self.clock()?,
             health: self.number_or("health", FULL_HEALTH)?,
+            fresh_losses: Vec::new(),
             aim: GroundAim::from_units(self.number_or("aim", GroundAim::LEVEL.units())?),
             aim_pauses: AimPauses::default(),
             power: Fixed::from_units(self.number_or("power", 0)?),

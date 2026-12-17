@@ -60,9 +60,3 @@ pub(crate) const SELECTS_COUNT_IN_RETREAT: bool = false;
 pub(crate) fn is_first_display(displays_before: u32) -> bool {
     displays_before == 0
 }
-
-/// Who counts as hurt last when several are hurt in the same frame. Nobody says; here it is the last one
-/// in the order of the characters.
-pub(crate) fn last_of_those_hurt_together(numbers: &[usize]) -> Option<usize> {
-    numbers.last().copied()
-}

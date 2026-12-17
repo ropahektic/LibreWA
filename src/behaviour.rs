@@ -52,7 +52,7 @@ pub fn act(
     character.run_clock();
     // Whoever got to the kill line in a single frame is gone without ever having drowned.
     if character.position.y.pixel() >= scene.rules.kill_row {
-        character.health = 0;
+        character.lose_health(character.health);
         return Some(Deed::Sinks);
     }
     drown_in_water(character, scene.rules);

@@ -100,6 +100,8 @@ pub struct Character {
     /// for one frame, which has no effect.
     pub clock: Option<Clock>,
     pub health: i32,
+    /// What it has lost at one time each, until the world takes note of it.
+    pub fresh_losses: Vec<i32>,
     /// Where a shot from the ground goes.
     pub aim: GroundAim,
     /// Keeps a weapon that is aimed in wide steps from taking one in every frame.
@@ -149,6 +151,7 @@ impl Character {
             double_back_jump: false,
             clock: None,
             health: FULL_HEALTH,
+            fresh_losses: Vec::new(),
             aim: GroundAim::default(),
             aim_pauses: AimPauses::default(),
             power: Fixed::ZERO,
@@ -170,7 +173,9 @@ impl Character {
     /// Nobody goes below 0, and staying there is not the end yet.
     pub fn lose_health(&mut self, points: i32) {
         if points > 0 && self.health > 0 {
-            self.health = (self.health - points).max(0);
+            let lost = points.min(self.health);
+            self.health -= lost;
+            self.fresh_losses.push(lost);
         }
     }
 
@@ -254,7 +259,7 @@ impl Character {
     /// Is lost from now on, though it still sinks for a while.
     pub fn start_drowning(&mut self) {
         self.enter(State::Drowning);
-        self.health = 0;
+        self.lose_health(self.health);
     }
 
     /// Gets up once a slide has ended.

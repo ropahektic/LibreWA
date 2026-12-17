@@ -602,6 +602,7 @@ impl Flow {
         (self.player, self.team) = (Some(player), team);
         self.teams[team].last_player = Some(player);
         self.clock = self.rules.turn_time;
+        self.accounts.forget_losses();
         self.next_turn_is_due = false;
         self.phase = Phase::StartWait { frames_left: self.rules.start_wait };
         // The wind does not change before anybody's first turn.

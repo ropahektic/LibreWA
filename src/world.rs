@@ -33,6 +33,17 @@ pub struct World {
     /// Who used a weapon in the latest frame without any shot states, from the rope or a jump. This
     /// too is only for those who watch.
     pub used_at_once: Vec<usize>,
+    /// What everybody has lost in the latest frame, one by one and in the order in which it happened.
+    /// For those who watch, like the two above.
+    pub losses: Vec<Loss>,
+}
+
+/// Health that a character has lost at one time, through a single hit or fall.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Loss {
+    /// The number of the character.
+    pub number: usize,
+    pub points: i32,
 }
 
 /// What a body can see of the world while it moves.
@@ -46,8 +57,16 @@ pub struct Scene<'a> {
 impl World {
     pub fn new(rules: Rules, land: Land, characters: Vec<Character>) -> World {
         let bodies = Bodies::new(characters);
-        let (blasts, used_at_once) = (Vec::new(), Vec::new());
-        World { frame: 0, rules, land, bodies, unrest: 0, blasts, used_at_once }
+        World {
+            frame: 0,
+            rules,
+            land,
+            bodies,
+            unrest: 0,
+            blasts: Vec::new(),
+            used_at_once: Vec::new(),
+            losses: Vec::new(),
+        }
     }
 
     pub fn characters(&self) -> impl Iterator<Item = &Character> {
@@ -109,6 +128,7 @@ impl World {
     /// frame play no part yet; only who has the turn does.
     pub fn after_flight(mut self, orders: &[Orders]) -> World {
         self.unrest -= self.unrest.signum();
+        self.losses.clear();
         for (character, orders) in self.bodies.characters.iter_mut().zip(orders) {
             character.aim_pauses.run_down();
             if orders.situation.idling_restarts {
@@ -130,6 +150,7 @@ impl World {
                     let is_dying = self.bodies.characters[number].state == State::Dying;
                     if !std::mem::replace(&mut has_moved[number], true) && !is_dying {
                         flight::fly(&mut self.bodies, number, orders, &scene);
+                        self.note_losses(number);
                     }
                 }
                 Body::Projectile(projectile) => projectile.fly(&obstacles, &scene),
@@ -201,6 +222,7 @@ impl World {
         if character.is_active() {
             self.unrest = stirred(self.unrest);
         }
+        self.note_losses(number);
         self.bodies.regroup(number);
         match deed {
             Some(Deed::Shoots(projectile)) => self.bodies.add_projectile(projectile),
@@ -261,10 +283,18 @@ impl World {
         blast.dig(&mut self.land);
         for number in self.bodies.acting() {
             blast.hit(&mut self.bodies.characters[number], &self.rules);
+            self.note_losses(number);
             self.bodies.regroup(number);
         }
         self.bodies.graves_mut().for_each(|grave| blast.push_grave(grave));
         self.blasts.push(blast);
+    }
+
+    /// Takes note of what a character has just lost, before anybody else can lose something.
+    fn note_losses(&mut self, number: usize) {
+        for points in self.bodies.characters[number].fresh_losses.drain(..) {
+            self.losses.push(Loss { number, points });
+        }
     }
 }
 
@@ -476,6 +506,30 @@ mod tests {
         assert_eq!(unrest_after(world.clone(), 100, false), 0);
         assert_eq!(unrest_after(world.clone(), 87, true), -13);
         assert_eq!(unrest_after(world, 88, true), 12);
+    }
+
+    #[test]
+    fn single_losses_are_noted_one_by_one_in_the_order_in_which_they_happen() {
+        let mut world =
+            World::new(Rules::default(), flat_floor(), vec![standing_at(500), standing_at(540)]);
+        world.character_mut(1).health = 60;
+        let blast = Blast::of_bazooka(world.character(1).position);
+        world.set_off(blast);
+        let after_first = [0, 1].map(|number| world.character(number).health);
+        world.set_off(blast);
+        let after_both = [0, 1].map(|number| world.character(number).health);
+        let loss = |number, points| Loss { number, points };
+        assert_eq!(
+            world.losses,
+            [
+                loss(0, 100 - after_first[0]),
+                loss(1, 60 - after_first[1]),
+                loss(0, after_first[0] - after_both[0]),
+                // No more than is left.
+                loss(1, 10),
+            ]
+        );
+        assert!(world.advance(&[Orders::default(); 2]).losses.is_empty());
     }
 
     #[test]
