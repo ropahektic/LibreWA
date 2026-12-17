@@ -6,6 +6,7 @@ use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
 use loam::other_weapon::AimPauses;
 use loam::thruster::Thruster;
+use loam::twin_gun::{firing_part, FiringPart};
 use loam::walking::Walk;
 use loam::{
     Angle, Character, Clock, ClockKind, Controls, Facing, Fixed, JumpKind, Orders, OtherWeapon,
@@ -24,13 +25,21 @@ const CLOCK_WORDS: [(ClockKind, &str); 9] = [
     (ClockKind::LandAfterFire, "land_after_fire"),
 ];
 
+/// The two parts of firing the twin gun count whole frames down, unlike the clocks above.
+const FIRING_WORDS: [(FiringPart, &str); 2] =
+    [(FiringPart::Wait, "gun_wait"), (FiringPart::Fire, "gun_fire")];
+
 /// Thrown weapons have their names in their records.
-const WEAPON_WORDS: [(Weapon, &str); 3] =
-    [(Weapon::None, "none"), (Weapon::Rope, "rope"), (Weapon::JumpWeapon, "jump_weapon")];
+const WEAPON_WORDS: [(Weapon, &str); 4] = [
+    (Weapon::None, "none"),
+    (Weapon::Rope, "rope"),
+    (Weapon::JumpWeapon, "jump_weapon"),
+    (Weapon::TwinGun, "twin_gun"),
+];
 
 /// The columns of a character that a case gives, by their plain names: its input, and what the turn
 /// around it has decided. The simulation goes by them and does not predict them.
-const GIVEN: [&str; 31] = [
+const GIVEN: [&str; 33] = [
     "list_index",
     "weapon",
     "weapon_raised",
@@ -60,9 +69,11 @@ const GIVEN: [&str; 31] = [
     "in_idle_restart",
     "fuse_setting",
     "bounce_high",
-    // These two belong to nobody.
+    // These belong to nobody. Only a case with whole turns in it has what the two clocks go by.
     "wind",
     "gravity_now",
+    "turn_clock",
+    "retreat_clock",
 ];
 
 /// Whether a case gives this column, called by its plain name. Only runs with the columns of a rope have
@@ -135,6 +146,7 @@ impl<'a> Row<'a> {
         if !self.is_present()? {
             return Ok(Character::standing_at(Vector::ZERO, Facing::Right));
         }
+        let frames_to_shot = self.frames_to_shot()?;
         Ok(Character {
             // Not in the row: the top of the case tells it.
             team: 0,
@@ -172,9 +184,9 @@ impl<'a> Row<'a> {
             aim_pauses: AimPauses::default(),
             power: Fixed::from_units(self.number_or("power", 0)?),
             throw_settings: self.throw_settings()?,
-            shot_weapon: Weapon::LAUNCHER,
-            wait_before_shot: 0,
-            shots_left: 0,
+            shot_weapon: if frames_to_shot.is_some() { Weapon::TwinGun } else { Weapon::LAUNCHER },
+            wait_before_shot: frames_to_shot.unwrap_or(0),
+            shots_left: self.number_or("gun_shots_left", 0)?,
             wait_after_shot: 0,
             target: None,
             beam_picture: 0,
@@ -219,6 +231,12 @@ impl<'a> Row<'a> {
     fn clock(&self) -> Result<Option<Clock>, String> {
         let elapsed = self.fixed("clock")?;
         Ok(find_by_word(&CLOCK_WORDS, self.text("clock_kind")?).map(|kind| Clock { kind, elapsed }))
+    }
+
+    /// How long it still is until the shot of somebody who is firing the twin gun.
+    pub fn frames_to_shot(&self) -> Result<Option<i32>, String> {
+        let part = find_by_word(&FIRING_WORDS, self.text("clock_kind")?);
+        part.map(|part| Ok(part.wait_before_shot(self.number("clock")?))).transpose()
     }
 
     /// The weapon in hand. `others` are those that the case describes.
@@ -450,7 +468,8 @@ impl Prediction<'_> {
             "state" => return Some(character.state.name().to_string()),
             "mid_state" => return Some(after_flight.state.name().to_string()),
             "clock_kind" => return Some(shown_clock(character).0.to_string()),
-            "clock" => shown_clock(character).1.units(),
+            "clock" => shown_clock(character).1,
+            "gun_shots_left" => character.shots_left,
             "x" => character.position.x.units(),
             "y" => character.position.y.units(),
             "vx" => character.velocity.x.units(),
@@ -492,11 +511,14 @@ impl Prediction<'_> {
     }
 }
 
-fn shown_clock(character: &Character) -> (&'static str, Fixed) {
+fn shown_clock(character: &Character) -> (&'static str, i32) {
+    if let Some((part, frames_left)) = firing_part(character) {
+        return (word_for(&FIRING_WORDS, part), frames_left);
+    }
     match character.clock {
-        Some(clock) => (word_for(&CLOCK_WORDS, clock.kind), clock.elapsed),
-        None if character.state == State::Walking => ("walk", character.walk.phase),
-        None => ("other", Fixed::ZERO),
+        Some(clock) => (word_for(&CLOCK_WORDS, clock.kind), clock.elapsed.units()),
+        None if character.state == State::Walking => ("walk", character.walk.phase.units()),
+        None => ("other", 0),
     }
 }
 

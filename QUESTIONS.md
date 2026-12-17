@@ -1,7 +1,7 @@
 # Questions about the specs
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a, 2b-settle and
-4a-bouncer are exact. Those of 3a-flow are not (121 to 134).
+4a-bouncer are exact. Those of 4b-twin-gun are exact but for y003 (143). Those of 3a-flow are not (121 to 134).
 
 ## Open
 
@@ -73,8 +73,8 @@ is answered:
      (d) A drop in a jump or from the rope: the body is made in the frame of the press, with the power 3276, and the jump
      or the swing goes on.
      (e) The frame of dying in which a number is drawn ("about a quarter"): the code has the 21st.
-138. **Block G, the twin gun**: the player may move between the shots before the world is still. Selecting the gun
-     again between them loads it with 2 shots. In the corners of the doubled box the damage would be below 0; it is 0.
+138. **Block G, the twin gun**: selecting the gun again between the shots loads it with 2 shots. In the corners of the
+     doubled box the damage would be below 0; it is 0.
 139. **Block A, the arrow**: the 32 outlines and the 32 pictures are missing. The code has a single pixel for both. A
      contact with a character in the physics pass hits that character.
 140. **Block T, the tools**:
@@ -102,6 +102,15 @@ is answered:
      (c) A trap draws no random numbers in its steps and contacts, and its drop draws as that of other bodies does.
      (d) The values of a keg's body: none falls, and no blast moves one. A sinking one keeps 52428 of its speed.
      (e) For a character, a keg is like land: a hard fall onto it hurts.
+
+143. **The twin gun's cases** (4b):
+     (a) y003, the second shot (row 15652): it met a character at (115194310, 35827565). That is on the line of the code,
+     327 steps on, but none of the three characters of the run is there, nor any other body. The code meets nothing.
+     (b) The pause after the first shot begins in the shot's frame in all 20 runs, whatever was met, and the code now does
+     the same. With damage it ends 132 rows after the last row with somebody active, in the runs as in the code (149 in
+     y005, 17 more). In y014 nobody was hurt, and it ends 48 rows after that row. By 09, part 4, the code has 12. What
+     takes the 36 frames more?
+     (c) The code pauses in the same way after the first arrow. Nothing recorded shows that yet.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 

@@ -70,7 +70,7 @@ fn firing_has_two_parts_and_the_shot_leaves_45_frames_after_the_press() {
     let world = play(world, Controls::NONE, 1);
     assert_eq!(part(&world), Some((Fire, 24)));
     let world = play(world, Controls::NONE, 24);
-    assert_eq!((part(&world), world.impacts.len()), (Some((Fire, 0)), 0));
+    assert_eq!((part(&world), world.line_shots.len()), (Some((Fire, 0)), 0));
     let world = play(world, Controls::NONE, 1);
     assert_eq!((world.character(0).state, part(&world)), (State::AfterShot, None));
     assert_eq!(world.character(0).shots_left, 1);
@@ -162,7 +162,7 @@ fn a_shot_that_meets_nothing_does_nothing() {
     let mut world = World::new(Rules::default(), flat_floor(), vec![shooting]);
     let land = world.land.clone();
     world = play(world, Controls::NONE, 1);
-    assert_eq!((world.impacts.len(), world.land == land), (0, true));
+    assert_eq!((world.line_shots == [None], world.land == land), (true, true));
 }
 
 #[test]
@@ -207,7 +207,10 @@ fn a_shot_cuts_a_small_hole_and_hurts_whoever_is_near_it() {
     shooter.enter(State::Firing);
     (shooter.shot_weapon, shooter.wait_before_shot) = (Weapon::TwinGun, 0);
     world = play(world, Controls::NONE, 1);
-    assert_eq!(world.impacts, [Impact { place: pixels(590, 100), met: Met::Character(1) }]);
+    assert_eq!(
+        world.line_shots,
+        [Some(Impact { place: pixels(590, 100), met: Met::Character(1) })]
+    );
     // (0 + 10) - 4 = 6 leaves 22 of 25 points.
     let health = [0, 1, 2].map(|number| world.character(number).health);
     assert_eq!(health, [100, 78, 100]);
@@ -227,5 +230,5 @@ fn the_direction_is_that_of_the_launcher() {
     world = play(play(world, FIRE, 1), Controls::NONE, 45);
     // Up and to the left at 46340 of 65536 a step, it gets to row 49 in step 71.
     let place = pixels(500, 100) + vector(-46340, -46340).times(71);
-    assert_eq!(world.impacts, [Impact { place, met: Met::Land }]);
+    assert_eq!(world.line_shots, [Some(Impact { place, met: Met::Land })]);
 }

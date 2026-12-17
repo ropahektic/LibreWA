@@ -1,6 +1,8 @@
-//! The columns of shot runs that belong to no character: the projectile and its blast.
+//! The columns of shot runs that belong to no character: the projectile and its blast, and the shots that
+//! nothing flies for.
 
 use crate::columns::Row;
+use loam::twin_gun::{Impact, Met};
 use loam::weapon_record::LAUNCHER;
 use loam::{Fixed, Projectile, Vector, WeaponRecord, World};
 
@@ -44,11 +46,15 @@ impl Row<'_> {
     }
 }
 
-/// The value of a projectile column, or `None` if `column` is not one. `flown` is the projectile as it
+/// The value of a column of what is shot, or `None` if `column` is not one. `flown` is the projectile as it
 /// was when its flight of this frame ended, also if it then went off.
 pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str) -> Option<String> {
     let projectile = world.projectiles().next();
     let shown = |value: fn(&Projectile) -> i32| projectile.map_or(0, value);
+    // At most one shot leaves in a frame.
+    let line_shot = world.line_shots.first();
+    let impact = line_shot.copied().flatten();
+    let shown_impact = |value: fn(Impact) -> i32| impact.map_or(0, value);
     let number = match column {
         "p_kind" => return Some(projectile.map_or("none", |it| it.record.name).to_string()),
         "p_on" => projectile.is_some().into(),
@@ -65,6 +71,13 @@ pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str)
         "p_mid_x" => flown.map_or(0, |projectile| projectile.position.x.units()),
         "p_mid_y" => flown.map_or(0, |projectile| projectile.position.y.units()),
         "blast" => (!world.blasts.is_empty()).into(),
+        "shot" => line_shot.is_some().into(),
+        "shot_met" => shown_impact(|impact| match impact.met {
+            Met::Land => 1,
+            Met::Character(_) => 2,
+        }),
+        "shot_x" => shown_impact(|impact| impact.place.x.units()),
+        "shot_y" => shown_impact(|impact| impact.place.y.units()),
         _ => return None,
     };
     Some(number.to_string())

@@ -57,7 +57,8 @@ pub enum Phase {
         frames_left: i32,
     },
     Running,
-    /// Somebody else was hurt, and the game deals with that before the turn goes on.
+    /// The first of two shots has left, or somebody else was hurt. The game deals with what that has done
+    /// before the turn goes on.
     DamagePause,
     Retreat {
         frames_left: i32,
@@ -182,9 +183,6 @@ struct Flow {
     /// What the player had in hand before it took the weapon that it has now.
     weapon_before: Option<Selection>,
     shot: Option<Shot>,
-    /// The weapon has more shots, and what the latest one has done is not dealt with yet. The clock waits
-    /// for that.
-    is_between_shots: bool,
     /// The player has skipped the rest of its turn, which is a use that ends the turn in the next frame.
     is_skipping: bool,
     /// The team may go on from one of its characters to the next.
@@ -220,7 +218,6 @@ impl Game {
             weapon: None,
             weapon_before: None,
             shot: None,
-            is_between_shots: false,
             is_skipping: false,
             is_picking: false,
             teams: vec![Team::default(); teams],
@@ -441,6 +438,7 @@ impl Flow {
             } else if let Some(used) = used {
                 self.put_weapon_away(used, world, orders);
             } else {
+                self.pause_after_first_shot(world, orders);
                 self.go_on_picking(world, input, orders);
                 self.finish_retreat(world, orders);
             }
@@ -506,13 +504,7 @@ impl Flow {
             return None;
         }
         let Shot { weapon, has_left } = self.shot.take()?;
-        // With more shots to come, the weapon stays in hand and the turn goes on.
-        self.is_between_shots = has_left && character.shots_left > 0;
-        (has_left && !self.is_between_shots).then(|| Use {
-            weapon,
-            sequel: self.rules.sequel_of(weapon),
-            from_rope: false,
-        })
+        has_left.then(|| Use { weapon, sequel: self.rules.sequel_of(weapon), from_rope: false })
     }
 
     /// Skipping the turn is the use of a tool that does nothing else. It has to wait until another use is
@@ -532,8 +524,7 @@ impl Flow {
         match &mut self.phase {
             Phase::Retreat { frames_left } => *frames_left -= 1,
             Phase::Running => {
-                let waits_for_player = self.is_busy(world) || self.is_between_shots;
-                let stands_still = self.rules.use_freezes_clock && waits_for_player;
+                let stands_still = self.rules.use_freezes_clock && self.is_busy(world);
                 if !use_is_over && !stands_still {
                     self.clock = (self.clock - 1).max(0);
                 }
@@ -577,7 +568,7 @@ impl Flow {
             orders[player].situation.turn_ends = true;
         }
         (self.weapon, self.weapon_before, self.shot) = (None, None, None);
-        (self.is_skipping, self.is_picking, self.is_between_shots) = (false, false, false);
+        (self.is_skipping, self.is_picking) = (false, false);
         self.phase = Phase::BetweenTurns;
 
         world.settle_in(self.frames_after_turn(world));
@@ -628,6 +619,20 @@ impl Flow {
         }
     }
 
+    /// With another shot to come, the turn is paused from the frame of the first one on, whatever that has met.
+    /// The weapon stays in hand, and the use does not count as over.
+    fn pause_after_first_shot(&mut self, world: &World, orders: &mut [Orders]) {
+        let has_shot = |player| {
+            let character = world.character(player);
+            character.state == State::AfterShot && character.shots_left > 0
+        };
+        if self.phase == Phase::Running && self.player.is_some_and(has_shot) {
+            self.shot = None;
+            self.phase = Phase::DamagePause;
+            self.order_pause(orders);
+        }
+    }
+
     fn order_pause(&self, orders: &mut [Orders]) {
         if let Some(player) = self.player {
             orders[player].situation.turn_pauses = true;
@@ -651,7 +656,6 @@ impl Flow {
                 self.phase = Phase::DamagePause;
                 self.order_pause(orders);
             }
-            Phase::Running => self.is_between_shots = false,
             Phase::DamagePause => self.go_on_in_pause(world),
             Phase::BetweenTurns => self.go_on_between_turns(world, orders),
             _ => {}
@@ -668,7 +672,6 @@ impl Flow {
     fn go_on_in_pause(&mut self, world: &mut World) {
         if self.settle_next(world) == Work::Nothing {
             self.phase = Phase::Running;
-            self.is_between_shots = false;
         }
     }
 

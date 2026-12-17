@@ -45,8 +45,8 @@ pub struct World {
     /// What went off in the latest frame. Nothing in the game depends on it: it is for those who
     /// watch.
     pub blasts: Vec<Blast>,
-    /// Where the shots of the twin gun ended in the latest frame, for the same people.
-    pub impacts: Vec<Impact>,
+    /// The shots of the twin gun in the latest frame, for the same people. `None` is one that met nothing.
+    pub line_shots: Vec<Option<Impact>>,
     /// Whom a line or an arrow has hit in the latest frame. Nobody is hit twice.
     pub struck: Vec<usize>,
     /// Who used a weapon in the latest frame without any shot states, from the rope or a jump. This
@@ -88,7 +88,7 @@ impl World {
             random: Random::default(),
             unrest: 0,
             blasts: Vec::new(),
-            impacts: Vec::new(),
+            line_shots: Vec::new(),
             struck: Vec::new(),
             used_at_once: Vec::new(),
             gliders_opened: Vec::new(),
@@ -332,7 +332,9 @@ impl World {
     /// A shot of the twin gun: a hole where it ends, and then whoever is near is hurt.
     fn shoot_line(&mut self, shooter: usize, direction: Vector) {
         self.random.skip(twin_gun::DRAWS_OF_SHOT, self.frame);
-        let Some(impact) = first_in_line(&self.bodies, shooter, direction, &self.land) else {
+        let impact = first_in_line(&self.bodies, shooter, direction, &self.land);
+        self.line_shots.push(impact);
+        let Some(impact) = impact else {
             self.random.skip(twin_gun::DRAWS_OF_MISS, self.frame);
             return;
         };
@@ -353,7 +355,6 @@ impl World {
             self.note_losses(number);
             self.bodies.regroup(number);
         }
-        self.impacts.push(impact);
     }
 
     fn shoot_arrow(&mut self, shooter: usize, direction: Vector) {
@@ -411,7 +412,7 @@ impl World {
     /// Lets everything that was shot, thrown or laid act: fly on, sink or go off.
     fn run_projectiles(&mut self) {
         self.blasts.clear();
-        self.impacts.clear();
+        self.line_shots.clear();
         self.struck.clear();
         for index in 0..self.bodies.order.len() {
             match self.bodies.order[index] {

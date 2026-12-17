@@ -81,7 +81,6 @@ impl Game {
             weapon: None,
             weapon_before: None,
             shot: None,
-            is_between_shots: false,
             is_skipping: false,
             is_picking: false,
             teams: teams.collect(),

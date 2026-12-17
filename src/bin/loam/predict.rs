@@ -142,8 +142,11 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         // moved its aim. A run does not start there, so the frame before knows.
         if let Some(known) = known {
             character.aim_pauses = known.aim_pauses;
-            character.shot_weapon = known.shot_weapon;
-            character.wait_before_shot = known.wait_before_shot;
+            // The clock of the twin gun does tell.
+            if row.frames_to_shot()?.is_none() {
+                character.shot_weapon = known.shot_weapon;
+                character.wait_before_shot = known.wait_before_shot;
+            }
             character.wait_after_shot = known.wait_after_shot;
             character.frames_dying = known.frames_dying;
         }

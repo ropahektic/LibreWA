@@ -5,6 +5,7 @@
 use crate::blast::Blast;
 use crate::bodies::Bodies;
 use crate::character::{Character, State};
+use crate::controls::Weapon;
 use crate::fixed::Fixed;
 use crate::land::Land;
 use crate::rope::keys::lose_hold;
@@ -60,9 +61,20 @@ pub enum FiringPart {
     Fire,
 }
 
-/// The part of firing that the character is in, and how many frames are left of it.
+impl FiringPart {
+    /// How long it still is to the shot when so many frames are left of this part: the reverse of
+    /// [`firing_part`].
+    pub fn wait_before_shot(self, frames_left: i32) -> i32 {
+        match self {
+            FiringPart::Wait => frames_left + FRAMES_OF_FIRE,
+            FiringPart::Fire => frames_left,
+        }
+    }
+}
+
+/// The part of firing the twin gun that the character is in, and how many frames are left of it.
 pub fn firing_part(character: &Character) -> Option<(FiringPart, i32)> {
-    if character.state != State::Firing {
+    if character.state != State::Firing || character.shot_weapon != Weapon::TwinGun {
         return None;
     }
     let frames_left = character.wait_before_shot;

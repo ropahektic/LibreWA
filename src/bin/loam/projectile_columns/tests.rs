@@ -34,3 +34,19 @@ fn an_unknown_kind_is_refused() {
     let row = "p_on 1 p_x 100 p_y 200 p_vx 0 p_vy 0 p_in_water 0 p_fuse 20 p_kind anvil";
     assert!(read_and_shown(row).unwrap_err().contains("anvil"));
 }
+
+#[test]
+fn a_shot_without_flight_shows_what_it_met_and_where() {
+    let shown = |line_shots: Vec<Option<Impact>>| {
+        let mut world = World::new(Rules::default(), Land::empty(100, 100), Vec::new());
+        world.line_shots = line_shots;
+        ["shot", "shot_met", "shot_x", "shot_y"]
+            .map(|column| projectile_value(&world, None, column).unwrap())
+            .join(" ")
+    };
+    let place = Vector::new(Fixed::from_units(300), Fixed::from_units(400));
+    assert_eq!(shown(Vec::new()), "0 0 0 0");
+    assert_eq!(shown(vec![None]), "1 0 0 0");
+    assert_eq!(shown(vec![Some(Impact { place, met: Met::Land })]), "1 1 300 400");
+    assert_eq!(shown(vec![Some(Impact { place, met: Met::Character(4) })]), "1 2 300 400");
+}

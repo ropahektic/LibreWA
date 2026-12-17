@@ -270,17 +270,24 @@ fn shoot_twin_gun(game: Game) -> Game {
 }
 
 #[test]
-fn between_two_shots_of_the_twin_gun_the_player_is_free_and_the_clock_waits_for_the_world() {
+fn the_first_shot_of_the_twin_gun_pauses_the_turn_until_the_world_is_still() {
     let mut game = in_later_turn(&[0, 1]).advance(&select(Weapon::TwinGun));
     let clock = game.clock();
-    // It goes straight up and meets nothing, and 58 frames after the press nobody is busy any more.
+    // It goes straight up and meets nothing. The pause begins in its own frame, 45 after the press.
     game.world.character_mut(0).aim = GroundAim::STRAIGHT_UP;
-    let between = shoot_twin_gun(game);
-    assert_eq!((between.phase(), between.weapon()), (Phase::Running, Weapon::TwinGun));
+    let firing = play(game.advance(&keys(FIRE)), NOTHING, 44);
+    assert_eq!((firing.phase(), player(&firing).state), (Phase::Running, State::Firing));
+    let shot = firing.advance(&NOTHING);
+    assert_eq!((shot.phase(), player(&shot).state), (Phase::DamagePause, State::AfterShot));
+    // 12 frames later nobody is busy any more, but keys do nothing yet.
+    let between = play(shot, NOTHING, 12);
+    assert_eq!((between.phase(), between.weapon()), (Phase::DamagePause, Weapon::TwinGun));
     assert_eq!((player(&between).state, between.clock()), (State::Aiming, clock));
     // The frame before was the last active one.
-    let still = play(between, NOTHING, 11);
-    assert_eq!((still.world().is_settled(), still.clock()), (true, clock));
+    let waiting = play(between, keys(RIGHT), 10);
+    assert_eq!((player(&waiting).state, waiting.phase()), (State::Aiming, Phase::DamagePause));
+    let still = waiting.advance(&NOTHING);
+    assert_eq!((still.phase(), still.clock()), (Phase::Running, clock));
     assert_eq!(still.clone().advance(&NOTHING).clock(), clock - 1);
     let walked = play(still, keys(RIGHT), 30);
     assert!(player(&walked).position.x > Fixed::from_pixels(100));

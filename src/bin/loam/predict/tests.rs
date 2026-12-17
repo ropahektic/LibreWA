@@ -458,3 +458,45 @@ fn a_pause_and_the_end_of_the_turn_come_from_the_row_itself() {
     let row = [STANDING, ROPE_UNUSED, "rope_attached 1 in_turn_end 1"];
     assert_eq!(after_one_frame(&row, "rope_attached", Mode::Step).unwrap(), "0");
 }
+
+/// With the twin gun raised, and both its shots.
+const GUN_IN_HAND: &str = "in_right 0 state aiming weapon twin_gun weapon_raised 1 aim 32768 \
+    gun_shots_left 2 shot 0 shot_met 0 shot_x 0 shot_y 0";
+const FIRING_GUN: &str = "state firing weapon_in_use 1";
+
+#[test]
+fn the_clock_of_the_twin_gun_counts_the_frames_of_each_part_down() {
+    let after = |firing: &str| {
+        let row = [STANDING, GUN_IN_HAND, firing];
+        after_one_frame(&row, "state clock_kind clock", Mode::Step).unwrap()
+    };
+    assert_eq!(after("in_fire 1"), "firing gun_wait 19");
+    assert_eq!(after("state firing clock_kind gun_wait clock 1"), "firing gun_wait 0");
+    assert_eq!(after("state firing clock_kind gun_wait clock 0"), "firing gun_fire 24");
+    assert_eq!(after("state firing clock_kind gun_fire clock 1"), "firing gun_fire 0");
+    assert_eq!(after("state firing clock_kind gun_fire clock 0"), "after_shot other 0");
+}
+
+#[test]
+fn a_shot_of_the_twin_gun_shows_for_one_row_and_leaves_one_shot_less() {
+    let shot_at = |aim: &str, mode| {
+        let first = [STANDING, GUN_IN_HAND, FIRING_GUN, "clock_kind gun_fire clock 0", aim];
+        let later = "state after_shot clock_kind other gun_shots_left 1";
+        let wanted = "shot shot_met shot_x shot_y gun_shots_left";
+        after_rows(&first, &["", later], wanted, mode).unwrap()
+    };
+    for mode in [Mode::Step, Mode::Free] {
+        // Straight down from row 170, the land begins in row 177.
+        assert_eq!(shot_at("aim 0", mode), ["1 1 6553600 11599872 1", "0 0 0 0 1"]);
+        // Level above the ground there is nothing to meet.
+        assert_eq!(shot_at("aim 32768", mode), ["1 0 0 0 1", "0 0 0 0 1"]);
+    }
+}
+
+#[test]
+fn the_clocks_of_the_turn_are_taken_from_the_case() {
+    let clocks = ["turn_clock 500 retreat_clock 0", "turn_clock 480 retreat_clock 3000"];
+    let first = [STANDING, "turn_clock 0 retreat_clock 0"];
+    let predicted = after_rows(&first, &clocks, "turn_clock retreat_clock", Mode::Free);
+    assert_eq!(predicted.unwrap(), ["480 3000", "480 3000"]);
+}
