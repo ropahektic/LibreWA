@@ -5,6 +5,7 @@
 use super::parse_number;
 use loam::aim::GroundAim;
 use loam::other_weapon::AimStep;
+use loam::thruster::ThrusterRules;
 use loam::{Character, Fixed, Land, OtherWeapon, Roof, RopeRules, Rules, TurnEndHold};
 
 /// The `# key value` lines at the top of a case.
@@ -27,6 +28,7 @@ impl<'a> Settings<'a> {
     }
 
     pub fn rules(&self) -> Result<Rules, String> {
+        let standard = Rules::default();
         let speed_cap = self.number("speed_cap")?;
         Ok(Rules {
             gravity: Fixed::from_units(self.number("gravity")?),
@@ -43,7 +45,20 @@ impl<'a> Settings<'a> {
             map_left: Fixed::from_units(self.number("map_left")?),
             map_right: Fixed::from_units(self.number("map_right")?),
             rope: self.rope_rules()?,
-            ..Rules::default()
+            thruster: self.thruster_rules()?,
+            glider_wind_share: self.number_or("glider_wind_share", standard.glider_wind_share)?,
+            ..standard
+        })
+    }
+
+    /// Only the cases of the movement tools have these keys.
+    pub fn thruster_rules(&self) -> Result<ThrusterRules, String> {
+        let standard = ThrusterRules::default();
+        let speed_cap =
+            self.number_or("thrust_speed_cap", standard.speed_cap.map_or(0, Fixed::units))?;
+        Ok(ThrusterRules {
+            fuel: self.number_or("thrust_fuel_start", standard.fuel)?,
+            speed_cap: (speed_cap != 0).then_some(Fixed::from_units(speed_cap)),
         })
     }
 
@@ -211,6 +226,16 @@ mod tests {
             ..RopeRules::default()
         };
         assert_eq!(Settings::parse(&rope_case).rope_rules(), Ok(expected));
+    }
+
+    #[test]
+    fn the_movement_tools_have_standard_settings_unless_the_case_says_otherwise() {
+        let standard = Settings::parse(&[]).thruster_rules();
+        assert_eq!(standard, Ok(ThrusterRules::default()));
+        let lines = ["# thrust_fuel_start 30", "# thrust_speed_cap 0", "# glider_wind_share 100"];
+        let settings = Settings::parse(&lines);
+        assert_eq!(settings.thruster_rules(), Ok(ThrusterRules { fuel: 30, speed_cap: None }));
+        assert_eq!(settings.number_or("glider_wind_share", 0), Ok(100));
     }
 
     #[test]

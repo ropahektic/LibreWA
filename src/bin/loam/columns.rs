@@ -31,16 +31,20 @@ const FIRING_WORDS: [(FiringPart, &str); 2] =
     [(FiringPart::Wait, "gun_wait"), (FiringPart::Fire, "gun_fire")];
 
 /// Thrown weapons have their names in their records.
-const WEAPON_WORDS: [(Weapon, &str); 4] = [
+const WEAPON_WORDS: [(Weapon, &str); 7] = [
     (Weapon::None, "none"),
     (Weapon::Rope, "rope"),
     (Weapon::JumpWeapon, "jump_weapon"),
     (Weapon::TwinGun, "twin_gun"),
+    (Weapon::Thruster, "thruster"),
+    (Weapon::Glider, "glider"),
+    (Weapon::SpringRope, "spring_rope"),
 ];
 
 /// The columns of a character that a case gives, by their plain names: its input, and what the turn
 /// around it has decided. The simulation goes by them and does not predict them.
-const GIVEN: [&str; 33] = [
+const GIVEN: [&str; 34] = [
+    "spring_rest",
     "list_index",
     "weapon",
     "weapon_raised",
@@ -194,7 +198,11 @@ impl<'a> Row<'a> {
             strike_direction: Facing::Right,
             herd_size: 1,
             jump_progress: Fixed::ZERO,
-            thruster: Thruster::default(),
+            thruster: Thruster {
+                fuel: Fixed::from_units(self.number_or("thrust_fuel", 0)?),
+                side: Fixed::from_units(self.number_or("thrust_side", 0)?),
+                up: Fixed::from_units(self.number_or("thrust_up", 0)?),
+            },
             digging: self.digging()?,
             frames_dying: 0,
             sick_dose: self.number_or("sick_dose", 0)?,
@@ -485,6 +493,10 @@ impl Prediction<'_> {
             "clock_kind" => return Some(shown_clock(character).0.to_string()),
             "clock" => shown_clock(character).1,
             "gun_shots_left" => character.shots_left,
+            "thrust_fuel" => character.thruster.fuel.units(),
+            "thrust_side" => character.thruster.side.units(),
+            "thrust_up" => character.thruster.up.units(),
+            "spring_v" => character.rope.spring.speed.units(),
             "x" => character.position.x.units(),
             "y" => character.position.y.units(),
             "vx" => character.velocity.x.units(),

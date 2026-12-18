@@ -5,6 +5,7 @@ use crate::case::parse_number;
 use crate::columns::Row;
 use loam::rope::chain::{Chain, Link};
 use loam::rope::shot::Shot;
+use loam::rope::spring::Spring;
 use loam::{Angle, Fixed, RopeGear, Vector};
 
 /// What the two columns with one value per link say when there is no rope.
@@ -18,14 +19,16 @@ impl Row<'_> {
 
     /// The character's rope gear at the start of the row's frame.
     pub fn rope_gear(&self) -> Result<RopeGear, String> {
+        let spring = self.spring()?;
         if !self.describes_rope() {
             return if self.text("state")? == "rope" {
                 Err("the case does not describe the rope".to_string())
             } else {
-                Ok(RopeGear::default())
+                Ok(RopeGear { spring, ..RopeGear::default() })
             };
         }
         Ok(RopeGear {
+            spring,
             shot: Shot {
                 direction: Angle::from_units(self.number("shot_dir")?),
                 length: self.fixed("shot_tip")?,
@@ -36,7 +39,14 @@ impl Row<'_> {
             pushing: self.flag("push")?,
             attached_this_turn: self.flag("rope_attached")?,
             shots_left: self.number("shots_left")?,
-            ..RopeGear::default()
+        })
+    }
+
+    /// Only the cases of the movement tools have these. The rest length is given, the speed carried.
+    fn spring(&self) -> Result<Spring, String> {
+        Ok(Spring {
+            rest: Fixed::from_units(self.number_or("spring_rest", 0)?),
+            speed: Fixed::from_units(self.number_or("spring_v", 0)?),
         })
     }
 
