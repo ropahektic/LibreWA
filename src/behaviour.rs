@@ -80,7 +80,7 @@ pub fn act(
         return Some(Deed::Sinks);
     }
     drown_in_water(character, scene.rules);
-    lose_control_when_falling_fast(character, scene);
+    let opens_glider = lose_control_when_falling_fast(character, &orders.situation, scene);
     follow_direction_keys(character, orders, bystanders, scene);
     let deed = take_time(character, scene);
     move_on_to_next_state(character, &orders.situation);
@@ -93,8 +93,7 @@ pub fn act(
         character.start_dying();
     }
     character.finish_weapon_use();
-    if glider::opens_by_itself(character, &orders.situation) {
-        glider::open(character);
+    if opens_glider {
         return Some(Deed::OpensGlider);
     }
     deed
@@ -301,13 +300,24 @@ fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rul
     character.aim = character.aim.moved(key, notch).settled_within(lowest, highest);
 }
 
-fn lose_control_when_falling_fast(character: &mut Character, scene: &Scene) {
+/// Returns whether the glider has opened instead of the tumble.
+fn lose_control_when_falling_fast(
+    character: &mut Character,
+    situation: &Situation,
+    scene: &Scene,
+) -> bool {
     if matches!(character.state, State::Jumping | State::Falling | State::Sliding) {
         character.fall_hurt = scene.rules.fall_damage;
         if character.velocity.y >= TUMBLING_FALL_SPEED {
+            // The angle goes on, and the glider's keys already act in this frame.
+            if glider::opens_by_itself(situation) {
+                glider::open(character);
+                return true;
+            }
             character.tumble();
         }
     }
+    false
 }
 
 fn follow_direction_keys(

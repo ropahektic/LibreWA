@@ -10,34 +10,34 @@ use crate::rules::Rules;
 
 /// How much speed the air leaves to a glider each frame: 52428.
 const AIR_KEEP: Fixed = Fixed::ratio(8, 10);
-/// Whoever falls faster than this with a glider in hand opens it without any key.
-const OPENING_SPEED: Fixed = Fixed::from_units(524287);
 
-/// Whether the fire key opens it.
+/// Whether the fire key opens it: in the states where the fire key uses a weapon in the air. In rope_fall
+/// the fire key shoots the rope again.
 pub(crate) fn can_open(character: &Character, situation: &Situation) -> bool {
     situation.weapon == Weapon::Glider
         && situation.weapons_enabled
-        && matches!(character.state, State::Jumping | State::RopeFall | State::Falling)
-}
-
-/// Whether it opens by itself at the end of a frame.
-pub(crate) fn opens_by_itself(character: &Character, situation: &Situation) -> bool {
-    situation.has_turn
-        && situation.weapon == Weapon::Glider
         && matches!(
             character.state,
-            State::Jumping | State::Falling | State::Tumbling | State::Sliding
+            State::Crouch | State::Jumping | State::Landing | State::Falling | State::StopPause
         )
-        && character.velocity.y > OPENING_SPEED
+}
+
+/// Whether it opens by itself where a fall gets too fast to keep control (03's fall check).
+pub(crate) fn opens_by_itself(situation: &Situation) -> bool {
+    situation.has_turn && situation.weapon == Weapon::Glider
 }
 
 pub(crate) fn open(character: &mut Character) {
     character.enter(State::Gliding);
 }
 
-/// The fire key on an open glider.
+/// The jump key on an open glider: it closes, and the character falls on if it moves.
 pub(crate) fn close(character: &mut Character) {
-    character.enter(State::Falling);
+    if character.is_moving() {
+        character.enter(State::Falling);
+    } else {
+        character.stand();
+    }
 }
 
 /// What the air does to it, once gravity has pulled. The wind does not press it against what is right
@@ -123,20 +123,15 @@ mod tests {
     }
 
     #[test]
-    fn the_fire_key_opens_it_in_the_air_only() {
+    fn the_fire_key_opens_it_where_it_uses_a_weapon_in_the_air() {
         use State::*;
-        for (state, opened) in [
-            (Jumping, Gliding),
-            (RopeFall, Gliding),
-            (Falling, Gliding),
-            (Tumbling, Tumbling),
-            (Sliding, Sliding),
-        ] {
+        for state in [Crouch, Jumping, Landing, Falling, StopPause, RopeFall, Tumbling, Sliding] {
             let open = Land::empty(1000, 400);
             let flyer = body(state, vector(50000, 0));
             let world = after(flyer, open, Rules::default(), FIRE, IN_HAND);
-            assert_eq!(world.character(0).state, opened, "{state:?}");
-            assert_eq!(world.gliders_opened.len(), usize::from(opened == Gliding));
+            let opens = matches!(state, Crouch | Jumping | Landing | Falling | StopPause);
+            assert_eq!(world.character(0).state == Gliding, opens, "{state:?}");
+            assert_eq!(world.gliders_opened.len(), usize::from(opens));
         }
         let stander = Character {
             position: Vector::ZERO.offset_pixels(500, 170),
@@ -155,15 +150,38 @@ mod tests {
             let open = Land::empty(1000, 400);
             after(faller, open, Rules::default(), NOTHING, situation).character(0).state
         };
-        for state in [Jumping, Falling, Tumbling, Sliding] {
+        for state in [Jumping, Falling, Sliding] {
             assert_eq!(falls(state, 524288, IN_HAND), Gliding);
             assert_eq!(falls(state, 524287, IN_HAND), state);
         }
         assert_eq!(falls(Blown, 600000, IN_HAND), Blown);
+        assert_eq!(falls(Tumbling, 600000, IN_HAND), Tumbling);
         let others_turn = Situation { has_turn: false, ..IN_HAND };
         assert_eq!(falls(Tumbling, 600000, others_turn), Tumbling);
         let other_weapon = Situation { weapon: Weapon::Rope, ..IN_HAND };
-        assert_eq!(falls(Tumbling, 600000, other_weapon), Tumbling);
+        assert_eq!(falls(Falling, 600000, other_weapon), Tumbling);
+    }
+
+    #[test]
+    fn opening_by_itself_keeps_the_angle_and_the_keys_act_at_once() {
+        let mut faller = body(State::Falling, vector(0, 524288 - 15728));
+        faller.rotation = crate::angle::Angle::from_units(1000);
+        let right = Controls { right: true, ..NOTHING };
+        let world = after(faller, Land::empty(1000, 400), Rules::default(), right, IN_HAND);
+        let glider = world.character(0);
+        assert_eq!(glider.state, State::Gliding);
+        assert_ne!(glider.rotation.units(), 0);
+        assert_eq!(glider.velocity.x.units(), 7864);
+        assert_eq!(world.gliders_opened.len(), 1);
+    }
+
+    #[test]
+    fn a_landing_from_the_glider_is_gentle_at_any_speed() {
+        let place = Vector::ZERO.offset_pixels(500, 170);
+        let fast = Character { position: place, ..body(State::Gliding, vector(0, 600000)) };
+        let landed = after(fast, flat_floor(), Rules::default(), NOTHING, IN_HAND);
+        let clock = landed.character(0).clock.expect("a landing clock");
+        assert_eq!(clock.kind, crate::character::ClockKind::LandGentle);
     }
 
     #[test]
@@ -231,9 +249,11 @@ mod tests {
     }
 
     #[test]
-    fn the_fire_key_closes_it_and_the_end_of_the_turn_stands_the_character_up() {
-        let closed = glided(vector(100000, 0), 0, FIRE);
+    fn the_jump_key_closes_it_and_the_end_of_the_turn_stands_the_character_up() {
+        let jump = Controls { jumps: 1, ..NOTHING };
+        let closed = glided(vector(100000, 0), 0, jump);
         assert_eq!((closed.state, closed.velocity), (State::Falling, vector(79998, 12582)));
+        assert_eq!(glided(vector(100000, 0), 0, FIRE).state, State::Gliding);
         let turn_ends = Situation { turn_ends: true, ..IN_HAND };
         let open = Land::empty(1000, 400);
         let glider = body(State::Gliding, vector(100000, 0));

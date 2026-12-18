@@ -64,8 +64,8 @@ pub(crate) fn catch(character: &mut Character, bystanders: &[Bystander], scene: 
     let Some(chain) = chain.filter(|_| is_deep) else {
         return false;
     };
+    // The speeds stay as they are: both 0 after a plain walk-off, not so after a thruster.
     character.position = edge.offset_pixels(0, FIRST_LENGTH);
-    character.velocity = Vector::ZERO;
     let obstacles = Obstacles::in_scene(character.position, scene, bystanders);
     attach(character, chain, rest_length(drop), &obstacles);
     true
@@ -124,8 +124,11 @@ pub fn pull(
     bystanders: &[Bystander],
     scene: &Scene,
 ) {
+    // The push flag acts in the physics pass as on the rope.
+    character.rope.pushing = false;
     if let Some(direction) = controls.direction() {
         character.velocity.x += direction.toward(PUSH);
+        character.rope.pushing = true;
     }
     let spring = &mut character.rope.spring;
     match controls.vertical() {
@@ -149,11 +152,14 @@ fn stretch(character: &mut Character, obstacles: &Obstacles) {
     character.rope.spring.speed = speed.scaled_by(DAMPING);
 }
 
-/// The fire key: the character flies on with the speed of the spring on top of its own.
+/// The jump key: the character flies on with the speed of the spring on top of its own, as after letting go
+/// of a rope.
 pub fn let_go(character: &mut Character, rules: &Rules) {
     character.velocity.y += character.rope.spring.speed;
     lose_hold(character, rules);
-    character.enter(State::Falling);
+    // As in 04's rope_fall, but no rope shot is aimed: the runs keep its direction at 0.
+    character.enter(State::RopeFall);
+    character.rotation = Angle::ZERO;
 }
 
 #[cfg(test)]
@@ -286,17 +292,31 @@ mod tests {
     }
 
     #[test]
-    fn the_fire_key_adds_the_speed_of_the_spring_to_the_fall() {
+    fn the_jump_key_adds_the_speed_of_the_spring_to_the_fall() {
         let mut hanger = hanging(100, 0, &open());
         hanger.rope.spring.speed = Fixed::from_units(-90000);
-        let controls = Controls { fire: true, ..NOTHING };
+        hanger.rotation = Angle::from_units(3000);
+        let controls = Controls { jumps: 1, ..NOTHING };
         let situation = Situation { has_turn: true, ..Situation::default() };
         let world = World::new(Rules::default(), open(), vec![hanger]);
         let world = world.advance(&[Orders { controls, situation }]);
         let faller = world.character(0);
         // It hung still, so the swing has taken all of gravity.
-        assert_eq!((faller.state, faller.velocity), (State::Falling, vector(0, -90000)));
-        assert_eq!(faller.rope.chain, None);
+        assert_eq!((faller.state, faller.velocity), (State::RopeFall, vector(0, -90000)));
+        assert_eq!((faller.rope.chain.clone(), faller.rotation), (None, Angle::ZERO));
+    }
+
+    #[test]
+    fn a_key_to_the_side_pushes_as_on_the_rope() {
+        let hanger = hanging(100, 0, &open());
+        let situation = Situation { has_turn: true, ..Situation::default() };
+        let pushed = |controls| {
+            let world = World::new(Rules::default(), open(), vec![hanger.clone()]);
+            world.advance(&[Orders { controls, situation }]).character(0).rope.pushing
+        };
+        assert!(pushed(Controls { left: true, ..NOTHING }));
+        assert!(!pushed(Controls { left: true, right: true, ..NOTHING }));
+        assert!(!pushed(NOTHING));
     }
 
     #[test]

@@ -282,6 +282,9 @@ impl Character {
     pub fn land(&mut self, speed: Fixed) {
         let recovery = if self.fired_in_jump() {
             ClockKind::LandAfterFire
+        } else if self.state == State::Gliding {
+            // At any speed (10, "The glider").
+            ClockKind::LandGentle
         } else if speed.abs() >= LONG_LANDING_SPEED {
             ClockKind::LandLong
         } else {

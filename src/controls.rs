@@ -275,10 +275,17 @@ pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Fi
     if controls.face_right {
         character.facing = Facing::Right;
     }
+    // What the fire key does from these tools is open (10, Block M); here it does nothing.
+    let was_in_tool =
+        matches!(character.state, State::Thrusting | State::Gliding | State::SpringRope);
     // A locked character can still let go of the rope.
     if character.state == State::Rope {
         if controls.jumps > 0 {
             let_go(character, rules);
+        }
+    } else if was_in_tool {
+        if controls.jumps > 0 {
+            leave_tool(character, rules);
         }
     } else if !situation.input_locked {
         for _ in 0..controls.jumps {
@@ -288,8 +295,11 @@ pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Fi
             press_back_jump(character, controls);
         }
     }
-    let flight = if controls.fire { change_flight(character, situation, rules) } else { None };
-    let fires = controls.fire && flight.is_none();
+    let opened_glider = controls.fire && !was_in_tool && glider::can_open(character, situation);
+    if opened_glider {
+        glider::open(character);
+    }
+    let fires = controls.fire && !was_in_tool && !opened_glider;
     if fires && situation.recorded_shot.is_none() {
         fire(character, orders, rules);
     }
@@ -301,7 +311,6 @@ pub fn obey(character: &mut Character, orders: &mut Orders, rules: &Rules) -> Fi
     if controls.fire_release {
         release_trigger(character);
     }
-    let opened_glider = flight == Some(State::Gliding);
     Fired { shot: shot.flatten(), used_weapon, opened_glider }
 }
 
@@ -314,17 +323,14 @@ pub struct Fired {
     pub opened_glider: bool,
 }
 
-/// The fire key ends every flight with a tool, and begins that with the glider. Returns the state that this
-/// has led to.
-fn change_flight(character: &mut Character, situation: &Situation, rules: &Rules) -> Option<State> {
+/// The jump key ends every flight with a tool.
+fn leave_tool(character: &mut Character, rules: &Rules) {
     match character.state {
         State::Thrusting => thruster::switch_off(character),
         State::Gliding => glider::close(character),
         State::SpringRope => spring::let_go(character, rules),
-        _ if glider::can_open(character, situation) => glider::open(character),
-        _ => return None,
+        _ => {}
     }
-    Some(character.state)
 }
 
 /// Whether fire uses the weapon in hand without any of the shot states: from the rope, and for some

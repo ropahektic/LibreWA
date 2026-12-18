@@ -139,8 +139,8 @@ fn an_open_glider_gives_back_the_weapon_that_was_held_before_it() {
     let clock = opened.clock();
     let gliding = opened.advance(&NOTHING);
     assert_eq!((gliding.phase(), gliding.clock()), (Phase::Running, clock - 1));
-    // The next press closes it, and for another opening it has to be selected again.
-    let closed = gliding.advance(&keys(FIRE));
+    // The jump key closes it, and for another opening it has to be selected again.
+    let closed = gliding.advance(&keys(JUMP));
     assert_eq!(player(&closed).state, State::Falling);
     let again = closed.advance(&select(Weapon::Glider)).advance(&keys(FIRE));
     assert_eq!(player(&again).state, State::Gliding);
@@ -152,7 +152,7 @@ fn a_flight_with_the_thruster_does_not_end_the_turn() {
     let flying = until(game, |game| player(game).state == State::Thrusting);
     let up = play(flying, keys(Controls { up: true, ..Controls::NONE }), 30);
     assert_eq!((up.phase(), player(&up).state), (Phase::Running, State::Thrusting));
-    let off = up.advance(&keys(FIRE));
+    let off = up.advance(&keys(JUMP));
     assert_eq!((off.phase(), player(&off).state), (Phase::Running, State::Falling));
     let down = until(off, |game| player(game).state == State::Aiming);
     assert_eq!((down.phase(), down.weapon()), (Phase::Running, Weapon::Thruster));

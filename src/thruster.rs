@@ -81,10 +81,11 @@ fn burn_fuel(character: &mut Character, to_side: bool, up: bool) {
     }
 }
 
-/// The fire key while it runs. The character drops from where it is.
+/// The jump key while it runs. The rest of the frame goes on from standing: in the air the character finds
+/// no floor and falls, and a key to the side walks.
 pub(crate) fn switch_off(character: &mut Character) {
     character.velocity = Vector::new(Fixed::ZERO, character.velocity.y);
-    character.enter(State::Falling);
+    character.stand();
 }
 
 #[cfg(test)]
@@ -224,10 +225,13 @@ mod tests {
     }
 
     #[test]
-    fn the_fire_key_and_the_end_of_the_turn_let_the_flyer_fall() {
+    fn the_jump_key_and_the_end_of_the_turn_let_the_flyer_fall() {
         let speed = vector(100000, -50000);
-        let off = flown(speed, FIRE);
+        // It stands, and finds no floor.
+        let off = flown(speed, Controls { jumps: 1, ..Controls::NONE });
         assert_eq!((off.state, off.velocity), (State::Falling, vector(0, -50000 + 15728)));
+        // The fire key does not end it.
+        assert_eq!(flown(speed, FIRE).state, State::Thrusting);
         for situation in [
             Situation { turn_ends: true, ..Situation::default() },
             Situation { turn_pauses: true, ..Situation::default() },
