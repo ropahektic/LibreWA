@@ -14,8 +14,6 @@ use crate::world::{Loss, World};
 
 /// For so long everybody can read what the damage was. Nothing shortens it.
 const FRAMES_OF_MESSAGE: i32 = 100;
-/// So long two bars take to swap places: 3932 of 65536 a frame.
-const FRAMES_OF_SWAP: i32 = 17;
 
 /// What was dealt with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,18 +198,24 @@ impl Accounts {
         self.is_sickness = true;
     }
 
-    /// The world is active while a bar moves.
+    /// The world is active while a bar moves toward its new total. Two bars that swap places do not
+    /// keep it active.
     pub fn move_bars(&mut self, world: &mut World) {
         if self.active_for > 0 {
             self.active_for -= 1;
             world.stir();
         }
+        self.bars.move_on();
     }
 
     /// Takes one step: all damage at once, then one swap after the other, then one death after the other, and
     /// then what the game has to tell about the dead.
-    /// All but the last keep the world busy, so that the next step has to wait until they are over.
+    /// The damage and the deaths keep the world busy, and a swap is waited for, so that the next step comes
+    /// when they are over (question 144).
     pub fn settle_next(&mut self, world: &mut World, team_in_play: usize, is_out: &[bool]) -> Work {
+        if self.bars.are_swapping() {
+            return Work::Swap;
+        }
         if self.any_open_damage(world) {
             if !self.panel.is_ready() {
                 return Work::PanelComes;
@@ -221,7 +225,6 @@ impl Accounts {
         }
         let totals = self.totals(&self.shown_health, world);
         if self.bars.swap_next(&counts_of_teams(&totals, is_out)) {
-            world.hold_for(FRAMES_OF_SWAP);
             return Work::Swap;
         }
         self.next_death = world.next_to_die();

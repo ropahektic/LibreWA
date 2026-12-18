@@ -6,10 +6,15 @@
 use super::TurnRules;
 use std::cmp::Reverse;
 
+/// How far a swap gets in a frame, of 65536: it is over in its 17th frame.
+const SWAP_PER_FRAME: i32 = 3932;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Bars {
     /// The sides from the top, each with its teams from the top.
     sides: Vec<Vec<usize>>,
+    /// The order that a swap under way leads to, and how far it has got.
+    swap: Option<(Vec<Vec<usize>>, i32)>,
 }
 
 impl Bars {
@@ -20,7 +25,7 @@ impl Bars {
             teams.sort_by_key(|&team| Reverse(counts[team]));
         }
         sides.sort_by_key(|teams| Reverse(count_of_side(teams, counts)));
-        Bars { sides }
+        Bars { sides, swap: None }
     }
 
     /// As they are shown already. A team without a place has nobody left, and comes last.
@@ -31,19 +36,41 @@ impl Bars {
             teams.sort_by_key(|&team| place(team));
         }
         sides.sort_by_key(|teams| teams.first().map(|&team| place(team)));
-        Bars { sides }
+        Bars { sides, swap: None }
     }
 
+    /// As shown: a swap under way does not count before it is over.
     pub fn sides(&self) -> &[Vec<usize>] {
         &self.sides
     }
 
-    /// Lets two neighbours change places if some are out of order: two teams of a side, or else two whole
-    /// sides. Says whether it did.
+    pub fn are_swapping(&self) -> bool {
+        self.swap.is_some()
+    }
+
+    /// Begins to let two neighbours change places if some are out of order: two teams of a side, or else
+    /// two whole sides. Says whether it did. The swap moves on from the next frame.
     pub fn swap_next(&mut self, counts: &[i32]) -> bool {
+        let mut sides = self.sides.clone();
         let swaps_teams = |teams: &mut Vec<usize>| swap_first(teams, |&team| counts[team]);
-        self.sides.iter_mut().any(swaps_teams)
-            || swap_first(&mut self.sides, |teams| count_of_side(teams, counts))
+        let swaps = sides.iter_mut().any(swaps_teams)
+            || swap_first(&mut sides, |teams| count_of_side(teams, counts));
+        if swaps {
+            self.swap = Some((sides, 0));
+        }
+        swaps
+    }
+
+    /// One frame of a swap under way. The new order counts in the frame in which the swap is over.
+    pub fn move_on(&mut self) {
+        let Some((sides, progress)) = &mut self.swap else {
+            return;
+        };
+        *progress += SWAP_PER_FRAME;
+        if *progress > 65535 {
+            self.sides = std::mem::take(sides);
+            self.swap = None;
+        }
     }
 }
 
@@ -93,9 +120,25 @@ mod tests {
     fn swaps(mut bars: Bars, counts: &[i32]) -> Vec<Vec<Vec<usize>>> {
         let mut seen = Vec::new();
         while bars.swap_next(counts) {
+            while bars.are_swapping() {
+                bars.move_on();
+            }
             seen.push(bars.sides.clone());
         }
         seen
+    }
+
+    #[test]
+    fn a_swap_shows_in_its_17th_frame() {
+        let mut bars = Bars::in_order(&[2, 1], &two_sides());
+        assert!(bars.swap_next(&[1, 2]));
+        let mut frames = 0;
+        while bars.are_swapping() {
+            assert_eq!(bars.sides, [[0], [1]]);
+            bars.move_on();
+            frames += 1;
+        }
+        assert_eq!((frames, bars.sides.clone()), (17, vec![vec![1], vec![0]]));
     }
 
     #[test]
