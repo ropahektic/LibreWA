@@ -2,7 +2,7 @@
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a, 2b-settle and
 4a-bouncer are exact. Those of 4b-twin-gun are exact but for y003 (143). Those of 3a-flow are not
-(121 to 134 and 144 to 146).
+(121 to 133, 145, 146 and 159 to 161).
 
 ## Open
 
@@ -24,11 +24,6 @@ Where the specs and the runs disagree. The code follows the specs:
 
 121. **The player's own selects**: settled for the 186 first selects that `in_select_team` now names. The other 20 come
      with the pick of another character by key: see 127.
-122. **`stop_pause` and the movement order**: 08 has it in the solid group, so whoever walks off an edge goes to the
-     back one row later, when it falls. In the runs it is at the back on the `stop_pause` row already (f010 row 1351, c6
-     from 9 to 14). No place grew on the falling row after it, in 43 cases of 3a-flow and 45 of 2b-settle; on the
-     `stop_pause` row 13 and 10 did. Not checked: whether the others were last already. It is the first difference of the
-     motion in f003, f004, f006, f010, f031, f034, f039 and f044.
 123. **Late selects**: at the turn start they show for the whole team, not only for the player (f002 row 219: c4 to
      c7). Inside a running turn there are 35 rows with one. In 14 a tool has just been used that does not end the
      turn, and the hand then has the launcher (f005 row 1801). In the other 21 the player is on the rope and keeps it
@@ -39,10 +34,6 @@ Where the specs and the runs disagree. The code follows the specs:
      `after_shot` (1274). The code has none, as 05 says for -1.
 125. **The next player of f035**: team 3 has `t3_last_char` -1, and c4 is its first character, with health 100. The run
      has c5. In the other 50 runs the code has the right player.
-144. **When a swap of the bars counts**: 09, part 4, has a swap take 17 frames. In the runs `bar_order` changes when they are
-     over, and `activity` is 0 meanwhile (f008 rows 259 to 276; the same in f001, f013, f015, f018, f020, f030, f035 and
-     f045). The code changes the order in the first of the 17 frames and has `activity` at -17. The step that follows
-     comes in the same frame in both.
 145. **The bar of a team that is out**: f051 row 408, where a drowning has left team 2 with nobody: `bar_order` goes from
      `3/1,4/2` to `3/1,4`. 09 gives such a team the count 0 but does not say that it leaves the list. The code keeps it.
 146. **The last rope**: f044 row 445. Team 3 has one rope (`t3_ammo_rope` 1), and c3 has the weapon `none` from the row on in
@@ -51,24 +42,20 @@ Where the specs and the runs disagree. The code follows the specs:
 
 No rule yet. The code does what is written here:
 
-126. **Which weapons end the attack**: 14 uses of an `other` weapon let the turn go on, and no key tells. The code takes
-     every one as the end of the attack, with `retreat_frames`. It is the first difference of the flow in f005 (row 1802),
-     f015 (1275), f016 (1071), f020 (1561), f025 (789), f030 (1056), f036 (1096), f037 (597), f042 (218), f045 (1696) and
-     f049 (1653).
-127. **Another character of the team goes on with the turn**: 20 times in 12 runs, always after such a use (f015 row
-     1884: c0 to c1; f042 rows 245, 252 and 281). Message 2026-12-17-16: the pick by key is not covered yet, and these
-     rows have no select input. The code keeps the player.
-128. **A message without damage**: in f009 (row 87) and in f021, f022, f024, f033 and f041 (row 98) `activity` is set to
-     100 before the next turn, and what comes next is 100 frames later. f010, f031, f038, f040 and f042 had no damage
-     either and show none. When does it come? The code never shows one.
+126. **The `other` weapons and the turn**: 10 lists the named weapons; an `other` one still has no rule. The checker
+     says so where it matters (f015 row 1274, f026 row 1993); the code lets the turn go on.
+127. **Another character of the team goes on with the turn**: the pick of a character. In f005 (row 1802), f016 (1071),
+     f020 (1561), f025 (789), f030 (1056), f036 (1096), f037 (597), f042 (218), f045 (1696) and f049 (1653) the hand
+     shows the launcher where the code shows `pick`, and a few rows later another character of the team has the turn
+     (f005 row 1828: c9, not c7). These rows have no select input. How does the pick choose, and what does the hand show?
+     The code keeps the player.
 129. **The line of text after a death**: 09, part 4, "The lines of text". A line goes on only in still frames, after the
      display and the swaps: so it is in f001, f004, f006, f007, f008, f012, f018, f026, f030, f032, f047 and f048. Open:
      (a) f023 and f028 have no such wait. As in f012, one character dies, its blast hurts another, and that brings a display
      of 100 frames. In f012 the line comes after it, and in these two the next step does. What makes the difference?
      (b) f051, where a drowning wiped out a team, takes 60 frames more than one line.
-130. **How fast the shown health moves**: it does so from the second row after the display's frame on, each time by about
-     a tenth of what is left (f002 c4: 4915200, 4751300, 4603791, and 3276800 from row 150 on). What is the rule,
-     with its rounding and its end? The code lets it jump.
+     (c) f009: the message of 128 comes 60 frames after the world has settled (row 28 still, `activity` 100 at row 88).
+     In f021, f022, f024, f033 and f041 it comes in the first still frame, as the code has it. What is in between?
 131. **What keeps the world active after a display without a message**: 09 has 85 frames from the sickness step to the
      turn start. The code keeps the world active for 72 frames after every display.
 132. **The panel at row 0**: no start value says whether it is in view. The code takes it as out of view, which fits
@@ -77,8 +64,14 @@ No rule yet. The code does what is written here:
      before the next turn (f027 row 1, c5). Likewise nothing tells what most `other` weapons shoot, and what that does to
      the land and to the characters: the retreat ends differently in f001, f002, f003, f007, f031, f039, f043, f044 and
      f048. When the things in `other_places` go is not known either.
-134. **The count of idle frames after a select**: f002 rows 512 and 513 both show 1 for c7. The code has 2 in the second.
-     The same in f007 (1740), f018 (1150) and f048 (2260).
+159. **The targets of strikes and seekers**: f018 row 1150, c4 with the seeking shot, has its idle count start again with
+     no input or setting in the columns; f041 row 1219, c0 fires the bomb strike, which the code refuses without a
+     target. Do the target keys come in the export, as `in_setting` will?
+160. **A display two frames late**: f012 shows its display at row 37; the code at row 35 (see 132). The later order of
+     dying (row 136) follows from it.
+161. **A body that throws another when its fuse ends**: f031 row 2034 and f033 row 2729. A body of an `other` weapon lies
+     still until its fuse is 0, and in the next frame it flies off with the fuse 8980. The code ends it. Which weapon is
+     it, and what is the rule?
 
 Weapons (10). These blocks are built from the spec alone, without cases. The code does what is written here until it
 is answered:
@@ -296,6 +289,17 @@ is answered:
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
+
+By message 2026-12-18-01 (the specs 03, 08, 09 and 10):
+
+- 122, **walking off an edge**: 08, "Walking off an edge". The character goes to the back on the `stop_pause` row.
+- 126, **which weapons end the attack**: 10, "Which weapons end the attack". The beam pack is open; `other` see 126 above.
+- 128, **the message after a turn with no damage**: 09, part 4. `activity` 100, counting down, with one draw. Start
+  value `turn_message`, which the six runs of the message have already.
+- 130, **how the shown health moves**: 09, part 4. A tenth of the way each frame, to the goal once within a pixel.
+- 134, **idle frames after a select**: setting keys start the count again; `in_setting` comes in the next export. The
+  code takes a change of the throw settings between two rows as one.
+- 144, **when a swap counts**: 09, part 4. The order changes in the 17th frame; the next step waits for the swap.
 
 Of 137, 141 and 142, by message 2026-12-17-15:
 
