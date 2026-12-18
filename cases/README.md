@@ -293,6 +293,17 @@ start columns. `weapon` and `p_kind` take the words of Block P.
   columns. Splitter-5 and lobber runs come if any are found.
 - Every run starts on the row of the fire press.
 - Some runs have `body_rest_start -1` (see "The start of a body" above).
+- Every run has the header keys `hit_draw_share` (25 or 100: how many draws a blast makes for each
+  character it hurts, 07) and `strong_splitter` (1 or 0: which of the two small splitter records
+  of 10, Block P, the game uses). `z005` to `z008` and `z011` have 100 and 0, the others 25 and 1.
+- Per character `c<k>_fuse_setting` and `c<k>_bounce_high` (given, as `4a-bouncer/`); per grave
+  `g<k>_x`, `g<k>_y`, `g<k>_vx`, `g<k>_vy` and `g<k>_list_index` (08).
+- The character draws of 08, "Random draws": per character `c<k>_look`, `c<k>_look_phase`,
+  `c<k>_look_next`, `c<k>_look_wait`, `c<k>_look_hurt`, `c<k>_sound_wait`, `c<k>_sick_dose`
+  (first row = start values, later rows compared), and per character outside the run `u<i>_before`,
+  `u<i>_state`, `u<i>_health`, `u<i>_sick_dose`, `u<i>_look`, `u<i>_look_phase`, `u<i>_look_next`,
+  `u<i>_look_wait`, `u<i>_look_hurt` (same meaning; `before` = how many of the run's characters
+  have their behaviour step before its own). Looks that are not standing looks show as `other`.
 
 ## Close hits (`4h-close/`)
 

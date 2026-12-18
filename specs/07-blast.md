@@ -209,7 +209,10 @@ the air is not pushed by a blast.
 No draw changes a launcher blast, and the cases carry no generator (05). For a later milestone, the
 main generator's draws in the blast frame, in order: the projectile's two (06); one for the damage
 spread (D' = (r * c) / 255 - c + D, r = the draw modulo 256, c = D * spread / 100; spread 0
-gives D); then, for each character in reach with H > 2, 5 * (2n + 1) with n = 25 * H / 500.
+gives D); then, for each character in reach with H > 2, 5 * (2n + 1) with n = k * H / 500
+(rounded down), where k is a game setting: header key `hit_draw_share`, 25 when the key is absent
+(most games), 100 in some (10, Block P). These draws come right after that character is hurt,
+before the next character is looked at.
 Sound and visual effects draw from a separate generator. Measured: 508 of 524 launcher blast frames
 exact (the other 16 had other bodies drawing).
 

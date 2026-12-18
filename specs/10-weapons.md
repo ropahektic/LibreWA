@@ -200,7 +200,8 @@ for this body: not checked on recordings).
 None changes a bouncer run, so the cases carry no generator. For later: the body draws twice in
 each behaviour step while it is moving and not in the water (as 06), and once at each bottom-face
 contact (a chance of a sideways turn that is 0 % for this weapon, so the draw never changes
-anything). The blast draws as 07.
+anything), and once when its fuse first falls below 800 (Block P, "The fuse warning"). The blast
+draws as 07 (order: Block P, "What goes off").
 
 ### Open (not chased)
 
@@ -701,51 +702,86 @@ The big bouncer has a rest time: when its fuse has run out (Block B), it does no
 A second clock (1800 ms) then goes down by 20 in each behaviour step in which the body is not
 moving (00); when it reaches 0 the body is spent in the next behaviour step.
 
+### The fuse warning (one draw)
+
+Every body of Block B and of this block except the lobber, the split-on-key bouncer and pieces
+makes one draw of the main generator, once, in the first behaviour step at whose end its fuse is
+below 800 ms: the fuse goes down by 20 (not in the water, Block B), and if it was 800 or more
+before and is below 800 now, one draw (it only picks a sound). It comes after the body's two
+draws of that step (if it is moving) and before its blast, if the same step sets it off. The
+big bouncer's rest time does not change it (the draw belongs to the fuse, not to the rest
+clock). Bodies of 06 (the launcher, the lobber), the split-on-key bouncer and every piece never
+make it. Recorded: one draw at the step from 800 to 780 in each of the 13 runs of 4f that reach
+it (dropped charges, big bouncers, small splitters, the urn).
+
 ### What goes off
 
 As Block B: 07's blast with the record's D, S, spread and height offset (the blast point moved down
 by offset * D / 200 whole px). A push strength of 0 pushes nothing. Then the pieces.
 
+The order in the step in which a body of this block goes off (after its physics pass):
+1. If it moved (its speed after the physics pass is not 0) and is not in the water: its two
+   draws (06, Block B).
+2. The fuse goes down (and the fuse warning above); or, at fuse 0, the rest time (above).
+3. The blast: one draw for the damage spread (07; the spread of every record here is 0, so D is
+   the record's D, but the draw is made), the hole, then each character in the movement order:
+   hurt and pushed (07), followed at once by that character's hit draws (07: 5 * (2n + 1), n =
+   k * H / 500 rounded down, k the header key `hit_draw_share`, none when H <= 2).
+4. The pieces, one after the other (below). Each piece's own draws, and the blast of a piece that
+   cannot be placed, come before the next piece's draws.
+
+So a body lying still that goes off draws 1 + the hit draws, then the pieces; a body moving when
+it goes off draws 2 more first (the "three" of earlier texts were the two of step 1 and the one of
+step 3).
+
 ### Pieces
 
-Right after its blast, a body with pieces makes n of them at its own position p = (x, y) (not the
-moved blast point), one after the other:
-1. Speed: sp = speed * 65536 / 100 (rounded down), rnd = spread% * sp / 100. For each piece one
+Right after its blast (step 4 above), a body with pieces makes n of them at its own position
+p = (x, y) (not the moved blast point) and with its speed v = (vx, vy) at that moment, one after
+the other. For each piece:
+1. Speed: sp = speed * 65536 / 100 (rounded down), rnd = spread% * sp / 100 (rounded down). One
    draw r from the main generator: s = sp + ((rnd * (r modulo 65536)) / 65536, rounded down) - rnd.
 2. Angle: base = the record's base angle in degrees (0 = straight up, 90 = right, 180 = down,
-   270 = left, as the formulas of step 3 give); if it is negative, from the body's speed when it
-   went off: when abs(vx) < abs(vy), 0 for vy >= 0 and 180 otherwise; else 270 for vx >= 0 and 90
-   otherwise. So with a negative base the pieces fly back against the body's motion (a body
-   falling sends them up; one moving right sends them left). The formulas are the rule; an
-   earlier text had 90 and 270 swapped. A second draw r':
+   270 = left, as the formulas of step 3 give); if it is negative, from v: when abs(vx) < abs(vy),
+   0 for vy >= 0 and 180 otherwise; else 270 for vx >= 0 and 90 otherwise. So with a negative base
+   the pieces fly back against the body's motion (a body falling sends them up; one moving right
+   sends them left). A second draw r':
    a = ((r' modulo 65536) - 32768) * angle_spread / 360 + base * 65536 / 360 (each division toward
    zero).
 3. The piece starts at (x + 8 * sin a, y - 20 * cos a) with the speed (mul(sin a, s) * 24,
-   -(mul(cos a, s) * 24)) (ordinary integer products).
-4. It is a launcher-like body (06): it goes off at its first contact with land or a character,
-   full gravity, no wind, fuse 9000, and its own blast (D and S of the record, no pieces).
-   A piece that touches land or a character in its first frame goes off in that same frame: it
-   never shows as a body on any row, and its blast comes in the same frame as the blast that made
-   it. Recorded: a small splitter lying still beside a character went off with its pieces in one
-   frame (6 blasts: the body's and its 5 pieces'); that character lost 57 to 100 health in each of
-   10 such runs.
+   -(mul(cos a, s) * 24)) (ordinary integer products; sin and cos of 00, 65536 = a whole turn).
+4. **Placing it.** The piece's outline (the projectile's outline of 06) at its start is tested
+   against the land and against every character (characters in every state, the rope states
+   included: pieces are launcher-like, see "Which characters a body meets"):
+   - if it overlaps nothing, the piece is made: a new body at the back of the movement order. It
+     is a launcher-like body (06): it goes off at its first contact with land or a character,
+     full gravity, no wind, no sway, fuse 9000, its own blast (D and S of the record, no pieces),
+     no fuse warning. Its first behaviour step comes later in the same frame, when the movement
+     order reaches it (it is at the back), with its two draws if it moves (so its first row shows
+     the fuse 8980);
+   - if it overlaps land or a character, it is not made: it goes off at once, right there, at its
+     start point: its blast (07, step 3 above: one spread draw, the hole, the characters hurt with
+     their hit draws) comes before the next piece's two draws. Such a piece never shows on a row,
+     never takes a behaviour step and makes no draws of its own other than its blast's. It still
+     takes a piece number (`q<i>_`), so later pieces keep the numbers of the order they were made
+     in.
+   Recorded: small splitters lying still beside a character (z011, z012, z013): every piece went
+   off at once; the character took the body's blast and all piece blasts in that frame, and the
+   draw count of the frame (46 with k = 25, 178 with k = 100) is exact only with this order.
 
-The draws: the blast's own three draws come first, then two per piece in the order above. (The
-three were recorded on bodies moving when they went off; whether a body lying still also takes
-three is open: the cases give each piece's start, below.) The main
-generator: each draw r = (r + frame) * 1664525 + 1013904223, modulo 2^32, where frame is the
-frame counter (00). Because the pieces depend on it, the cases of this group carry the generator
-(`rng` at row 0, carried) and also give each piece's start (`q<i>_start_x`, `q<i>_start_y`,
-`q<i>_start_vx`, `q<i>_start_vy`, given on the row it is made), so that a wrong draw count does not
-hide the flight rules. Recorded: every piece of three blasts (4, 5 and 5 pieces) exact with these
-rules and the generator.
+The main generator: each draw r = (r + frame) * 1664525 + 1013904223, modulo 2^32, where frame is
+the frame counter (00). Because the pieces depend on it, the cases of this group carry the
+generator (`rng` at row 0, carried) and also give each piece that is made its start
+(`q<i>_start_x`, `q<i>_start_y`, `q<i>_start_vx`, `q<i>_start_vy`, given on the row it is made),
+so that a wrong draw count does not hide the flight rules. Recorded: every piece of z009 (5
+pieces) and z010 (3) exact, and every blast frame of the group exact in its draws.
 
 ### The records (values; fields as in "Records")
 
 | weapon | body | start | fuse | bounce (floor) | friction share | D | S | offset | pieces n / speed / spread % / base / angle spread | piece D / S |
 |---|---|---|---|---|---|---|---|---|---|---|
 | splitter-5 | Block B | thrown, charged | setting | 60 (fixed) | 100 | 75 | 100 | 50 (18 px) | 5 / 45 / 30 / 0 / 25 | 75 / 100 |
-| small splitter | Block B | thrown, charged | setting | setting (30 / 60) | 100 | 18 | 0 | 0 | strength setting: 5 / 30 / 30 / 0 / 45 in the settings of the cases, 4 / 27 / 30 / 0 / 40 in another setting | 18 / 100 |
+| small splitter | Block B | thrown, charged | setting | setting (30 / 60) | 100 | 20 (`strong_splitter` 1) or 18 (0) | 0 | 0 | `strong_splitter` 1: 5 / 30 / 30 / 0 / 45; 0: 4 / 27 / 30 / 0 / 40 | 20 / 100 (1) or 18 / 100 (0) |
 | big bouncer | Block B, rest time 1800 | thrown, charged | 3000 (fixed) | 30 (fixed) | 100 | 100 | 125 | 75 (37 px) | none | none |
 | dropped charge | Block B | dropped | 5000 (fixed) | 30 (fixed) | 0 | 75 | 100 | 50 (18 px) | none | none |
 | urn | Block B | dropped | 5000 (fixed) | 30 (fixed) | 0 | 75 | 100 | 50 (18 px) | 3 / 40 / 30 / 0 / 25 | 75 / 100, offset 50 |
@@ -754,6 +790,13 @@ rules and the generator.
 
 All of them: gravity share 100, wind share 0, air keep 100, no sway, wall bounce 60, the bouncer's
 outline.
+
+**The small splitter's two records.** Which one a game uses is a game setting, header key
+`strong_splitter` (1 when the key is absent): with 1 the body has D 20 and makes 5 pieces (speed
+30, spread 30 %, base 0, angle spread 45) of D 20; with 0 it has D 18 and makes 4 pieces (speed
+27, spread 30 %, base 0, angle spread 40) of D 18. S is 0 for the body and 100 for the pieces in
+both. The D is the blast's whole D: its reach (D + 2) * 2 px, its hole and its damage all follow
+from it (07). Recorded: z009, z012, z013 (1) and z011 (0), every blast exact.
 
 **The key rule (split-on-key bouncer; built, hardly tested).** The body and its pieces carry a key
 mark. While they exist, a fire press of the character that used it sets off, in that frame, every
@@ -772,15 +815,23 @@ contact of a Block B body; the blast's as 07):
 | start | at the fire press | in the frame the body is made |
 |---|---|---|
 | charged throw or launch, from the ground (launcher, bouncer, splitters, big bouncer) | 1, in the press frame | 1; the body takes no behaviour step in that frame (its own draws start in the next frame) |
-| launch from the rope or another hanging state (06) | as 06 | none; the body takes its first behaviour step in that same frame (its 2 draws while moving) |
+| throw or launch from the rope or another hanging state (06; the press throws at once) | none | none; the body takes its first behaviour step in that same frame (its 2 draws while moving) |
 | drop from the ground (dropped charge, urn: "Using a dropped weapon") | none | none; no behaviour step in that frame |
 | drop from the rope | none | none; the body takes its first behaviour step in that same frame (its 2 draws while moving) |
 | fixed-power launch (lobber) | as a charged throw: 1 at the press, 1 at the making (built, hardly tested: not checked on recordings) | |
-| piece | (none: no press) | 2 per piece at its making ("Pieces"); a piece takes its first behaviour step in that same frame (the first-frame rule of "Pieces"), with its own draws (built, hardly tested) |
+| piece | (none: no press) | 2 per piece at its making ("Pieces", steps 1 and 2); a piece that is placed takes its first behaviour step later in that same frame, at the back of the movement order, with its own draws; one that cannot be placed goes off at once ("Pieces", step 4) |
 
-Recorded: drops from the ground (2 runs: 0 draws in the press frame and in the making frame, then 2
-a frame) and from the rope (2 runs: 2 draws in the drop frame); charged throws of the small
-splitter (1 at the press, 1 at the making).
+The press draw of a charged throw comes in the frame in which the fire key puts the character into
+`charging`; the making draw in the frame in which the firing step makes the body (the state then
+becomes `after_shot`). A throw from the rope makes the body in the press frame itself and has
+neither. A drop in a jump (Block D) is made at the press like a drop from the rope; whether it
+takes a behaviour step in that frame is not recorded.
+
+Recorded: drops from the ground (z003, z004: 0 draws in the press frame and in the making frame,
+then 2 a frame), drops from the rope (z001, z002: 2 draws in the drop frame, the body's first
+step), throws of the big bouncer from the rope (z005, z006: 2 draws in the throw frame, the
+body's first step, and its fuse 20 lower on its first row), charged throws of the small splitter
+from the ground (1 at the press, 1 at the making).
 
 ### Which characters a body meets (corrected 2026-12-18)
 
@@ -789,7 +840,8 @@ the state they are in, the same for every character.
 - A character in `rope`, `rope_fall` or `spring_rope` is never met by the bouncer, the splitters,
   the big bouncer or the dropped charge: their sweeps pass through it and their outline tests
   ignore it, for as long as it is in one of these states.
-- The launcher's projectile does meet such a character (as 06).
+- The launcher's projectile does meet such a character (as 06), and so do the lobber and every
+  piece (launcher-like bodies), also in the placing test of "Pieces", step 4.
 - Characters in every other state are met by all of them.
 - The rule of 06 still holds on top: a character that already overlaps the body's outline at the
   start of a sweep is ignored for that sweep.
@@ -808,15 +860,16 @@ resting -1 instead of 0:
   with it.
 - The mark stays -1 until a physics pass ends with the body not moving, which sets it to 1 as
   usual. From then on the body follows 02 as before (a cleared mark is 0, not -1).
-- Recorded: three big bouncer runs show -1 from the making on; the games with 0 show 0.
+- Recorded: the big bouncers z006, z007, z008 and the small splitter z011 show -1 from the making
+  on, and are exact with these rules; the games with 0 show 0.
 
 ### Open (not chased)
 
-- Pieces made inside land (their start blocked); pieces in the water at once; a body that goes off
-  in a frame with the damage pause.
+- A piece whose start overlaps only land: the same placing rule (it goes off at once); not
+  recorded (every recorded piece that went off at once overlapped a character). Pieces in the
+  water at once; a body that goes off in a frame with the damage pause.
 - When pieces are not made: a piece never makes pieces of its own, and pieces are made only while
-  the number of bodies in the world plus 7 is at most 700 (each piece checks it). A blast that
-  seemed to make no pieces is the first-frame rule of "Pieces" (its pieces went off at once).
+  the number of bodies in the world plus 7 is at most 700 (each piece checks it).
 - The big bouncer's 37 px offset is from the record; not checked on recordings.
 - The split-on-key bouncer, the fire bottle (flames), the launched walker: own specs later.
 
@@ -827,6 +880,13 @@ resting -1 instead of 0:
 - Per piece, numbered in the order made: `q<i>_on`, `q<i>_x`, `q<i>_y`, `q<i>_vx`, `q<i>_vy`,
   `q<i>_fuse`, `q<i>_mid_x`, `q<i>_mid_y` (as the `p_` columns), and the given start columns above.
 - `rng` (the main generator, carried) and `p_rest` (the rest clock, carried).
+- Per character `c<k>_fuse_setting` and `c<k>_bounce_high` as in 4a-bouncer (the small splitter
+  and the splitter-5 take their fuse, the small splitter also its floor bounce, from the thrower's).
+- Header keys `body_rest_start` (above), `hit_draw_share` (07) and `strong_splitter` (above).
+- Per grave `g<k>_list_index` (08) when a blast can uncover the land under a grave lying still.
+- The character draw columns of 08, "Random draws" (`c<k>_look...`, `c<k>_sound_wait`,
+  `c<k>_sick_dose`, and the `u<i>_` columns of the characters outside the run): every run, since
+  idle looks and contact sounds draw from the same generator.
 - Runs: one throw or drop to the last blast and settling, as 4a-bouncer; leave out throws near
   objects.
 

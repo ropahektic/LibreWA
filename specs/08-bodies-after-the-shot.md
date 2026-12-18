@@ -685,11 +685,116 @@ and for blasts.
 ## Random draws
 
 No rule in this file uses a drawn number for movement, but the draws below still advance the
-random sequence (00), so a program that tracks the sequence must make them:
-- a knock: one draw, at the contact (for a sound);
-- a death: one draw during dying (a sound), when the death pose passes about a quarter of its
-  length (not recorded; the exact frame is still open);
-- the death blast: draws like any blast (07, "Random draws").
+random sequence (00), so a program that tracks the sequence must make them. This section is the
+one place for the character's own draws; other files point here. Every character on the map
+makes them, also those outside a run (see "Characters outside the run").
+
+### Contact sounds and the sound wait
+
+Each character has a **sound wait** (`c<k>_sound_wait`, frames). At the end of each behaviour
+step (below) it goes down by 1 if it is above 0.
+
+At each contact of a character's flight (02), with land or with another character:
+- **Tumbling group** (state before the contact sliding, tumbling, blown, skimmed, or rope_fall,
+  which the contact turns into the tumbling group): if the contact does not put it into
+  getting_up, and abs(vx) + abs(vy) before the contact is above 196608 (3 px), and the sound wait
+  is 0: one draw, and the sound wait becomes 12. So the row after the draw shows 11, and the next
+  such draw can come 12 frames later at the earliest.
+- **Jumping group** (jumping, falling, glider): a top face (02) with land: one draw, no wait.
+- **A knock** (Knock, above): one more draw for the struck character, always, with no wait. The
+  mover's own contact with it follows the tumbling-group rule above, so a knock frame may show
+  1 or 2 draws.
+
+### The dying draw
+
+The dying look runs 60 pictures at 35 a second, from phase 0 in the first dying frame (phase:
+see "The look"; it grows by 764 a frame). In the first frame in which its phase passes 17245,
+one draw. With rows: if row F is the first row showing dying, the draw is made in the frame from
+row F + 22 to row F + 23. Recorded: z009, z010, z012, z013. The death blast draws like any blast
+(07, "Random draws").
+
+### The look
+
+Each character shows a **look** (an animation). Only the looks of standing matter for the
+draws; every other look is "other" in the cases. A look has a **phase**: a 16.16 number whose
+low 16 bits are the place in the loop (65536 = one loop) and whose whole part counts loops. A
+look of P pictures at R pictures a second grows by (1310 * R) / P a frame (rounded down; 1310 is
+one frame of 65536 / 50 s). Looks can wait in a **queue** behind the current one.
+
+Looks (pictures, pictures a second, weight in the idle choice):
+
+| look | P | R | weight |
+|---|---|---|---|
+| standing | 39 | 25 | |
+| standing_weak (health below 30) | 25 | 25 | |
+| standing_sick (sick dose not 0) | 25 | 25 | |
+| sick_start (played once before standing_sick, not looping) | 15 | 25 | |
+| look_1 .. look_13 | 11, 31, 29, 29, 19, 33, 29, 29, 54, 98, 60, 33, 39 | 25 except look_10 and look_12: 40 | 50, 20, 50, 20, 20, 30, 50, 20, 30, 20, 5, 5, 5 |
+| hurt_big | 33 | 25 | 10 |
+| hurt_small | 36 | 25 | 10 |
+| sick_look | 13 | 25 | 10 |
+
+The character's **standing look** is standing_sick if its sick dose is not 0, else
+standing_weak if its health is below 30, else standing.
+
+**Moving on (every frame, in the behaviour step).** old = phase; phase = old + (1310 * R) / P.
+If the queue is empty, nothing more. If the whole part of the phase did not change (and, for
+sick_start, the phase is below 65536), nothing more. Otherwise the next look of the queue takes
+over: the time left t = ((phase - old) * P) / R of the old look (rounded down), the new look
+starts at phase 0 and moves on by (t * R') / P' of its own; this repeats while t is not 0 and
+another loop end is crossed. Example: standing at phase 196326 moves on by 839 and crosses a loop; t = 839 * 39 /
+25 = 1308; look_4 starts at 1308 * 25 / 29 = 1127.
+
+**The behaviour step of a character, look part**, in this order, before the rest of its
+behaviour step (03), with the state it has after its flight:
+1. If the state is not standing, stop_pause or waiting: the look is "other" (phase 0, queue
+   empty).
+2. **Idle look check**: only in standing or waiting, without the turn (`has_turn` 0), and only
+   while the look is one of the three standing looks. If the **look wait** (`c<k>_look_wait`)
+   is above 0, it goes down by 1. Else, if 65536 - (phase mod 65536) <= 6553 (the last tenth of
+   the loop):
+   - draw r1; look wait = (r1 mod 65536) mod 100 + 200;
+   - the choice list: for standing, if the **hurt count** (`c<k>_look_hurt`) is not 0, only
+     hurt_small (hurt count <= 25) or hurt_big (above), and the hurt count becomes 0; else
+     look_1 .. look_13 with their weights. For standing_sick: only sick_look. For
+     standing_weak: none;
+   - draw r2 (always); with s = (r2 / 256) mod 65536 and W the sum of the weights, the first
+     look of the list whose running weight sum c has s < (c * 65536) / W (rounded down) is
+     chosen. It is put in the queue, followed by the standing look of that moment;
+   - if the choice is sick_look: one more draw (3 in all).
+   The hurt count adds up the damage of every blast hit (07) the character takes.
+3. Moving on (above).
+4. The sound wait goes down by 1 if above 0.
+5. In standing or stop_pause: if the look is not the standing look, not one of the idle looks
+   (look_1 .. 13, hurt_*, sick_look) and not sick_start before standing_sick, the standing look
+   starts: phase 0, queue emptied (for standing_sick: sick_start at phase 0 with standing_sick
+   queued). So a character that comes back to standing from landing or getting_up shows the
+   standing look at phase 0 on the second row in standing.
+After the rest of the behaviour step: a character whose walk ends in this step (walking to
+standing or stop_pause) gets its standing look at once (phase 0, as in step 5), so the first row
+in standing already shows it.
+
+Recorded: the idle draws of the 13 runs of 4f (2 draws each, 3 for the sick one in z005), exact
+in their frames and values, also those of characters outside the runs.
+
+Not covered here (open): the shooter's looks between a shot from the ground and its next state
+(the weapon look eases to the middle and a put-away look of its own length follows before the
+standing look), and the looks of the turn's winners and of team-wide looks, which have no idle
+draws. In the cases these show as "other".
+
+### Characters outside the run
+
+Characters not in a run still make their idle draws. A case gives each of them as `u<i>_`
+columns, in the behaviour order: `u<i>_before` (the number of the run's characters whose
+behaviour steps come before its own), `u<i>_state`, `u<i>_health`, `u<i>_sick_dose` and the look
+columns below. They stand the whole run; their behaviour step is the look part above.
+
+### Columns (05)
+
+Per character `c<k>_` and per outside character `u<i>_`: `look` (the word of the table, or
+`other`), `look_phase` (0 for other), `look_next` (the first look of the queue, or `other`),
+`look_wait`, `look_hurt`, `c<k>_sound_wait` and `c<k>_sick_dose`. The first row gives the start
+values; the later rows are predicted.
 
 ## Rules with no recorded case
 
