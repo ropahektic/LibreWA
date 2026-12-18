@@ -3,6 +3,7 @@
 //! The simulation is taken out of the page and run as it is there, by the interpreter in [`wasm`].
 //! The page's own script is not run: these tests do by hand what it does with the simulation.
 
+mod browser;
 mod wasm;
 
 use loam::session::Recording;
@@ -549,6 +550,43 @@ fn the_script_only_calls_functions_that_exist() {
         calls += 1;
     }
     assert!(calls > 50);
+}
+
+/// The built page, started as a browser starts it: with the defaults of its inputs, each map, and the
+/// first frames. Here a call that comes before the game exists shows, as it does in a browser.
+#[test]
+fn the_built_page_starts_on_every_map_as_in_a_browser() {
+    let script = browser::Script::of_page(PAGE);
+    let (start, frame) = (script.calls_of("load"), script.calls_of("showFrame"));
+    let maps = Page::open(0, 0).simulation.call("map_count", &[]).unwrap();
+    for map in 0..maps {
+        let mut page = browser::Browser::open();
+        page.run(&start, map);
+        for _ in 0..30 {
+            page.run(&frame, map);
+        }
+        assert_eq!(page.call("is_over"), Some(0), "map {map}");
+    }
+}
+
+/// The calls taken from the script are those that matter: no browser test could see much without them.
+#[test]
+fn the_browser_test_follows_the_script_into_its_own_functions() {
+    let script = browser::Script::of_page(PAGE);
+    let names = |function| {
+        script.calls_of(function).into_iter().map(|call| call.name).collect::<Vec<String>>()
+    };
+    let start = names("load");
+    let place = |name: &str| start.iter().position(|call| call == name).expect(name);
+    assert!(place("map_width") < place("start"));
+    for name in ["weapon_count", "beam_shape_count", "set_rope_reach", "set_wind", "land"] {
+        place(name);
+    }
+    assert!(!start.contains(&"select_weapon".to_string()), "a click is not part of the start");
+    let frame = names("showFrame");
+    for name in ["advance", "picture", "player_only_watches", "state_name", "is_over"] {
+        assert!(frame.contains(&name.to_string()), "{name}");
+    }
 }
 
 #[test]
