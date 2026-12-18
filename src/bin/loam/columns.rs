@@ -4,6 +4,7 @@ use crate::case::parse_number;
 use crate::rope_columns::rope_value;
 use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
+use loam::digger::Digging;
 use loam::other_weapon::AimPauses;
 use loam::thruster::Thruster;
 use loam::twin_gun::{firing_part, FiringPart};
@@ -194,9 +195,20 @@ impl<'a> Row<'a> {
             herd_size: 1,
             jump_progress: Fixed::ZERO,
             thruster: Thruster::default(),
+            digging: self.digging()?,
             frames_dying: 0,
             weapon_in_use: self.weapon_in_use()?,
             rope: self.rope_gear()?,
+        })
+    }
+
+    /// What a digging tool has done so far. These columns are carried over from the case.
+    fn digging(&self) -> Result<Digging, String> {
+        Ok(Digging {
+            time: self.number_or("tool_time", 0)?,
+            progress: self.number_or("cut_progress", 0)?,
+            base: Fixed::from_units(self.number_or("cut_base", 0)?),
+            count: self.number_or("cut_count", 0)?,
         })
     }
 

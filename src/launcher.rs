@@ -105,6 +105,7 @@ fn can_begin(character: &Character, weapon: Weapon) -> bool {
         Weapon::Thrown(_) | Weapon::Trap | Weapon::Described(_) => true,
         Weapon::PickCharacter | Weapon::JumpTo | Weapon::Beam | Weapon::Thruster => true,
         Weapon::Swing | Weapon::Uppercut | Weapon::Chop | Weapon::Strike(_) => true,
+        Weapon::Cutter | Weapon::Borer => true,
         Weapon::Glider | Weapon::SpringRope => false,
         Weapon::TwinGun | Weapon::Burst(_) | Weapon::Arrow => character.shots_left > 0,
         Weapon::None | Weapon::Rope | Weapon::JumpWeapon | Weapon::Other => false,
@@ -220,6 +221,8 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
         | Weapon::JumpWeapon
         | Weapon::JumpTo
         | Weapon::Thruster
+        | Weapon::Cutter
+        | Weapon::Borer
         | Weapon::Glider
         | Weapon::SpringRope
         | Weapon::Other => None,

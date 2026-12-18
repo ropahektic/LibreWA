@@ -344,6 +344,8 @@ impl World {
                 self.strike_close(number, hit);
                 carve(cut, place, &self.rules.cut_pictures, &mut self.land);
             }
+            Some(Deed::Cuts(step)) => self.cut(number, step),
+            Some(Deed::Bores) => self.bore(number),
             Some(Deed::LaysBeam) => {
                 let character = &mut self.bodies.characters[number];
                 tools::lay_beam(character, &mut self.land, &self.rules);
@@ -638,6 +640,7 @@ fn draws_of_hit(damage: i32) -> i32 {
     }
 }
 
+mod diggers;
 mod fire;
 mod walkers;
 

@@ -28,6 +28,7 @@
 //! - [`strike`], [`flame`]: drops from a plane, and the flames that some blasts leave.
 //! - [`seeker`]: shots that are steered toward a target point.
 //! - [`walker`]: dropped bodies that walk along the floor, and one that flies.
+//! - [`digger`]: the cutter and the borer, which dig through the land.
 //! - [`picture`]: shapes that whoever runs the game gives: beams, and what tools cut out of the land.
 //! - [`tools`]: jumping to another place, and laying a beam.
 //! - [`thruster`], [`glider`]: flying with a tool. The spring rope is with the [`rope`].
@@ -50,6 +51,7 @@ pub mod character;
 pub mod close_hit;
 pub mod contact;
 pub mod controls;
+pub mod digger;
 pub mod fixed;
 pub mod flame;
 pub mod flight;

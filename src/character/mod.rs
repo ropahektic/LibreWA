@@ -11,6 +11,7 @@ pub use state::{Group, State};
 use crate::aim::GroundAim;
 use crate::angle::Angle;
 use crate::controls::Weapon;
+use crate::digger::Digging;
 use crate::fixed::Fixed;
 use crate::other_weapon::{AimPauses, OtherWeapon};
 use crate::rope::RopeGear;
@@ -142,6 +143,7 @@ pub struct Character {
     /// How far a jump to another place has got, up to 1.0.
     pub jump_progress: Fixed,
     pub thruster: Thruster,
+    pub digging: Digging,
     /// How long it has been dying.
     pub frames_dying: i32,
     /// Busy with a weapon: not idle, and free neither to aim nor to shoot the rope from the ground.
@@ -193,6 +195,7 @@ impl Character {
             herd_size: HERD_SIZE_AT_START,
             jump_progress: Fixed::ZERO,
             thruster: Thruster::default(),
+            digging: Digging::default(),
             frames_dying: 0,
             weapon_in_use: false,
             rope: RopeGear::default(),

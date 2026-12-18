@@ -177,6 +177,18 @@ is answered:
      (f) The launched walker's walker walks right when the launched walker's x speed was 0 or more, left otherwise.
      (g) A released flying walker only falls; it does not walk again when it lands, and goes off at its fuse.
      (h) Walkers may be dropped in a jump, as all dropped bodies.
+152. **Block X, the diggers**:
+     (a) The tool starts in frame E + 1 (firing shows for one row, E), and its first step (the cut, the bite) is in
+     that same frame. Is that right, or does the first step come one frame later?
+     (b) The state words: the code has `cutter` and `borer`. Like the thruster, neither is solid to others.
+     (c) "A press" of up or down: the code moves the cutter's aim by 8192 in every frame the key is held, as for the
+     other aims, kept within 24576 .. 40960. An aim that is not one of the three (from before) is only kept within
+     those. The aim can still be moved during the cut, and the slope follows it from the next frame.
+     (d) A cutter that stops in step 5 also takes the fall of "When it stops". Its time still counts down only when it
+     goes on.
+     (e) The borer's "at rest" is "not moving" (02): speed 0, not in water, no gravity in the last pass.
+     (f) The cutter hits first and then cuts; the borer cuts and then hits. The close hits draw as Block H's.
+     (g) Without the cases' pictures the tools cut nothing (the shapes are given by the rules, as the uppercut's).
 
 143. **The twin gun's cases** (4b):
      (a) y003, the second shot (row 15652): it met a character at (115194310, 35827565). That is on the line of the code,

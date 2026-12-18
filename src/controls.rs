@@ -10,6 +10,7 @@ use crate::aim::GroundAim;
 use crate::arrow;
 use crate::character::{Character, Facing, JumpKind, State};
 use crate::close_hit;
+use crate::digger;
 use crate::glider;
 use crate::launcher::{press_trigger, release_trigger, Shot};
 use crate::other_weapon::OtherWeapon;
@@ -125,6 +126,9 @@ pub enum Weapon {
     Swing,
     Uppercut,
     Chop,
+    /// Tools that dig through the land for a while, and hit whoever is beside them.
+    Cutter,
+    Borer,
     /// A plane flies over the target that the player puts down, and lets something fall there.
     Strike(&'static StrikeRecord),
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
@@ -150,7 +154,16 @@ impl Weapon {
             Weapon::Swing => {
                 Some((GroundAim::LEVEL, GroundAim::from_units(close_hit::SWING_HIGHEST_AIM)))
             }
+            Weapon::Cutter => Some((digger::CUTTER_LOWEST_AIM, digger::CUTTER_HIGHEST_AIM)),
             _ => None,
+        }
+    }
+
+    /// How far one step of up or down moves the aim.
+    pub(crate) fn aim_notch(self) -> i32 {
+        match self {
+            Weapon::Cutter => digger::CUTTER_NOTCH,
+            _ => GroundAim::NOTCH,
         }
     }
 

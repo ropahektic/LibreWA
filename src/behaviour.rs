@@ -7,6 +7,7 @@ use crate::character::{Character, State};
 use crate::close_hit::{self, CloseHit};
 use crate::contact::direction_of_motion;
 use crate::controls::{receive_weapon, Orders, Situation, TurnStart, Vertical, Weapon};
+use crate::digger::{self, CutterStep};
 use crate::fixed::Fixed;
 use crate::glider;
 use crate::jumping::take_off;
@@ -47,6 +48,10 @@ pub enum Deed {
         cut: Cut,
         place: Vector,
     },
+    /// The cutter hits and cuts ahead, and the character follows it if it can.
+    Cuts(CutterStep),
+    /// The borer takes its frame, which needs the world's random numbers.
+    Bores,
     /// It lays the beam that it has in hand.
     LaysBeam,
     /// Its glider opens without any key.
@@ -123,6 +128,8 @@ fn take_time(character: &mut Character, scene: &Scene) -> Option<Deed> {
             cut: Cut::Uppercut,
             place: close_hit::uppercut_cut_place(character),
         }),
+        State::Cutting => Some(Deed::Cuts(digger::cutter_step(character))),
+        State::Boring => Some(Deed::Bores),
         State::AfterShot => {
             if character.wait_after_shot > 0 {
                 character.wait_after_shot -= 1;
@@ -164,6 +171,15 @@ fn finish_firing(character: &mut Character, scene: &Scene) -> Option<Deed> {
         Weapon::Thruster if character.wait_before_shot == 0 => {
             thruster::start(character, scene.rules);
             None
+        }
+        // A digging tool digs in the frame in which it starts.
+        Weapon::Cutter if character.wait_before_shot == 0 => {
+            digger::start_cutter(character);
+            Some(Deed::Cuts(digger::cutter_step(character)))
+        }
+        Weapon::Borer if character.wait_before_shot == 0 => {
+            digger::start_borer(character);
+            Some(Deed::Bores)
         }
         // The chop hits halfway through firing.
         Weapon::Chop if character.wait_before_shot == close_hit::CHOP_FIRING_LEFT_AT_HIT => {
@@ -279,7 +295,8 @@ fn move_aim(character: &mut Character, key: Vertical, situation: &Situation, rul
     if !is_using_weapon && character.state != State::Aiming {
         raise_weapon(character, situation, rules);
     }
-    character.aim = character.aim.moved(key, GroundAim::NOTCH).settled_within(lowest, highest);
+    let notch = situation.weapon.aim_notch();
+    character.aim = character.aim.moved(key, notch).settled_within(lowest, highest);
 }
 
 fn lose_control_when_falling_fast(character: &mut Character, scene: &Scene) {

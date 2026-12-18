@@ -10,6 +10,7 @@ use crate::projectile::tests::launch;
 use crate::vector::Vector;
 
 mod death;
+mod diggers;
 mod fire;
 mod frame;
 mod laid;
