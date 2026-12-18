@@ -35,7 +35,8 @@ group are numbered without gaps.
 - `4h-close/` (`h001` to `h028`) the swing, the chop and the uppercut: from the fire press until
   every character is still (10, Block H).
 - `4k-seekers/` (`s001` to `s006`) the seeking shot and the flying seeker (10, Block S).
-- `4m-diggers/` (`d001` to `d005`) the cutter (10, Block X).
+- `4j-burst-guns/` (`g001` to `g008`) the quick gun and the rapid gun (10, Block K).
+- `4m-diggers/` (`d001` to `d009`) the cutter and the borer (10, Block X).
 - `4n-boxes-sickness/` (`c001` to `c005`) weapon boxes picked up (10, Block C).
 - `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a to 4n) the land
   after the last row.
@@ -74,7 +75,7 @@ before.
 ## Columns
 
 Column prefixes for bodies: `c<k>_` a character, `g<k>_` a grave, `p_` the thrown or launched
-body, `q<k>_` a piece (Block P), `m<k>_` a trap (Block D). Each is compared as a body.
+body, `q<k>_` a piece (Block P), `m<k>_` a trap (Block D), `k<k>_` a box (Block C). Each is compared as a body (a box's `holds` is given).
 
 - **Inputs** (`in_*`): events of this frame, counts (above 0 = happened / held). `in_left`,
   `in_right`, `in_up`, `in_down`, `in_face_left`, `in_face_right`, `in_jump`, `in_backjump`,
@@ -332,8 +333,9 @@ need": `rng` (compared on every row), per character `tool_time`, `cut_progress`,
 `cut_count` (carried) and `hit_close`. `weapon` takes the word `cutter`, `state` the word
 `cutting` (the borer's will be `borer` and `boring`).
 
-- `d001` and `d002` hit no one; `d003` to `d005` hit a character. Borer runs come later.
-- The cuts are given: each carving row has a `# land_change` line and a `land/<id>.c<row>.pbm`
+- The cutter: `d001` and `d002` hit no one; `d003` to `d005` hit a character.
+- The borer: `d006` to `d009`, all hit a character (`weapon` `borer`, `state` `boring`).
+- The cuts and bites are given: each carving row has a `# land_change` line and a `land/<id>.c<row>.pbm`
   file as described under "Given land changes" (up to about 160 per run). Apply them; what the
   group checks is the motion, the timing, the hits and the draws. The land after the last row is
   compared as usual.
@@ -359,3 +361,15 @@ after the pickup), `rng` (compared), per character `sick` and `sick_dose`, and t
   Contents are weapon words of 10 or `o<j>`; `drawn` means the box draws its contents at the
   pickup.
 - No character is sick in these runs, and no cloud appears; sickness and cloud runs come later.
+
+## Burst guns (`4j-burst-guns/`)
+
+Columns as `4b-twin-gun/` without `gun_shots_left`, `turn_clock`, `retreat_clock`, the projectile
+and blast columns, plus the columns of 10, Block K, "Columns the cases need": per character
+`burst_shots` (carried), `rng` (compared). `shot`, `shot_met`, `shot_x`, `shot_y` as in
+`4b-twin-gun/`. `weapon` takes the words `quick_gun` and `rapid_gun`.
+
+- The quick gun: `g001`, `g003`, `g008` (10 shots each). The rapid gun: `g002`, `g004` to `g007`
+  (20 shots each). No small gun runs yet.
+- The holes the shots make are a rule (10, Block G), so they are not given: make them; the land
+  after the last row is compared.

@@ -1485,9 +1485,12 @@ Recorded: every cloud frame exact (position, draws, the sick characters).
 
 ### Columns the cases need (group 4n-boxes-sickness)
 
-- Per box `k<i>_on`, `k<i>_x`, `k<i>_y`, `k<i>_holds` (given at row 0: `<kind>/<thing>`, or
-  `drawn` when the box draws its contents at the pickup), `k<i>_got` (compared on the row after
-  the pickup frame, as `<kind>/<thing>`; `-` on other rows); per cloud `cl<i>_on`, `cl<i>_x`, `cl<i>_y`, `cl<i>_vx`, `cl<i>_vy`, `cl<i>_age`, `cl<i>_rate`
+- Per box `k<i>_on`, `k<i>_x`, `k<i>_y`, `k<i>_holds` (given at row 0: `weapon/<word>` for a
+  weapon box, the word as in 05 and 10 or `o<j>` for a weapon these do not describe, j its place
+  in the case's own list; `<kind>/<value>` for other kinds; `drawn` when the box draws its
+  contents at the pickup), `k<i>_got` (compared on the row after the pickup frame, in the same
+  form; `-` on other rows). The header key `box_weights` lists `<word>:<weight>` pairs in order,
+  separated by commas; per cloud `cl<i>_on`, `cl<i>_x`, `cl<i>_y`, `cl<i>_vx`, `cl<i>_vy`, `cl<i>_age`, `cl<i>_rate`
   (carried); per character `sick` (0/1) and `sick_dose`; `rng` (compared).
 - Header keys `box_weights`, `cloud_rise_first`.
 
