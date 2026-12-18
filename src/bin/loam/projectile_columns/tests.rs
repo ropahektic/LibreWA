@@ -30,6 +30,26 @@ fn without_a_projectile_there_is_no_kind_and_the_rest_is_zero() {
 }
 
 #[test]
+fn a_row_tells_the_rest_clock_of_a_big_bouncer() {
+    let row = "p_on 1 p_x 100 p_y 200 p_vx 0 p_vy 0 p_in_water 0 p_fuse 0 p_kind big_bouncer \
+        p_rest 1240";
+    assert_eq!(read_and_shown(row), Ok(row.to_string()));
+}
+
+#[test]
+fn the_generator_is_a_whole_32_bit_number() {
+    let random = |value: &str| {
+        let (columns, values) = (["rng".to_string()], [value.to_string()]);
+        Row { columns: &columns, values: &values, prefix: "" }.random()
+    };
+    assert_eq!(random("4294967295"), Ok(Some(Random::after(u32::MAX))));
+    assert!(random("-1").is_err() && random("4294967296").is_err());
+    let mut world = World::new(Rules::default(), Land::empty(100, 100), Vec::new());
+    world.random = Random::after(3730645989);
+    assert_eq!(projectile_value(&world, None, "rng"), Some("3730645989".to_string()));
+}
+
+#[test]
 fn an_unknown_kind_is_refused() {
     let row = "p_on 1 p_x 100 p_y 200 p_vx 0 p_vy 0 p_in_water 0 p_fuse 20 p_kind anvil";
     assert!(read_and_shown(row).unwrap_err().contains("anvil"));

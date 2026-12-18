@@ -166,6 +166,9 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         });
     }
     world.frame = whole_row.number("frame")?;
+    if let Some(random) = whole_row.random()? {
+        world.random = random;
+    }
     let known: Vec<Grave> = world.bodies.graves().cloned().collect();
     let team_of_dead = case.teams[unexpected_dead.unwrap_or(0)];
     let team_of_new = |number| case.grave_teams.get(number).copied().flatten();

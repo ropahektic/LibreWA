@@ -2,6 +2,7 @@
 //! nothing flies for.
 
 use crate::columns::Row;
+use loam::random::Random;
 use loam::twin_gun::{Impact, Met};
 use loam::weapon_record::LAUNCHER;
 use loam::{Fixed, Projectile, Vector, WeaponRecord, World};
@@ -19,7 +20,7 @@ impl Row<'_> {
             velocity: Vector::new(self.fixed("p_vx")?, self.fixed("p_vy")?),
             in_water: self.flag("p_in_water")?,
             fuse: self.number("p_fuse")?,
-            rest_left: record.rest_time,
+            rest_left: self.number_or("p_rest", record.rest_time)?,
             floor_bounce: Fixed::from_units(self.number_or("p_floor_bounce", 0)?),
             resting: self.number_or("p_resting", 0)? > 0,
             // A spent projectile does not live to see the next row.
@@ -41,6 +42,17 @@ impl Row<'_> {
         }
         let name = self.text("p_kind")?;
         WeaponRecord::named(name).ok_or_else(|| format!("unknown kind of projectile {name:?}"))
+    }
+
+    /// Where the world's random numbers stand. Only cases whose bodies draw tell; the value is a whole
+    /// 32-bit number, written without a sign.
+    pub fn random(&self) -> Result<Option<Random>, String> {
+        if !self.has("rng") {
+            return Ok(None);
+        }
+        let text = self.text("rng")?;
+        let latest = text.parse().map_err(|_| format!("rng {text:?} is not a 32-bit number"))?;
+        Ok(Some(Random::after(latest)))
     }
 
     /// The projectile's place in the movement order, if there is one and the case tells.
@@ -71,6 +83,8 @@ pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str)
         "p_floor_bounce" => shown(|projectile| projectile.floor_bounce.units()),
         "p_resting" => shown(|projectile| projectile.resting.into()),
         "p_list_index" => shown(|projectile| projectile.place_in_order),
+        "p_rest" => shown(|projectile| projectile.rest_left),
+        "rng" => return Some(world.random.latest().to_string()),
         "p_contacts" => flown.map_or(0, |projectile| projectile.contacts as i32),
         "p_mid_x" => flown.map_or(0, |projectile| projectile.position.x.units()),
         "p_mid_y" => flown.map_or(0, |projectile| projectile.position.y.units()),
