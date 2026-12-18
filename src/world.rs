@@ -76,6 +76,8 @@ pub struct World {
     pub burnt: Vec<usize>,
     /// When each character last cried out in pain, by number.
     pub hurt_sounds: Vec<(usize, i32)>,
+    /// Herd walkers that are still to come.
+    pub herds: Vec<Herd>,
 }
 
 /// Health that a character has lost at one time, through a single hit or fall.
@@ -117,6 +119,7 @@ impl World {
             flames: Vec::new(),
             burnt: Vec::new(),
             hurt_sounds: Vec::new(),
+            herds: Vec::new(),
         }
     }
 
@@ -269,6 +272,7 @@ impl World {
     /// One character does what its pressed keys ask for.
     fn obey(&mut self, number: usize, orders: &mut Orders) {
         self.take_target(number, orders);
+        self.reach_bodies_out(number, orders);
         let character = &mut self.bodies.characters[number];
         let was_using_weapon = character.state.is_using_weapon();
         let fired = controls::obey(character, orders, &self.rules);
@@ -302,6 +306,7 @@ impl World {
         character.beam_picture = controls.beam_picture.unwrap_or(character.beam_picture);
         character.strike_direction =
             controls.strike_direction.unwrap_or(character.strike_direction);
+        character.herd_size = controls.herd_size.unwrap_or(character.herd_size);
         if let Some(point) = controls.target {
             character.target = tools::target_at(point, weapon, &self.land, &self.rules);
             // For a strike, putting the target down is the use itself.
@@ -352,7 +357,10 @@ impl World {
 
     fn let_loose(&mut self, shooter: usize, shot: Shot) {
         match shot {
-            Shot::Body(projectile) => self.bodies.add_projectile(projectile),
+            Shot::Body(projectile) => {
+                self.start_herd(shooter, projectile.record);
+                self.bodies.add_projectile(Projectile { owner: Some(shooter), ..projectile });
+            }
             Shot::Trap { position, velocity } => {
                 self.bodies.add_trap(Trap::dropped(position, velocity, self.frame));
             }
@@ -481,6 +489,7 @@ impl World {
             }
         }
         self.fly_planes();
+        self.run_herds();
     }
 
     fn run_projectile(&mut self, index: usize) {
@@ -493,8 +502,13 @@ impl World {
             Fate::FliesOn => {}
             Fate::Sinks => self.bodies.order[index] = Body::Empty,
             Fate::GoesOff(blast) => {
-                let Projectile { record, position, velocity, .. } = *projectile;
+                let projectile = projectile.clone();
+                let Projectile { record, position, velocity, .. } = projectile;
                 self.bodies.order[index] = Body::Empty;
+                if let Some(walker) = record.becomes {
+                    self.land_walker(&projectile, walker);
+                    return;
+                }
                 self.set_off(blast);
                 if let Some(pieces) = record.pieces {
                     for piece in pieces.scatter(position, velocity, &mut self.random, self.frame) {
@@ -625,6 +639,9 @@ fn draws_of_hit(damage: i32) -> i32 {
 }
 
 mod fire;
+mod walkers;
+
+pub use walkers::Herd;
 
 #[cfg(test)]
 mod tests;

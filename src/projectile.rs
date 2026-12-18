@@ -4,6 +4,7 @@
 //! Rules: specs/06-projectile.md; specs/10-weapons.md, "Block B".
 
 use crate::blast::Blast;
+use crate::character::Facing;
 use crate::fixed::Fixed;
 use crate::flight::is_wake_up_frame;
 use crate::land::Land;
@@ -13,6 +14,7 @@ use crate::rules::Rules;
 use crate::seeker::Steering;
 use crate::sweep::{move_until_contact, Face, MAX_CONTACTS_PER_FRAME};
 use crate::vector::Vector;
+use crate::walker::{Outcome, Walk};
 use crate::water;
 use crate::weapon_record::{percent, Bounce, OnContact, ThrowSettings, WeaponRecord};
 use crate::world::Scene;
@@ -54,6 +56,10 @@ pub struct Projectile {
     pub landings_left: Option<i32>,
     /// Where it is steered to, for a seeker that has a target.
     pub steering: Option<Steering>,
+    /// What a walker is doing.
+    pub walk: Option<Walk>,
+    /// The number of the character that sent it off, for the keys that still reach it.
+    pub owner: Option<usize>,
 }
 
 /// What becomes of a projectile at the end of a frame.
@@ -86,7 +92,15 @@ impl Projectile {
             contacts: 0,
             landings_left: record.landings(),
             steering: None,
+            walk: None,
+            owner: None,
         }
+    }
+
+    /// A walker walks the way it is sent. Others take no notice.
+    pub fn walking(self, facing: Facing) -> Projectile {
+        let walk = self.record.walking.map(|record| Walk::new(record, facing));
+        Projectile { walk, ..self }
     }
 
     /// A seeker is steered toward the target from now on. Others take no notice.
@@ -103,15 +117,23 @@ impl Projectile {
     /// down on something it draws a random number.
     pub fn fly(&mut self, obstacles: &[Vector], scene: &Scene, random: &mut Random) {
         self.contacts = 0;
-        if self.resting && !is_wake_up_frame(self.place_in_order, scene) {
+        // A walker does not doze: it walks in every frame in which it lies still.
+        if self.resting && self.walk.is_none() && !is_wake_up_frame(self.place_in_order, scene) {
             return;
         }
         self.resting = false;
+        if let Some(walk) = &mut self.walk {
+            walk.came_down = false;
+        }
 
         let rules = scene.rules;
         let was_in_water = std::mem::take(&mut self.in_water);
         let under_water = self.position.y.pixel() > rules.water_row;
-        if under_water && (was_in_water || !self.skim(obstacles, scene)) {
+        let flying_speed = self.walk.and_then(|walk| walk.flying_speed(under_water));
+        if let Some(speed) = flying_speed {
+            self.velocity = speed;
+            self.travel(obstacles, scene, random);
+        } else if under_water && (was_in_water || !self.skim(obstacles, scene)) {
             // From here on nothing is in its way.
             self.velocity = water::sunk(self.velocity, WATER_DAMPING);
             self.in_water = true;
@@ -129,9 +151,26 @@ impl Projectile {
         }
         self.velocity = self.velocity.limited_to(rules.speed_cap);
         self.resting = !self.in_water && self.lies_still(obstacles, scene);
+        self.walk_on(obstacles, scene, random);
         if let Some(steering) = &mut self.steering {
             let scale = rules.seek_scale;
             self.velocity = steering.steer(self.position, self.velocity, scene.land, scale);
+        }
+    }
+
+    /// A walker that has come down on a floor and lies still there takes a step after its physics pass.
+    fn walk_on(&mut self, obstacles: &[Vector], scene: &Scene, random: &mut Random) {
+        let Some(walk) = &mut self.walk else {
+            return;
+        };
+        walk.on_floor = self.velocity.is_zero() && (walk.on_floor || walk.came_down);
+        if !walk.walks() || self.spent {
+            return;
+        }
+        match walk.step(&mut self.position, obstacles, scene, random) {
+            (Outcome::Walks, _) => {}
+            (Outcome::Jumps, speed) => self.velocity = speed,
+            (Outcome::GoesOff, _) => self.spent = true,
         }
     }
 
@@ -187,12 +226,18 @@ impl Projectile {
                 return;
             };
             self.contacts += 1;
+            let is_flying_walker = self.walk.is_some_and(|walk| walk.heading.is_some());
             match self.record.on_contact {
                 // This takes none of its speed: for the rest of the frame it still pushes on, and where it
                 // ends up is where it goes off.
                 OnContact::GoesOff => self.spent = true,
+                _ if is_flying_walker => self.spent = true,
                 OnContact::Bounces(bounce) => {
-                    if face == Face::Bottom && !self.land(bounce, random, scene.frame) {
+                    if let Some(walk) = &mut self.walk {
+                        // Each contact draws: a side may turn its look, which changes nothing here.
+                        random.draw(scene.frame);
+                        walk.came_down = face == Face::Bottom;
+                    } else if face == Face::Bottom && !self.land(bounce, random, scene.frame) {
                         return;
                     }
                     self.bounce_off(face, bounce, scene.rules);

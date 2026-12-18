@@ -47,6 +47,8 @@ pub struct Controls {
     pub beam_picture: Option<usize>,
     /// The way that the plane of a strike is to fly, put down with its target.
     pub strike_direction: Option<Facing>,
+    /// How many herd walkers the next use drops, if the player chooses that now.
+    pub herd_size: Option<i32>,
 }
 
 impl Controls {
@@ -66,6 +68,7 @@ impl Controls {
         target: None,
         beam_picture: None,
         strike_direction: None,
+        herd_size: None,
     };
 
     /// The direction held. Holding both is like holding neither.

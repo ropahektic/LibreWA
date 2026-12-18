@@ -191,6 +191,7 @@ impl<'a> Row<'a> {
             target: None,
             beam_picture: 0,
             strike_direction: Facing::Right,
+            herd_size: 1,
             jump_progress: Fixed::ZERO,
             thruster: Thruster::default(),
             frames_dying: 0,

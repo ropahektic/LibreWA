@@ -29,6 +29,8 @@ impl Row<'_> {
             landings_left: record.landings(),
             // No case of a seeker has come yet.
             steering: None,
+            walk: None,
+            owner: None,
         }))
     }
 

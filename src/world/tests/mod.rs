@@ -15,6 +15,7 @@ mod frame;
 mod laid;
 mod settling;
 mod thrown;
+mod walkers;
 mod water;
 
 fn world_with(land: Land, character: Character) -> World {

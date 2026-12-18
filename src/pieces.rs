@@ -9,7 +9,7 @@ use crate::launcher::FULL_SPEED;
 use crate::projectile::Projectile;
 use crate::random::Random;
 use crate::vector::Vector;
-use crate::weapon_record::{percent, ThrowSettings, WeaponRecord, LAUNCHER};
+use crate::weapon_record::{percent, Fuse, ThrowSettings, WeaponRecord, LAUNCHER};
 
 /// A piece starts this many pixels from the body: on a tall ellipse around it.
 const START_ACROSS: i32 = 8;
@@ -73,6 +73,16 @@ pub const OF_LOBBER: &Pieces = &Pieces {
     direction: PieceDirection::Back,
     angle_spread: 40,
     record: &WeaponRecord { damage: 15, ..PIECE },
+};
+
+/// Its pieces burn longer than others.
+pub const OF_SPLITTING_WALKER: &Pieces = &Pieces {
+    count: 5,
+    speed: 35,
+    speed_spread: 50,
+    direction: PieceDirection::Up,
+    angle_spread: 60,
+    record: &WeaponRecord { damage: 60, fuse: Fuse::Always(10000), ..PIECE },
 };
 
 const PIECE: WeaponRecord = WeaponRecord { name: "piece", wind_share: 0, ..*LAUNCHER };

@@ -68,6 +68,10 @@ pub(crate) fn is_first_display(has_displayed: bool) -> bool {
 pub(crate) const THROW_SETTINGS_AT_START: ThrowSettings =
     ThrowSettings { fuse_seconds: 3, bounces_high: false };
 
+/// How many herd walkers a character drops in one use until the player chooses. The cases give the choice
+/// (`in_herd`), but not what it is before.
+pub(crate) const HERD_SIZE_AT_START: i32 = 1;
+
 /// For so long the world is active after every display of damage. That is what a display without a message
 /// takes until the next step, 84 frames later, less the 12 that the world then needs to be still. Nobody
 /// says what it is that moves for so long.

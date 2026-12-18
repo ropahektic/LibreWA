@@ -24,6 +24,7 @@ use crate::unrecorded::{
 };
 use crate::vector::Vector;
 use crate::walking::walk;
+use crate::weapon_record;
 use crate::world::Scene;
 
 /// Falling this fast, a character loses control and tumbles.
@@ -125,6 +126,9 @@ fn take_time(character: &mut Character, scene: &Scene) -> Option<Deed> {
         State::AfterShot => {
             if character.wait_after_shot > 0 {
                 character.wait_after_shot -= 1;
+            } else if character.shot_weapon == Weapon::Thrown(weapon_record::HERD_WALKER) {
+                // The herd walker's use has no row of shot_done.
+                character.stand();
             } else {
                 character.enter(State::ShotDone);
             }

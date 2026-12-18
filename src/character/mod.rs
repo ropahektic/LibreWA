@@ -15,7 +15,7 @@ use crate::fixed::Fixed;
 use crate::other_weapon::{AimPauses, OtherWeapon};
 use crate::rope::RopeGear;
 use crate::thruster::Thruster;
-use crate::unrecorded::THROW_SETTINGS_AT_START;
+use crate::unrecorded::{HERD_SIZE_AT_START, THROW_SETTINGS_AT_START};
 use crate::vector::Vector;
 use crate::walking::Walk;
 use crate::weapon_record::ThrowSettings;
@@ -32,6 +32,13 @@ impl Facing {
         match self {
             Facing::Left => -1,
             Facing::Right => 1,
+        }
+    }
+
+    pub fn turned(self) -> Facing {
+        match self {
+            Facing::Left => Facing::Right,
+            Facing::Right => Facing::Left,
         }
     }
 
@@ -130,6 +137,8 @@ pub struct Character {
     pub beam_picture: usize,
     /// The way that the plane of a strike will fly, as the player has put it down with the target.
     pub strike_direction: Facing,
+    /// How many herd walkers the player has chosen to drop in one use.
+    pub herd_size: i32,
     /// How far a jump to another place has got, up to 1.0.
     pub jump_progress: Fixed,
     pub thruster: Thruster,
@@ -181,6 +190,7 @@ impl Character {
             target: None,
             beam_picture: 0,
             strike_direction: Facing::Right,
+            herd_size: HERD_SIZE_AT_START,
             jump_progress: Fixed::ZERO,
             thruster: Thruster::default(),
             frames_dying: 0,

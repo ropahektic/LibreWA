@@ -260,9 +260,10 @@ fn power_from_rope(character: &Character) -> Fixed {
     character.velocity.coarse_length().fraction_of(1, FULL_SPEED)
 }
 
-fn drop_body(character: &mut Character, record: &'static WeaponRecord) -> Projectile {
+pub(crate) fn drop_body(character: &mut Character, record: &'static WeaponRecord) -> Projectile {
     let velocity = velocity_of_drop(character);
-    Projectile::launch(record, character.throw_settings, character.position, velocity)
+    let body = Projectile::launch(record, character.throw_settings, character.position, velocity);
+    body.walking(character.facing)
 }
 
 fn drop_trap(character: &mut Character) -> Shot {
@@ -540,7 +541,7 @@ mod tests {
             shooter.power,
         );
         // It comes after the shooter in the movement order.
-        let expected = Projectile { place_in_order: 2, ..expected };
+        let expected = Projectile { place_in_order: 2, owner: Some(0), ..expected };
         assert_eq!(world.projectiles().next(), Some(&expected));
     }
 

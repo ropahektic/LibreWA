@@ -27,6 +27,7 @@
 //! - [`close_hit`]: the swing, the uppercut and the chop, which reach only what is beside the character.
 //! - [`strike`], [`flame`]: drops from a plane, and the flames that some blasts leave.
 //! - [`seeker`]: shots that are steered toward a target point.
+//! - [`walker`]: dropped bodies that walk along the floor, and one that flies.
 //! - [`picture`]: shapes that whoever runs the game gives: beams, and what tools cut out of the land.
 //! - [`tools`]: jumping to another place, and laying a beam.
 //! - [`thruster`], [`glider`]: flying with a tool. The spring rope is with the [`rope`].
@@ -79,6 +80,7 @@ pub mod trap;
 pub mod twin_gun;
 mod unrecorded;
 pub mod vector;
+pub mod walker;
 pub mod walking;
 pub mod water;
 pub mod weapon_record;

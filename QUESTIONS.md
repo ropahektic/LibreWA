@@ -164,6 +164,19 @@ is answered:
      (c) The target is the one put down last, as for the tools (140 d). A press without one fires nothing. A seeker shot
      from the rope seeks too.
      (d) The flying seeker's power is set at the press, as for the lobber, and the shot leaves in the next frame.
+151. **Block W, the walkers**:
+     (a) A fire press that a walker of the character's takes (it goes off, takes off or is let go) does nothing else: no
+     new walker is dropped with it. Left and right do nothing else while a walker of the character's flies.
+     (b) The owner's jump makes its walkers jump only when the character is idle and the walker walks (rests on a floor).
+     (c) The herd: the walkers after the first make no draws when they are dropped. The 24 frames after a drop in the
+     air come from the order of the frame (the clock runs before the rope or the jump ends), not from a rule of its own.
+     Before any `in_herd` is given the herd is 1.
+     (d) The water rule is tested at the spot of the step (the start when blocked), and only the y of that spot is changed.
+     (e) "Moved" up a step: the climb tests y - 1 .. y - 4 px at x + dx with the walk test, and a walker that climbs 4 px
+     with wall angle > 0 also wishes to jump.
+     (f) The launched walker's walker walks right when the launched walker's x speed was 0 or more, left otherwise.
+     (g) A released flying walker only falls; it does not walk again when it lands, and goes off at its fuse.
+     (h) Walkers may be dropped in a jump, as all dropped bodies.
 
 143. **The twin gun's cases** (4b):
      (a) y003, the second shot (row 15652): it met a character at (115194310, 35827565). That is on the line of the code,

@@ -6,7 +6,7 @@ use crate::aim::GroundAim;
 use crate::launcher::{press_trigger, Shot};
 use crate::random::Random;
 use crate::weapon_record::{
-    ThrowSettings, WeaponRecord, BIG_BOUNCER, DROPPED_CHARGE, LAUNCHER, LOBBER, SPLITTER_4,
+    Throw, ThrowSettings, WeaponRecord, BIG_BOUNCER, DROPPED_CHARGE, LAUNCHER, LOBBER, SPLITTER_4,
     SPLITTER_5, THROWN_WEAPONS, URN,
 };
 
@@ -102,7 +102,7 @@ fn a_drop_in_a_jump_takes_the_rise_or_fall_along() {
     assert_eq!(body.velocity, vector(46200, -63624 - 200000));
     // The jump goes on as it was.
     assert_eq!(jumper, Character { power: Fixed::from_units(3276), ..before.clone() });
-    for record in THROWN_WEAPONS.into_iter().filter(|it| ![DROPPED_CHARGE, URN].contains(it)) {
+    for record in THROWN_WEAPONS.into_iter().filter(|it| it.throw != Throw::Dropped) {
         let [orders] = armed_with(record, FIRE);
         let mut jumper = before.clone();
         assert_eq!(press_trigger(&mut jumper, &orders.controls, &orders.situation), None);

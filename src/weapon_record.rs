@@ -8,6 +8,7 @@ use crate::fixed::Fixed;
 use crate::flame::{self, FlameRecord};
 use crate::pieces::{self, Pieces};
 use crate::seeker::{self, Seeking};
+use crate::walker::{self, WalkRecord};
 
 /// All shares are in percent, all times in milliseconds.
 #[derive(Debug, PartialEq, Eq)]
@@ -45,6 +46,24 @@ pub struct WeaponRecord {
     pub flame: Option<&'static FlameRecord>,
     /// How it is steered toward a target point, if it is.
     pub seeking: Option<Seeking>,
+    /// How it walks once it lies on a floor, if it does.
+    pub walking: Option<&'static WalkRecord>,
+    /// What a press of the fire key does to it while it is out.
+    pub fire_key: FireKey,
+    /// What it turns into instead of going off.
+    pub becomes: Option<&'static WeaponRecord>,
+}
+
+/// What a press of the thrower's fire key does to a body that is out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FireKey {
+    Nothing,
+    /// As if its fuse had burnt down.
+    SetsOff,
+    /// The first press makes it take off and fly, the next one lets it fall.
+    Flies,
+    /// It ends where it is and turns into what its record says.
+    Lands,
 }
 
 /// What the fire key does with it on the ground.
@@ -131,6 +150,9 @@ pub const LAUNCHER: &WeaponRecord = &WeaponRecord {
     sway: 0,
     flame: None,
     seeking: None,
+    walking: None,
+    fire_key: FireKey::Nothing,
+    becomes: None,
 };
 
 pub const BOUNCER: &WeaponRecord = &WeaponRecord {
@@ -152,6 +174,9 @@ pub const BOUNCER: &WeaponRecord = &WeaponRecord {
     sway: 0,
     flame: None,
     seeking: None,
+    walking: None,
+    fire_key: FireKey::Nothing,
+    becomes: None,
 };
 
 pub const SPLITTER_5: &WeaponRecord = &WeaponRecord {
@@ -235,6 +260,65 @@ pub const FLYING_SEEKER: &WeaponRecord = &WeaponRecord {
     ..*SEEKING_SHOT
 };
 
+/// Dropped as the dropped charge, it walks once it lies on a floor. Floors and ceilings stop it.
+pub const WALKER: &WeaponRecord = &WeaponRecord {
+    name: "walker",
+    on_contact: OnContact::Bounces(Bounce {
+        floor: FloorBounce::Always(0),
+        friction_share: 0,
+        ..BOUNCE
+    }),
+    fuse: Fuse::Always(20000),
+    walking: Some(walker::WALKER),
+    fire_key: FireKey::SetsOff,
+    ..*DROPPED_CHARGE
+};
+
+pub const RARER_WALKER: &WeaponRecord = &WeaponRecord {
+    name: "rarer_walker",
+    fuse: Fuse::Always(5000),
+    walking: Some(walker::RARER_WALKER),
+    fire_key: FireKey::Nothing,
+    ..*WALKER
+};
+
+/// Several of them are dropped one after the other.
+pub const HERD_WALKER: &WeaponRecord = &WeaponRecord {
+    name: "herd_walker",
+    fuse: Fuse::Always(10000),
+    walking: Some(walker::HERD_WALKER),
+    fire_key: FireKey::Nothing,
+    ..*WALKER
+};
+
+pub const FLYING_WALKER: &WeaponRecord =
+    &WeaponRecord { name: "flying_walker", fire_key: FireKey::Flies, ..*WALKER };
+
+pub const SPLITTING_WALKER: &WeaponRecord = &WeaponRecord {
+    name: "splitting_walker",
+    fuse: Fuse::Always(10000),
+    height_offset: 0,
+    pieces: Some(pieces::OF_SPLITTING_WALKER),
+    walking: Some(walker::RARER_WALKER),
+    ..*WALKER
+};
+
+/// What the launched walker turns into.
+pub const LAUNCHED_WALKERS_WALKER: &WeaponRecord =
+    &WeaponRecord { name: "launched_walkers_walker", height_offset: 0, ..*WALKER };
+
+/// The launcher's shot at half power. Where it comes down, or at the next press, a walker goes on.
+pub const LAUNCHED_WALKER: &WeaponRecord = &WeaponRecord {
+    name: "launched_walker",
+    throw: Throw::AtPower(Fixed::ratio(50, 100)),
+    wind_share: 0,
+    fuse: Fuse::Always(20000),
+    damage: 0,
+    fire_key: FireKey::Lands,
+    becomes: Some(LAUNCHED_WALKERS_WALKER),
+    ..*LAUNCHER
+};
+
 /// Thrown as the bouncer, it flies as the launcher's shot.
 pub const FIRE_BOTTLE: &WeaponRecord = &WeaponRecord {
     name: "fire_bottle",
@@ -248,7 +332,7 @@ pub const FIRE_BOTTLE: &WeaponRecord = &WeaponRecord {
 };
 
 /// Every thrown weapon there is.
-pub const THROWN_WEAPONS: [&WeaponRecord; 11] = [
+pub const THROWN_WEAPONS: [&WeaponRecord; 18] = [
     LAUNCHER,
     BOUNCER,
     SPLITTER_5,
@@ -260,6 +344,13 @@ pub const THROWN_WEAPONS: [&WeaponRecord; 11] = [
     FIRE_BOTTLE,
     SEEKING_SHOT,
     FLYING_SEEKER,
+    WALKER,
+    RARER_WALKER,
+    HERD_WALKER,
+    FLYING_WALKER,
+    SPLITTING_WALKER,
+    LAUNCHED_WALKERS_WALKER,
+    LAUNCHED_WALKER,
 ];
 
 /// What the strikes drop. They fly as the launcher's shot, but without wind.
@@ -444,6 +535,13 @@ mod tests {
             // 5 * 50 / 200 and 25 * 75 / 200.
             ("seeking_shot", 1),
             ("flying_seeker", 9),
+            ("walker", 18),
+            ("rarer_walker", 18),
+            ("herd_walker", 18),
+            ("flying_walker", 18),
+            ("splitting_walker", 0),
+            ("launched_walkers_walker", 0),
+            ("launched_walker", 0),
         ];
         assert_eq!(depths, expected);
     }
