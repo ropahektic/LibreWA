@@ -45,6 +45,7 @@ pub(crate) fn target_at(
             free_place_near(point, land).filter(|&place| can_jump_to(place, land, rules))
         }
         Weapon::Beam | Weapon::Strike(_) => Some(point),
+        Weapon::Thrown(record) if record.seeking.is_some() => Some(point),
         _ => None,
     }
 }
@@ -70,6 +71,7 @@ pub(crate) fn accepts_target(
                 && picture.is_some_and(|picture| fits(picture, center, bodies, land, rules))
         }),
         Weapon::Strike(_) => character.target.is_some(),
+        Weapon::Thrown(record) if record.seeking.is_some() => character.target.is_some(),
         _ => true,
     }
 }

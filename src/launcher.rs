@@ -80,7 +80,7 @@ pub fn press_trigger(
         // The swing or the jump goes on as if nothing had happened, and so does its clock.
         (Rope, Weapon::Thrown(record)) => Some(Shot::Body(match record.throw {
             Throw::Dropped => drop_body(character, record),
-            Throw::Charged | Throw::AtFullPower => shot_from_rope(character, record),
+            Throw::Charged | Throw::AtPower(_) => shot_from_rope(character, record),
         })),
         (Rope | Jumping, Weapon::Trap) => Some(drop_trap(character)),
         // The specs do not say yet which other weapons can be used on the rope, or what they do.
@@ -171,7 +171,7 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
             character.wait_after_shot = record.wait_after_shot;
             Some(Shot::Body(match record.throw {
                 Throw::Dropped => drop_body(character, record),
-                Throw::Charged | Throw::AtFullPower => {
+                Throw::Charged | Throw::AtPower(_) => {
                     shot(character, record, direction, character.power)
                 }
             }))
@@ -247,7 +247,7 @@ fn power_of_press(weapon: Weapon) -> Option<Fixed> {
     match weapon {
         Weapon::Thrown(record) => match record.throw {
             Throw::Charged => None,
-            Throw::AtFullPower => Some(Fixed::ONE),
+            Throw::AtPower(power) => Some(power),
             Throw::Dropped => Some(DROPPING_POWER),
         },
         Weapon::Trap => Some(DROPPING_POWER),
@@ -306,6 +306,7 @@ fn shot(
     let muzzle = character.position + direction.times(record.muzzle);
     let velocity = direction.scaled_by(power).times(FULL_SPEED);
     Projectile::launch(record, character.throw_settings, muzzle, velocity)
+        .aimed_at(character.target)
 }
 
 /// An angle of 0 points down.

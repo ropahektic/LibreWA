@@ -157,6 +157,13 @@ is answered:
      A + j is not kept within the aim range.
      (c) A shot on somebody on the rope makes it let go, as for the twin gun.
      (d) The hole: 07's for D 5 is a radius of 6 pixels, which the code cuts.
+150. **Block S, the seekers**:
+     (a) `seek_scale` has no standard value. The code has 0, with which nothing pulls; the flying seeker still steers.
+     (b) The steering step comes after the whole physics pass, after the speed cap of 02, also in the water and in the
+     frame in which the seeker goes off.
+     (c) The target is the one put down last, as for the tools (140 d). A press without one fires nothing. A seeker shot
+     from the rope seeks too.
+     (d) The flying seeker's power is set at the press, as for the lobber, and the shot leaves in the next frame.
 
 143. **The twin gun's cases** (4b):
      (a) y003, the second shot (row 15652): it met a character at (115194310, 35827565). That is on the line of the code,

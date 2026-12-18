@@ -57,6 +57,8 @@ pub struct Rules {
     pub map_right: Fixed,
     pub rope: RopeRules,
     pub fire: FireRules,
+    /// How hard seekers are pulled toward their target. At 0 they are not.
+    pub seek_scale: i32,
 }
 
 /// The settings of the rope.
@@ -136,6 +138,7 @@ impl Default for Rules {
             map_right: Fixed::from_pixels(16384),
             rope: RopeRules::default(),
             fire: FireRules::default(),
+            seek_scale: 0,
         }
     }
 }

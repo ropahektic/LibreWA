@@ -10,6 +10,7 @@ use crate::land::Land;
 use crate::obstacles::Blockers;
 use crate::random::Random;
 use crate::rules::Rules;
+use crate::seeker::Steering;
 use crate::sweep::{move_until_contact, Face, MAX_CONTACTS_PER_FRAME};
 use crate::vector::Vector;
 use crate::water;
@@ -51,6 +52,8 @@ pub struct Projectile {
     pub contacts: usize,
     /// How often it may still come down on something, for one that counts.
     pub landings_left: Option<i32>,
+    /// Where it is steered to, for a seeker that has a target.
+    pub steering: Option<Steering>,
 }
 
 /// What becomes of a projectile at the end of a frame.
@@ -82,7 +85,18 @@ impl Projectile {
             place_in_order: 0,
             contacts: 0,
             landings_left: record.landings(),
+            steering: None,
         }
+    }
+
+    /// A seeker is steered toward the target from now on. Others take no notice.
+    pub fn aimed_at(self, target: Option<Vector>) -> Projectile {
+        let steering = self
+            .record
+            .seeking
+            .zip(target)
+            .map(|(seeking, target)| Steering::toward(target, seeking));
+        Projectile { steering, ..self }
     }
 
     /// Moves through one frame, past or into land and the characters at `obstacles`. Each time it comes
@@ -115,6 +129,10 @@ impl Projectile {
         }
         self.velocity = self.velocity.limited_to(rules.speed_cap);
         self.resting = !self.in_water && self.lies_still(obstacles, scene);
+        if let Some(steering) = &mut self.steering {
+            let scale = rules.seek_scale;
+            self.velocity = steering.steer(self.position, self.velocity, scene.land, scale);
+        }
     }
 
     /// Bounces off the water if it comes in fast and flat. Returns whether it did.

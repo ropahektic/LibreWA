@@ -62,6 +62,27 @@ impl Angle {
         self.interpolate(|step| table_sine(step + STEPS_PER_QUARTER))
     }
 
+    /// The direction of (x, y), from +y toward +x, so that its sine goes with x and its cosine with y. It
+    /// is worked out with a polynomial in the ratio of the smaller part to the larger, not with the table,
+    /// and comes out from 0 up to just below a full turn. Too short a vector points to 0.
+    pub fn of_direction(x: Fixed, y: Fixed) -> Angle {
+        if x.abs().units() + y.abs().units() < SHORTEST_DIRECTION {
+            return Angle::ZERO;
+        }
+        let from_x_axis = |angle: i32| {
+            let start = if x >= Fixed::ZERO { 0 } else { -Angle::HALF_TURN.0 };
+            (start + Angle::QUARTER_TURN.0 - angle).rem_euclid(Angle::FULL_TURN.0)
+        };
+        let units = if y.abs() < x.abs() {
+            from_x_axis(angle_of_slope(y.divided_by(x)))
+        } else if y >= Fixed::ZERO {
+            angle_of_slope(x.divided_by(y))
+        } else {
+            (angle_of_slope(x.divided_by(y)) + Angle::HALF_TURN.0).rem_euclid(Angle::FULL_TURN.0)
+        };
+        Angle(units)
+    }
+
     /// Reads the table at this angle, in a straight line between neighbouring entries.
     fn interpolate(self, table: impl Fn(i32) -> Fixed) -> Fixed {
         let step = (self.0 >> BITS_BETWEEN_STEPS) & (STEPS_PER_TURN - 1);
@@ -90,6 +111,32 @@ impl Neg for Angle {
     fn neg(self) -> Angle {
         Angle(self.0.wrapping_neg())
     }
+}
+
+/// Shorter vectors than this, along both axes together, have no direction.
+const SHORTEST_DIRECTION: i32 = 6;
+
+/// The angle whose tangent is this slope, from 0 up to just below a full turn. Slopes steeper than 1 are
+/// turned round into the flatter ones that the polynomial is good for.
+fn angle_of_slope(slope: Fixed) -> i32 {
+    let angle = if slope > Fixed::ONE {
+        Angle::QUARTER_TURN.0 - arc_tangent(Fixed::ONE.divided_by(slope))
+    } else if slope < -Fixed::ONE {
+        -Angle::QUARTER_TURN.0 - arc_tangent(Fixed::ONE.divided_by(slope))
+    } else {
+        arc_tangent(slope)
+    };
+    angle.rem_euclid(Angle::FULL_TURN.0)
+}
+
+/// The angle of a slope from -1 to 1 by a polynomial in its square, in units of a full turn.
+fn arc_tangent(slope: Fixed) -> i32 {
+    const TERMS: [i32; 5] = [1365, -5579, 11805, -21646, 65527];
+    let square = slope.scaled_by(slope);
+    let sum = TERMS[1..].iter().fold(Fixed::from_units(TERMS[0]), |sum, &term| {
+        sum.scaled_by(square) + Fixed::from_units(term)
+    });
+    sum.scaled_by(slope).divided_by(FULL_TURN_LENGTH).units()
 }
 
 /// The sine after `step` table steps. One quarter wave is stored; the others mirror it.
@@ -174,6 +221,36 @@ mod tests {
         assert_eq!((cos(10922), sin(10922)), (32770, 56752));
         assert_eq!(cos(14563), 11383);
         assert_eq!(sin(15728), 65405);
+    }
+
+    fn direction(x: i32, y: i32) -> i32 {
+        Angle::of_direction(Fixed::from_units(x), Fixed::from_units(y)).units()
+    }
+
+    #[test]
+    fn a_direction_is_measured_from_down_toward_the_right() {
+        // specs/10, "Block S", angle(x, y).
+        let one = 65536;
+        assert_eq!(
+            [direction(0, one), direction(one, 0), direction(0, -one), direction(-one, 0)],
+            [0, 16384, 32768, 49152]
+        );
+        // At 45 degrees the polynomial gives 51472, and 51472 / 411774 is exactly 8192 / 65536.
+        assert_eq!(
+            [direction(one, one), direction(one, -one), direction(-one, -one)],
+            [8192, 24576, 40960]
+        );
+        assert_eq!(direction(-one, one), 57344);
+        assert_eq!([direction(3, 2), direction(-3, -2), direction(6, 0)], [0, 0, 16384]);
+    }
+
+    #[test]
+    fn steep_and_flat_directions_come_from_the_same_polynomial() {
+        // 2 to 1: the slope 1/2 gives 4836 from the axis of the larger part.
+        let flat = direction(2 * 65536, 65536);
+        let steep = direction(65536, 2 * 65536);
+        assert_eq!(flat + steep, 16384);
+        assert!((4800..4860).contains(&steep), "{steep}");
     }
 
     #[test]

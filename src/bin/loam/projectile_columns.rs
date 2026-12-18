@@ -27,6 +27,8 @@ impl Row<'_> {
             place_in_order: self.projectile_place()?.unwrap_or(0),
             contacts: 0,
             landings_left: record.landings(),
+            // No case of a seeker has come yet.
+            steering: None,
         }))
     }
 

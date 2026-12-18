@@ -7,6 +7,7 @@ use crate::aim::GroundAim;
 use crate::fixed::Fixed;
 use crate::flame::{self, FlameRecord};
 use crate::pieces::{self, Pieces};
+use crate::seeker::{self, Seeking};
 
 /// All shares are in percent, all times in milliseconds.
 #[derive(Debug, PartialEq, Eq)]
@@ -42,6 +43,8 @@ pub struct WeaponRecord {
     pub sway: i32,
     /// What it sets burning where it goes off.
     pub flame: Option<&'static FlameRecord>,
+    /// How it is steered toward a target point, if it is.
+    pub seeking: Option<Seeking>,
 }
 
 /// What the fire key does with it on the ground.
@@ -49,8 +52,8 @@ pub struct WeaponRecord {
 pub enum Throw {
     /// The longer the key is held, the faster the throw.
     Charged,
-    /// The press alone throws it, as fast as anything can be thrown.
-    AtFullPower,
+    /// The press alone throws it, always with this power.
+    AtPower(Fixed),
     /// The press alone lets it fall beside the thrower, always in the same way and wherever the thrower
     /// aims. This works in a jump too.
     Dropped,
@@ -127,6 +130,7 @@ pub const LAUNCHER: &WeaponRecord = &WeaponRecord {
     pieces: None,
     sway: 0,
     flame: None,
+    seeking: None,
 };
 
 pub const BOUNCER: &WeaponRecord = &WeaponRecord {
@@ -147,6 +151,7 @@ pub const BOUNCER: &WeaponRecord = &WeaponRecord {
     pieces: None,
     sway: 0,
     flame: None,
+    seeking: None,
 };
 
 pub const SPLITTER_5: &WeaponRecord = &WeaponRecord {
@@ -199,13 +204,35 @@ pub const URN: &WeaponRecord =
 
 pub const LOBBER: &WeaponRecord = &WeaponRecord {
     name: "lobber",
-    throw: Throw::AtFullPower,
+    throw: Throw::AtPower(Fixed::ONE),
     highest_aim: GroundAim::from_units(64512),
     wind_share: 0,
     damage: 15,
     strength: 0,
     pieces: Some(pieces::OF_LOBBER),
     ..*LAUNCHER
+};
+
+/// The launcher's shot, steered toward a target point.
+pub const SEEKING_SHOT: &WeaponRecord = &WeaponRecord {
+    name: "seeking_shot",
+    wind_share: 0,
+    fuse: Fuse::Always(10000),
+    damage: 50,
+    strength: 100,
+    height_offset: 5,
+    seeking: Some(seeker::SEEKING_SHOT),
+    ..*LAUNCHER
+};
+
+/// Not charged: the press throws it at 33 hundredths of the full power, 21626.
+pub const FLYING_SEEKER: &WeaponRecord = &WeaponRecord {
+    name: "flying_seeker",
+    throw: Throw::AtPower(Fixed::ratio(33, 100)),
+    damage: 75,
+    height_offset: 25,
+    seeking: Some(seeker::FLYING_SEEKER),
+    ..*SEEKING_SHOT
 };
 
 /// Thrown as the bouncer, it flies as the launcher's shot.
@@ -221,7 +248,7 @@ pub const FIRE_BOTTLE: &WeaponRecord = &WeaponRecord {
 };
 
 /// Every thrown weapon there is.
-pub const THROWN_WEAPONS: [&WeaponRecord; 9] = [
+pub const THROWN_WEAPONS: [&WeaponRecord; 11] = [
     LAUNCHER,
     BOUNCER,
     SPLITTER_5,
@@ -231,6 +258,8 @@ pub const THROWN_WEAPONS: [&WeaponRecord; 9] = [
     URN,
     LOBBER,
     FIRE_BOTTLE,
+    SEEKING_SHOT,
+    FLYING_SEEKER,
 ];
 
 /// What the strikes drop. They fly as the launcher's shot, but without wind.
@@ -412,6 +441,9 @@ mod tests {
             ("urn", 18),
             ("lobber", 0),
             ("fire_bottle", 0),
+            // 5 * 50 / 200 and 25 * 75 / 200.
+            ("seeking_shot", 1),
+            ("flying_seeker", 9),
         ];
         assert_eq!(depths, expected);
     }
