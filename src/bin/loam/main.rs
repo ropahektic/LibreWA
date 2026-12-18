@@ -9,11 +9,13 @@ mod flow;
 mod flow_columns;
 mod grave_columns;
 mod page;
+mod piece_columns;
 mod predict;
 mod projectile_columns;
 mod replay;
 mod rope_columns;
 mod row_log;
+mod trap_columns;
 
 use case::{write_bitmap, Case};
 use predict::{Mode, Predicted};

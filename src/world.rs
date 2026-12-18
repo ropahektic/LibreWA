@@ -507,7 +507,10 @@ impl World {
         self.line_shots.clear();
         self.struck.clear();
         self.hit_close.clear();
-        for index in 0..self.bodies.order.len() {
+        // Pieces that a blast makes here act in the same frame (10, Block P, "Pieces"), so the end of
+        // the order is looked at anew each time.
+        let mut index = 0;
+        while index < self.bodies.order.len() {
             match self.bodies.order[index] {
                 Body::Projectile(_) => self.run_projectile(index),
                 Body::Arrow(_) => self.run_arrow(index),
@@ -515,6 +518,7 @@ impl World {
                 Body::Keg(_) => self.run_keg(index),
                 Body::Character(_) | Body::Grave(_) | Body::Unknown | Body::Empty => {}
             }
+            index += 1;
         }
         self.fly_planes();
         self.run_herds();
@@ -540,8 +544,11 @@ impl World {
                 }
                 self.set_off(blast);
                 if let Some(pieces) = record.pieces {
+                    let characters = self.bodies.character_positions();
                     for piece in pieces.scatter(position, velocity, &mut self.random, self.frame) {
-                        self.bodies.add_projectile(piece);
+                        // Its behaviour step in this frame is still to come, and then it goes off.
+                        let spent = piece.touches_at_start(&characters, &self.land);
+                        self.bodies.add_piece(Projectile { spent, ..piece });
                     }
                 }
                 if let Some(flame) = record.flame {

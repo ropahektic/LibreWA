@@ -9,6 +9,7 @@ use crate::fixed::Fixed;
 use crate::flight::is_wake_up_frame;
 use crate::land::Land;
 use crate::obstacles::Blockers;
+use crate::outline::{CHARACTER, PROJECTILE};
 use crate::random::Random;
 use crate::rules::Rules;
 use crate::seeker::Steering;
@@ -60,6 +61,9 @@ pub struct Projectile {
     pub walk: Option<Walk>,
     /// The number of the character that sent it off, for the keys that still reach it.
     pub owner: Option<usize>,
+    /// A piece of another body has the number of the order in which pieces were made. Nothing goes by
+    /// it; the cases tell pieces apart by it.
+    pub piece_number: Option<usize>,
 }
 
 /// What becomes of a projectile at the end of a frame.
@@ -94,6 +98,7 @@ impl Projectile {
             steering: None,
             walk: None,
             owner: None,
+            piece_number: None,
         }
     }
 
@@ -296,6 +301,13 @@ impl Projectile {
 
     fn is_blocked(&self, place: Vector, obstacles: &[Vector], scene: &Scene) -> bool {
         Blockers::from(self.position, obstacles, scene).block(place)
+    }
+
+    /// Whether a piece touches land or a character where it is made. Then it never flies (10, Block P,
+    /// "Pieces", step 4).
+    pub(crate) fn touches_at_start(&self, characters: &[Vector], land: &Land) -> bool {
+        let meets = |&character: &Vector| PROJECTILE.meets(self.position, &CHARACTER, character);
+        land.overlaps(&PROJECTILE, self.position) || characters.iter().any(meets)
     }
 
     /// Tells what comes of the projectile. Nothing goes off under water. One that may still come down on

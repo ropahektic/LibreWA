@@ -6,8 +6,8 @@ use crate::aim::GroundAim;
 use crate::launcher::{press_trigger, Shot};
 use crate::random::Random;
 use crate::weapon_record::{
-    Throw, ThrowSettings, WeaponRecord, BIG_BOUNCER, DROPPED_CHARGE, LAUNCHER, LOBBER, SPLITTER_4,
-    SPLITTER_5, THROWN_WEAPONS, URN,
+    Throw, ThrowSettings, WeaponRecord, BIG_BOUNCER, DROPPED_CHARGE, LAUNCHER, LOBBER,
+    SMALL_SPLITTER, SPLITTER_5, THROWN_WEAPONS, URN,
 };
 
 const FIRE: Controls = Controls { fire: true, ..Controls::NONE };
@@ -154,7 +154,7 @@ fn the_big_bouncer_lies_for_90_frames_after_its_fuse() {
 
 #[test]
 fn pieces_come_out_of_the_body_itself_right_after_its_blast() {
-    for (record, pieces) in [(SPLITTER_5, 5), (SPLITTER_4, 4), (URN, 3)] {
+    for (record, pieces) in [(SPLITTER_5, 5), (SMALL_SPLITTER, 5), (URN, 3)] {
         let place = Vector::ZERO.offset_pixels(500, 100);
         let mut world = world_with_body(record, place, vector(65536, -300000));
         if let Some(Body::Projectile(body)) = world.bodies.order.last_mut() {
@@ -171,16 +171,25 @@ fn pieces_come_out_of_the_body_itself_right_after_its_blast() {
         random.skip(3, 700);
         let expected = record.pieces.unwrap().scatter(position, velocity, &mut random, 700);
         assert_eq!(expected.len(), pieces);
+        // Each piece has its behaviour step in the same frame: two draws, and 20 ms off its fuse. It
+        // does not fly before the next frame.
+        let mut drawn = random;
+        let expected: Vec<_> = expected
+            .into_iter()
+            .map(|mut piece| {
+                piece.sway(&mut drawn, 700);
+                (piece.position, piece.velocity)
+            })
+            .collect();
         let places: Vec<_> = after.projectiles().map(|it| (it.position, it.velocity)).collect();
-        let expected: Vec<_> = expected.iter().map(|it| (it.position, it.velocity)).collect();
-        assert_eq!((places, after.random), (expected, random));
-        assert!(after.projectiles().all(|piece| piece.fuse == 9000));
+        assert_eq!((places, after.random), (expected, drawn));
+        assert!(after.projectiles().all(|piece| piece.fuse == 8980));
     }
 }
 
 #[test]
 fn a_piece_goes_off_on_its_first_contact_without_wind_and_without_pieces_of_its_own() {
-    let piece = SPLITTER_4.pieces.unwrap().record;
+    let piece = SMALL_SPLITTER.pieces.unwrap().record;
     let mut world =
         world_with_body(piece, Vector::ZERO.offset_pixels(500, ON_FLOOR - 5), vector(0, 65536));
     world.rules.wind = Fixed::from_units(9000);

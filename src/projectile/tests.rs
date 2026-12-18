@@ -35,6 +35,17 @@ fn flown(position: Vector, velocity: Vector, rules: &Rules) -> Projectile {
 }
 
 #[test]
+fn a_piece_made_against_a_character_or_in_land_never_flies() {
+    let piece = launch(Vector::ZERO.offset_pixels(500, 100), Vector::ZERO);
+    let air = Land::empty(1000, 400);
+    let beside = |column| [Vector::ZERO.offset_pixels(column, 100)];
+    // The piece reaches 3 pixels to the side and a character 4.
+    assert!(piece.touches_at_start(&beside(507), &air));
+    assert!(!piece.touches_at_start(&beside(509), &air));
+    assert!(piece.touches_at_start(&[], &land_where(|column, row| column == 500 && row == 102)));
+}
+
+#[test]
 fn a_projectile_stops_at_a_character() {
     // The worked example of specs/06, "Contact".
     let rules = Rules { wind: Fixed::from_units(5617), ..Rules::default() };

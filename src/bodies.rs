@@ -49,13 +49,15 @@ pub struct Bodies {
     pub(crate) order: Vec<Body>,
     /// Graves keep their numbers too, also after one of them is gone.
     graves_made: usize,
+    /// So do the pieces that bodies break into (see [`Projectile::piece_number`]).
+    pieces_made: usize,
 }
 
 impl Bodies {
     /// At first, characters move in the order of their numbers too.
     pub fn new(characters: Vec<Character>) -> Bodies {
         let order = (0..characters.len()).map(Body::Character).collect();
-        let mut bodies = Bodies { characters, order, graves_made: 0 };
+        let mut bodies = Bodies { characters, order, graves_made: 0, pieces_made: 0 };
         bodies.close_gaps();
         bodies
     }
@@ -74,7 +76,7 @@ impl Bodies {
         order.extend(projectiles.into_iter().map(Body::Projectile));
         let behind: Vec<Body> = listed(Standing::BehindProjectiles);
         order.extend(behind);
-        let mut bodies = Bodies { characters, order, graves_made: 0 };
+        let mut bodies = Bodies { characters, order, graves_made: 0, pieces_made: 0 };
         bodies.sort_by_place();
         bodies
     }
@@ -105,7 +107,7 @@ impl Bodies {
         while (order.len() as i32) < last_place {
             order.push(Body::Unknown);
         }
-        let mut bodies = Bodies { characters, order, graves_made };
+        let mut bodies = Bodies { characters, order, graves_made, pieces_made: 0 };
         bodies.close_gaps();
         bodies
     }
@@ -118,6 +120,16 @@ impl Bodies {
             self.order.insert(index as usize, Body::Grave(grave));
         }
         self.graves_made = made;
+        self
+    }
+
+    /// The same bodies and these traps, each in its own place.
+    pub fn with_traps(mut self, mut traps: Vec<Trap>) -> Bodies {
+        traps.sort_by_key(|trap| trap.place_in_order);
+        for trap in traps {
+            let index = (trap.place_in_order - 1).clamp(0, self.order.len() as i32);
+            self.order.insert(index as usize, Body::Trap(trap));
+        }
         self
     }
 
@@ -321,6 +333,31 @@ impl Bodies {
     pub(crate) fn add_projectile(&mut self, projectile: Projectile) {
         let place_in_order = self.next_place();
         self.order.push(Body::Projectile(Projectile { place_in_order, ..projectile }));
+    }
+
+    /// Puts a piece of a body that went off at the end, with the next number.
+    pub(crate) fn add_piece(&mut self, piece: Projectile) {
+        let piece_number = Some(self.pieces_made);
+        self.add_projectile(Projectile { piece_number, ..piece });
+        self.pieces_made += 1;
+    }
+
+    /// How many pieces there have been, with those that are gone.
+    pub fn pieces_made(&self) -> usize {
+        self.pieces_made
+    }
+
+    /// The same bodies, after as many pieces as were ever `made`.
+    pub fn with_pieces_made(self, made: usize) -> Bodies {
+        Bodies { pieces_made: made, ..self }
+    }
+
+    /// The piece with this number, if it is still there.
+    pub fn piece_mut(&mut self, number: usize) -> Option<&mut Projectile> {
+        self.order.iter_mut().find_map(|body| match body {
+            Body::Projectile(piece) if piece.piece_number == Some(number) => Some(piece),
+            _ => None,
+        })
     }
 
     /// Goes on without the projectiles, for a world that is to hold nothing but characters.

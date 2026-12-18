@@ -48,12 +48,14 @@ pub const OF_SPLITTER_5: &Pieces = &Pieces {
     record: &WeaponRecord { damage: 75, ..PIECE },
 };
 
-pub const OF_SPLITTER_4: &Pieces = &Pieces {
-    count: 4,
-    speed: 27,
+/// In the settings of the cases. Another setting, which no case names yet, makes 4 pieces with the speed
+/// 27 and the angle spread 40.
+pub const OF_SMALL_SPLITTER: &Pieces = &Pieces {
+    count: 5,
+    speed: 30,
     speed_spread: 30,
     direction: PieceDirection::Up,
-    angle_spread: 40,
+    angle_spread: 45,
     record: &WeaponRecord { damage: 18, ..PIECE },
 };
 
@@ -156,8 +158,8 @@ mod tests {
         let (speed, spread) = (29491, 8847);
         let slowest = speed - spread;
         assert_eq!(speeds(OF_SPLITTER_5), [slowest, slowest + 4423, slowest + 8846, slowest]);
-        // 17694.7 and 5308.2.
-        assert_eq!(speeds(OF_SPLITTER_4)[0], 17694 - 5308);
+        // 19660.8 and 5898.2.
+        assert_eq!(speeds(OF_SMALL_SPLITTER)[0], 19660 - 5898);
     }
 
     #[test]
@@ -167,8 +169,8 @@ mod tests {
         };
         // 32768 * 25 / 360 is 2275.6 and 32767 * 25 / 360 is 2275.5, both toward 0.
         assert_eq!(angles(OF_SPLITTER_5), [-2275, 0, 0, 2275]);
-        // 3640.9 and 3640.8.
-        assert_eq!(angles(OF_SPLITTER_4), [-3640, 0, 0, 3640]);
+        // 32768 * 45 / 360 is 4096 exactly, and 32767 * 45 / 360 is 4095.9.
+        assert_eq!(angles(OF_SMALL_SPLITTER), [-4096, 0, 0, 4095]);
     }
 
     #[test]

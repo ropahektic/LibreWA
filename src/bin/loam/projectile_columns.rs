@@ -32,6 +32,7 @@ impl Row<'_> {
             steering: None,
             walk: None,
             owner: None,
+            piece_number: None,
         }))
     }
 
@@ -65,7 +66,7 @@ impl Row<'_> {
 /// The value of a column of what is shot, or `None` if `column` is not one. `flown` is the projectile as it
 /// was when its flight of this frame ended, also if it then went off.
 pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str) -> Option<String> {
-    let projectile = world.projectiles().next();
+    let projectile = world.projectiles().find(|projectile| projectile.piece_number.is_none());
     let shown = |value: fn(&Projectile) -> i32| projectile.map_or(0, value);
     // At most one shot leaves in a frame.
     let line_shot = world.line_shots.first();

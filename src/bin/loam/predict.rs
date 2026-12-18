@@ -3,9 +3,12 @@
 use crate::case::Case;
 use crate::columns::{is_given, Prediction, Row};
 use crate::grave_columns::{grave_place_name, grave_value};
+use crate::piece_columns::{is_piece_start, piece_value};
 use crate::projectile_columns::projectile_value;
+use crate::trap_columns::trap_value;
 use loam::bodies::Standing;
-use loam::{Bodies, Character, Grave, Land, World};
+use loam::trap::Trap;
+use loam::{Bodies, Character, Grave, Land, Projectile, World};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -60,8 +63,13 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         world.bodies.sort_by_place();
         let after_flight = world.after_flight(&orders);
         let flown: Vec<Character> = after_flight.characters().cloned().collect();
-        let flown_projectile = after_flight.projectiles().next().cloned();
+        let (flown_pieces, flown_projectile): (Vec<Projectile>, Vec<Projectile>) =
+            after_flight.projectiles().cloned().partition(|body| body.piece_number.is_some());
+        let flown_projectile = flown_projectile.into_iter().next();
+        let pieces_before = after_flight.bodies.pieces_made();
         world = after_flight.after_orders(&orders);
+        let next_whole_row = Row { values: next_row, ..whole_row };
+        start_new_pieces_as_given(&mut world, &next_whole_row, pieces_before)?;
         if let Some(row_of_this_frame) = rows.last_mut() {
             mark_close_hits(case, row_of_this_frame, &world);
         }
@@ -76,6 +84,8 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
                 return Some(world.frame.to_string());
             }
             let of_others = projectile_value(&world, flown_projectile.as_ref(), column);
+            let of_others = of_others.or_else(|| trap_value(&world, column));
+            let of_others = of_others.or_else(|| piece_value(&world, &flown_pieces, column));
             of_others.or_else(|| grave_value(&world, column)).or_else(|| {
                 let (number, column) = case.owner(column)?;
                 if column == "hit_close" {
@@ -96,6 +106,25 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         rows.push(case.columns.iter().zip(next_row).map(value_or_given).collect::<Result<_, _>>()?);
     }
     Ok(Predicted { rows, land: world.land })
+}
+
+/// The cases give where each piece starts, so that a wrong count of random draws does not hide how it
+/// flies (10, Block P, "Pieces"). A piece does not move in the frame that makes it, so it can be put
+/// there afterwards.
+fn start_new_pieces_as_given(
+    world: &mut World,
+    row: &Row,
+    made_before: usize,
+) -> Result<(), String> {
+    for number in made_before..world.bodies.pieces_made() {
+        let (Some((position, velocity)), Some(piece)) =
+            (row.piece_start(number)?, world.bodies.piece_mut(number))
+        else {
+            continue;
+        };
+        (piece.position, piece.velocity) = (position, velocity);
+    }
+    Ok(())
 }
 
 /// Unlike the other columns, `hit_close` tells what happens in the row's own frame, as the inputs do.
@@ -123,6 +152,9 @@ pub fn given_columns(case: &Case) -> Vec<&str> {
 fn given_name<'a>(case: &Case, column: &'a str) -> Option<&'a str> {
     if let Some(place) = grave_place_name(column) {
         return Some(place);
+    }
+    if is_piece_start(column) {
+        return Some(column);
     }
     let plain_name = case.owner(column).map_or(column, |(_, name)| name);
     is_given(plain_name, case.describes_rope()).then_some(plain_name)
@@ -192,9 +224,16 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
     let graves = whole_row.graves(&known, |number| team_of_new(number).unwrap_or(team_of_dead))?;
     let last_seen = graves.iter().map(|grave| grave.number + 1).max().unwrap_or(0);
     let made = world.bodies.graves_made().max(last_seen);
-    world.bodies =
-        Bodies::with_places(characters, |number| standings[number], whole_row.projectile()?)
-            .with_graves(graves, made);
+    let known_traps: Vec<Trap> = world.bodies.traps().cloned().collect();
+    let traps = whole_row.traps(&known_traps, world.frame)?;
+    let known_pieces: Vec<Projectile> = world.projectiles().cloned().collect();
+    let mut projectiles: Vec<Projectile> = whole_row.projectile()?.into_iter().collect();
+    projectiles.extend(whole_row.pieces(&known_pieces)?);
+    let pieces_made = world.bodies.pieces_made();
+    world.bodies = Bodies::with_places(characters, |number| standings[number], projectiles)
+        .with_graves(graves, made)
+        .with_traps(traps)
+        .with_pieces_made(pieces_made);
     Ok(())
 }
 

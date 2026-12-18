@@ -188,12 +188,12 @@ pub const SPLITTER_5: &WeaponRecord = &WeaponRecord {
     ..*BOUNCER
 };
 
-pub const SPLITTER_4: &WeaponRecord = &WeaponRecord {
-    name: "splitter_4",
+pub const SMALL_SPLITTER: &WeaponRecord = &WeaponRecord {
+    name: "small_splitter",
     damage: 18,
     strength: 0,
     height_offset: 0,
-    pieces: Some(pieces::OF_SPLITTER_4),
+    pieces: Some(pieces::OF_SMALL_SPLITTER),
     ..*BOUNCER
 };
 
@@ -336,7 +336,7 @@ pub const THROWN_WEAPONS: [&WeaponRecord; 18] = [
     LAUNCHER,
     BOUNCER,
     SPLITTER_5,
-    SPLITTER_4,
+    SMALL_SPLITTER,
     BIG_BOUNCER,
     DROPPED_CHARGE,
     URN,
@@ -507,7 +507,10 @@ mod tests {
     #[test]
     fn the_splitters_take_their_fuse_from_the_settings_and_one_of_them_its_floor_bounce() {
         assert_eq!((fuses(SPLITTER_5), floor_bounces(SPLITTER_5)), ([1000, 5000], [39321; 2]));
-        assert_eq!((fuses(SPLITTER_4), floor_bounces(SPLITTER_4)), ([1000, 5000], [19660, 39321]));
+        assert_eq!(
+            (fuses(SMALL_SPLITTER), floor_bounces(SMALL_SPLITTER)),
+            ([1000, 5000], [19660, 39321])
+        );
     }
 
     #[test]
@@ -526,7 +529,7 @@ mod tests {
             ("bouncer", 2),
             // 18.75 and 37.5.
             ("splitter_5", 18),
-            ("splitter_4", 0),
+            ("small_splitter", 0),
             ("big_bouncer", 37),
             ("dropped_charge", 18),
             ("urn", 18),
