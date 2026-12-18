@@ -241,6 +241,17 @@ is answered:
      ends the thruster and the spring rope takes hold in the same frame (rest from that place, weapon then `other`). 10
      lets it catch only a walker that walks off an edge.
 
+156. **The dropped charge's cases** (4f, message 2026-12-17-18). Apart from `rng`, z002, z003 and z004 are exact in step.
+     (a) **What a dropped weapon draws.** The code takes 06's launcher draws: one at the fire press and one when the
+     body is made from the ground. In the runs a drop draws neither. From the ground (z003, z004) the press frame and
+     the frame the body is made have 0 draws, then 2 in each frame it moves. From the rope (z001, z002) the drop frame
+     has 2 (the body's first behaviour step), where the code has 3. Blocks B and P do not say. Is it "no draw at the
+     press or at the making, for dropped weapons", or for every Block B body?
+     (b) **A dropped body and the character that dropped it from the rope.** z001, frame 8380: the charge starts 3.5 px
+     from its dropper on the rope. The dropper is earlier in the movement order, swings away, and the charge's sweep
+     then meets it where it now is (06: "the character at the position it has at that moment"). The code bounces off
+     its left face; the run flies on untouched. Is the dropper not tested by its own new body, or for how long?
+
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
