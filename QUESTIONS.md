@@ -252,6 +252,24 @@ is answered:
      then meets it where it now is (06: "the character at the position it has at that moment"). The code bounces off
      its left face; the run flies on untouched. Is the dropper not tested by its own new body, or for how long?
 
+157. **The close-hit cases** (4h, message 2026-12-17-19). The hits themselves are right in every run (`hit_close`,
+     push, damage, state).
+     (a) **The fall-hurt value after a close hit.** On the row after the hit every struck character has
+     `fall_hurt_gate` 50 (all 20 swing hits and the three uppercut runs: h002 to h013, h015 to h020, h022, h025, h026).
+     08, "The fall-hurt value after a standing start", lists what sets it, and a close hit is not there ("a blast
+     does not set it, a knock does not"). Does a close hit set it to the settings' value?
+     (b) **The state while chopping.** From the row after the press the chopper's `state` is `other` (h021, h023, h024,
+     h027, h028); the code shows firing, as for the launcher. Which word, and does it change before the hit?
+     (c) **Up or down in the frame of a swing's press.** h014, frame 1393: up and fire in the same frame; the aim stays
+     51200, the code moves it to 51712 as the launcher does in its charging (06; question 33). Does a press that fires
+     at once ignore the aim keys of its frame?
+     (d) **`hit_close` where no close hit can be.** h019, frame 2595: c2, standing, is marked hit while nobody swings (the
+     swinger is in after_shot; c0, hit before, tumbles nearby; c2 does not move). h025, frame 1163: c1, sliding and 120
+     px away from the uppercut, is marked hit in the frame its fall check makes it tumbling. What does the column
+     count there?
+     (e) **Water damping.** The 4h cases carry no `c<k>_water_damping`, so the code takes 52428 (53). The drownings show
+     another value (h004: 719341 to 560854, 51097 / 65536). Can the cases carry the key, as 2b does?
+
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
