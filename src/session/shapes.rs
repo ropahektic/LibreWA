@@ -15,6 +15,9 @@ const SLOPE_PARTS: i32 = 8;
 const BODY_WIDE: i32 = 9;
 const BITE: i32 = 6;
 
+/// How many beams there are to choose from. This is known before any session begins.
+pub const BEAM_COUNT: usize = BEAM_SLOPES.len();
+
 pub fn beam_pictures() -> Vec<Picture> {
     BEAM_SLOPES.into_iter().map(beam).collect()
 }

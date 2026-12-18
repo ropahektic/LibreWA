@@ -8,6 +8,7 @@ mod recording;
 mod shapes;
 
 pub use recording::Recording;
+pub use shapes::BEAM_COUNT;
 
 use crate::character::{Character, Facing};
 use crate::controls::{Controls, Orders, Selection, Situation, Weapon};

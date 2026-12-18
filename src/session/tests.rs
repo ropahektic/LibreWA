@@ -265,5 +265,6 @@ fn a_gun_is_full_again_once_its_use_is_over() {
 fn the_practice_map_has_shapes_for_beams_and_cuts() {
     let session = Session::begin(MapKind::Caves, 3);
     assert_eq!(session.world.rules.beam_pictures.len(), 5);
+    assert_eq!(super::BEAM_COUNT, 5, "known before a session begins");
     assert_eq!(session.world.rules.cut_pictures.len(), 8);
 }

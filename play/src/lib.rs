@@ -234,10 +234,11 @@ pub extern "C" fn set_strike_direction(to_the_left: bool) {
     });
 }
 
-/// How many shapes of beams there are to choose from.
+/// How many shapes of beams there are to choose from. The page asks before it starts a game, to fill its
+/// list, so this must not need one.
 #[no_mangle]
 pub extern "C" fn beam_shape_count() -> usize {
-    look_at_game(|game| game.session.world().rules.beam_pictures.len())
+    loam::session::BEAM_COUNT
 }
 
 #[no_mangle]
