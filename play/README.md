@@ -24,15 +24,23 @@ The page is for practice: the player always has the turn, and it never ends. So 
 that a turn of the game would end. They are in `src/session/` of the library, which stands around the
 simulation and decides what it is told in each frame. They are not rules of the simulation.
 
+- Every weapon and tool that is built is on offer, from the list on the right or with Tab. Next to each
+  stands "proven against cases" when its recorded cases are all exact, else "built, hardly tested".
+- There is no end of ammunition: a weapon can be used as often as wanted, and a gun is full again once
+  its use is over. The cases keep their own counts.
 - After a shot from the rope, the game takes the weapon away for the rest of the turn. The page lets the
-  player keep the launcher. Roping is the same in both: after letting go, fire sends out the rope again.
-- The next shot of the launcher, from the ground or from the rope, has to wait until everything has
-  settled and whoever is out of health has died.
+  player keep it. Roping is the same in both: after letting go, fire sends out the rope again.
+- The next use of any weapon but the rope has to wait until everything has settled and whoever is out
+  of health has died.
+- The panel shows only the settings the weapon in hand goes by: fuse, bounce, strike direction, beam
+  shape, herd size. A click on the map puts the target point down; with a strike in hand that is the
+  use. Beams and cuts use placeholder shapes, not drawn ones.
 
 ## Recordings
 
 "Copy recording" gives the session as text: the map and its seed, the start, the rope, the keys of every
-frame and the state at the end. Saved as a file, it can be played again:
+frame, every weapon picked and every setting (`throw`, `target`, `strike`, `beam`, `herd`) in the frame
+it was made, and the state at the end. Saved as a file, it can be played again:
 
     cargo run --release -- replay <file>
 
