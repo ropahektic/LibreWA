@@ -31,6 +31,9 @@ pub struct Interlude {
     pub has_displayed: bool,
     /// What the gravity is when nobody changes it. The world may still be under that of the latest turn.
     pub full_gravity: Fixed,
+    /// The latest turn used a weapon that ends the attack and hurt nobody, so the game will say so
+    /// first.
+    pub turn_message: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -88,6 +91,7 @@ impl Game {
             shot: None,
             is_skipping: false,
             is_picking: false,
+            has_attacked: interlude.turn_message,
             teams: teams.collect(),
             careers: careers.collect(),
             full_gravity: interlude.full_gravity,

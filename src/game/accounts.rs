@@ -13,7 +13,7 @@ use crate::unrecorded::{is_first_display, ACTIVE_FRAMES_AFTER_DISPLAY};
 use crate::world::{Loss, World};
 
 /// For so long everybody can read what the damage was. Nothing shortens it.
-const FRAMES_OF_MESSAGE: i32 = 100;
+pub(super) const FRAMES_OF_MESSAGE: i32 = 100;
 
 /// What was dealt with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,6 +184,11 @@ impl Accounts {
         self.were_there = are_there;
         let totals = self.totals(&self.shown_health, world);
         self.largest_total = self.largest_total.max(largest_of(&totals));
+    }
+
+    /// Whether anybody has lost health since the latest turn began.
+    pub fn has_losses(&self) -> bool {
+        self.worst_loss.is_some()
     }
 
     /// A new turn begins. What was lost in the one before does not count any more, and everybody can see

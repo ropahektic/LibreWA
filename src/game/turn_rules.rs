@@ -44,7 +44,7 @@ pub enum Sequel {
 /// tools that move the character and the pick leave the turn as it is; the jump-to ends it at once;
 /// everything that hurts ends it after a retreat, a weapon with several shots after the last one.
 /// `None` for a weapon that the list does not name.
-fn listed_sequel(weapon: Weapon) -> Option<Sequel> {
+pub fn listed_sequel(weapon: Weapon) -> Option<Sequel> {
     use Weapon as W;
     let sequel = match weapon {
         W::None | W::Rope | W::SpringRope | W::Glider | W::Thruster | W::PickCharacter => {

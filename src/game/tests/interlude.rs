@@ -36,6 +36,7 @@ fn interlude_of(game: &Game) -> Interlude {
         worst_loss: Some(TeamLoss { team: 1, points: 30 }),
         has_displayed: false,
         full_gravity: flow.full_gravity,
+        turn_message: flow.has_attacked,
     }
 }
 

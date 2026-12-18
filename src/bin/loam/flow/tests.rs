@@ -89,6 +89,7 @@ fn case_of(rows: usize, changes: &[(usize, &str)]) -> Case {
         worst_loss: None,
         has_displayed: true,
         full_gravity: Fixed::from_units(15728),
+        turn_message: false,
     };
     Case {
         columns,

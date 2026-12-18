@@ -5,7 +5,7 @@
 
 use super::{parse_number, Settings};
 use crate::columns::weapon_named;
-use loam::game::{CharacterPast, Interlude, TeamLoss, TeamPast, FRAMES_PER_SECOND};
+use loam::game::{listed_sequel, CharacterPast, Interlude, TeamLoss, TeamPast, FRAMES_PER_SECOND};
 use loam::{Fixed, OtherWeapon, Selection, Sequel, TurnRules, Weapon};
 
 /// A run that shows how the game goes from the end of one turn to the end of the next.
@@ -142,7 +142,7 @@ impl Settings<'_> {
     }
 
     /// The case gives the length of the only retreat of its run, but not which weapon brings it. So every
-    /// weapon that could be the one has this entry.
+    /// weapon that could be the one has this entry: all but those that leave the turn as it is (10).
     fn sequels(&self, weapons: &Arsenal) -> Result<Vec<(Weapon, Sequel)>, String> {
         let sequel = match self.number("retreat_frames")? {
             ..=0 => return Ok(Vec::new()),
@@ -150,7 +150,8 @@ impl Settings<'_> {
             at_least => Sequel::Retreat { at_least },
         };
         let of_run = weapons.0.iter().map(|(_, selection)| selection.weapon);
-        Ok(of_run.filter(|weapon| *weapon != Weapon::Rope).map(|weapon| (weapon, sequel)).collect())
+        let may_end_attack = |weapon: &Weapon| listed_sequel(*weapon) != Some(Sequel::TurnGoesOn);
+        Ok(of_run.filter(may_end_attack).map(|weapon| (weapon, sequel)).collect())
     }
 
     fn interlude(&self, characters: usize, weapons: &Arsenal) -> Result<Interlude, String> {
@@ -171,6 +172,8 @@ impl Settings<'_> {
             worst_loss: worst_loss.transpose()?,
             has_displayed: self.number("first_display_done")? != 0,
             full_gravity: Fixed::from_units(self.number("gravity_full")?),
+            // Not in the files before 2026-12-18.
+            turn_message: self.number_or("turn_message", 0)? != 0,
         })
     }
 

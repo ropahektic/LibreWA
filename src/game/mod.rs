@@ -24,11 +24,11 @@ use crate::unrecorded::{is_key, SELECTS_COUNT_IN_RETREAT};
 use crate::weapon_record::ThrowSettings;
 use crate::world::{World, FRAMES_TO_SETTLE};
 pub use accounts::TeamLoss;
-use accounts::{Accounts, Work};
+use accounts::{Accounts, Work, FRAMES_OF_MESSAGE};
 pub use interlude::{CharacterPast, Interlude, TeamPast};
 use order::SideOrder;
 use pick::begins_picking;
-pub use turn_rules::{Sequel, TurnRules, FRAMES_PER_SECOND};
+pub use turn_rules::{listed_sequel, Sequel, TurnRules, FRAMES_PER_SECOND};
 
 /// How long the world takes to settle after the end of a turn in which nothing moves any more.
 const FRAMES_AFTER_TURN: i32 = 100;
@@ -187,6 +187,9 @@ struct Flow {
     is_skipping: bool,
     /// The team may go on from one of its characters to the next.
     is_picking: bool,
+    /// The team in play has used a weapon that ends the attack. If nobody loses health in the whole
+    /// turn, the game says so before the next one (09, part 4, question 128).
+    has_attacked: bool,
     accounts: Accounts,
     order: SideOrder,
     /// By the number of the team.
@@ -220,6 +223,7 @@ impl Game {
             shot: None,
             is_skipping: false,
             is_picking: false,
+            has_attacked: false,
             teams: vec![Team::default(); teams],
             careers: world.characters().map(begin_career).collect(),
             full_gravity: world.rules.gravity,
@@ -448,6 +452,7 @@ impl Flow {
         self.is_skipping |= used.is_none() && self.begins_to_skip(world, input);
         // After a tool that leaves the turn as it is, the clock runs on at once.
         let ends_attack = used.is_some_and(|used| used.sequel != Sequel::TurnGoesOn);
+        self.has_attacked |= ends_attack;
         self.run_clocks(world, ends_attack);
         if self.phase.is_turn() {
             if has_skipped || self.loses_turn(world, ends_attack) {
@@ -699,14 +704,20 @@ impl Flow {
         self.accounts.are_open(world) && !self.is_busy(world) && !is_on_rope
     }
 
-    /// The damage and the deaths come first. Then one still frame belongs to the sick and the next one to
-    /// the new turn, unless the sickness has left something to show.
+    /// The damage and the deaths come first. Then the next turn's sequence, one step per still frame: the
+    /// message about an attack that hurt nobody, if it comes; the sick; and the new turn, unless the
+    /// sickness has left something to show.
     fn go_on_between_turns(&mut self, world: &mut World, orders: &mut [Orders]) {
         if self.settle_next(world) != Work::Nothing {
             return;
         }
         if self.is_decided(world) {
             self.phase = Phase::GameOver;
+        } else if std::mem::take(&mut self.has_attacked) && !self.accounts.has_losses() {
+            // Doubled damage ends at the first step of the sequence.
+            world.rules.damage_factor = 1;
+            world.hold_for(FRAMES_OF_MESSAGE);
+            world.random.skip(1, world.frame);
         } else if !self.next_turn_is_due {
             self.next_turn_is_due = true;
             // Halved gravity stays even now.
@@ -741,7 +752,7 @@ impl Flow {
         self.teams[team].marks = Marks::default();
         self.order.note_turn(self.rules.side_of(team), team);
         self.accounts.begin_turn();
-        self.next_turn_is_due = false;
+        (self.next_turn_is_due, self.has_attacked) = (false, false);
         self.clock = self.rules.turn_time;
         self.phase = Phase::StartWait { frames_left: self.rules.start_wait };
 

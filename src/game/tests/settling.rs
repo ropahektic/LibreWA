@@ -104,6 +104,19 @@ fn the_shown_health_moves_a_tenth_of_the_way_from_the_frame_after_the_display() 
 }
 
 #[test]
+fn an_attack_that_hurts_nobody_brings_a_message_before_the_next_turn() {
+    let frames_to_next_wait = |game: Game| {
+        let ended = until(game, is_between_turns);
+        let random = ended.world().random;
+        let (frames, next) = frames_until(ended, is_next_wait);
+        (frames, next.world().random != random)
+    };
+    let (attacked, drawn) = frames_to_next_wait(in_retreat(in_later_turn(&[0, 1])));
+    let (skipped, not_drawn) = frames_to_next_wait(in_later_turn(&[0, 1]).advance(&SKIP));
+    assert_eq!((attacked - skipped, drawn, not_drawn), (100, true, false));
+}
+
+#[test]
 fn after_the_turn_comes_the_damage_then_one_death_after_the_other_and_then_the_next_turn() {
     let mut game = in_later_turn(&[0, 1, 1, 1]);
     hurt(&mut game, 1, 100);
