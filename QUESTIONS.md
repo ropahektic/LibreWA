@@ -241,20 +241,9 @@ is answered:
      aims the next rope shot along the rope; on the spring rope the runs keep `shot_dir` 0 (m023, m024, m027). The code
      takes the angle 0 of rope_fall and leaves the shot alone.
 
-156. **The dropped charge's cases** (4f, message 2026-12-17-18). Apart from `rng`, z002, z003 and z004 are exact in step.
-     (a) **What a dropped weapon draws.** The code takes 06's launcher draws: one at the fire press and one when the
-     body is made from the ground. In the runs a drop draws neither. From the ground (z003, z004) the press frame and
-     the frame the body is made have 0 draws, then 2 in each frame it moves. From the rope (z001, z002) the drop frame
-     has 2 (the body's first behaviour step), where the code has 3. Blocks B and P do not say. Is it "no draw at the
-     press or at the making, for dropped weapons", or for every Block B body? The thrown big bouncer has the
-     same (z005, frame 34495: 2 draws, the code 3), which points to every Block B body.
-     (b) **A dropped body and the character that dropped it from the rope.** z001, frame 8380: the charge starts 3.5 px
-     from its dropper on the rope. The dropper is earlier in the movement order, swings away, and the charge's sweep
-     then meets it where it now is (06: "the character at the position it has at that moment"). The code bounces off
-     its left face; the run flies on untouched. Is the dropper not tested by its own new body, or for how long?
-     The trap has the same point (4g, v005, frame 19895): dropped from the rope, it meets its dropper in its first
-     step and bounces back down; the run flies on. Later in the same runs traps do meet characters, so 10's "it
-     meets land and characters" holds otherwise.
+156. (a), (b): answered, see below. Still open from (b): **the trap dropped from the rope** (4g, v005, frame 19895)
+     meets its dropper in its first step and bounces back down, where the run flies on. 10's list of bodies that
+     pass through characters on a rope does not name the trap, so the code still lets it meet them.
 
 157. **The close-hit cases** (4h, message 2026-12-17-19). The hits themselves are right in every run (`hit_close`,
      push, damage, state). (a), (b) and (e) are answered by the specs of 2026-12-18; 24 of 28 runs are exact now.
@@ -270,29 +259,46 @@ is answered:
      px away from the uppercut, is marked hit in the frame its fall check makes it tumbling. What does the column
      count there?
 
-158. **More Block P cases** (4f again, message 2026-12-17-20).
-     (a) **The fuse setting.** The 4f files have no `c<k>_fuse_setting` and no `c<k>_bounce_high`, which the README
-     says come as in 4a. The small splitter takes its fuse from the setting: z009 starts with 2000, z011 to z013 with
-     3000; without the column the code takes 1000. Can the files carry the two columns?
-     (b), (c): answered, see below.
-     (d) **The small splitter's damage.** z009, frame 12744: c1 stands 8 px beside the lying splitter (D 18, S 0)
-     and loses 16; the code takes 14. The pieces go nowhere near it.
-     (e) **Pieces that go off at once** (z011 to z013, the last frame). The code now makes them go off there, as
-     10 says, but the damage and the push differ (z011: c0 loses 73, the code 86). These runs have no `q<i>_`
-     columns, so the pieces' starts are drawn; the draw count of a body lying still is the open point of 10. In
-     z009 and z010 (both bodies lying still) the generator after the blast frame is exact with the blast's 3 draws
-     and 2 per piece in its first behaviour step. So 3 draws seems right; can a run like z011 carry where its
-     pieces start, or the pieces' blasts?
+158. Answered, see below.
+
+164. **The character draws of 08** (4f, message 2026-12-18-18). Built as 08 says, with two readings of my own; with
+     them 9 of 13 runs are exact, and the other four differ only at the open points that the message names.
+     (a) **The state that the look part goes by.** 08 says "the state it has after its flight". The runs show the
+     state at the start of the behaviour step instead, after the keys and the blasts of the frame: in a blast frame
+     the struck character already shows `other` and its look wait does not count down (z001 frame 8629, z002, z005,
+     z006, z008); in the frame of a fire press that starts `charging` the look is `other` (z013 frame 3920). The
+     code goes by that state.
+     (b) **A state without standing looks shows `other` at once.** A character that starts to walk in its behaviour
+     step (z007 frame 50189, z010, z011, z012, z013), that falls from stop_pause (z007 frame 50231) or that starts
+     dying after the steps (z012 frame 12462, z013 frame 4343) shows `other` on the row of that frame. 08 says this
+     only for the opposite case (a walk that ends shows the standing look at once). The code applies 08's step 1
+     again after the behaviour step and after the turn events. Is that the rule?
+     (c) **The urn and characters on a rope.** 10 names the bouncer, the splitters, the big bouncer and the dropped
+     charge as passing through them, and leaves the urn open. The code lets the urn pass, as the dropped charge
+     whose record it shares. No case has it.
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
 
+By 07, 08 and 10 as written on 2026-12-18 (message 2026-12-18-18):
+
+- 156a, **what starting a body draws**: 10, "The draws of starting a body". One at the press and one at the making for a
+  charged throw from the ground; none for a drop, and none for a throw from the rope, whose body takes its first
+  behaviour step in that frame.
+- 156b, **the dropper on the rope**: 10, "Which characters a body meets". The bouncing bodies pass through anybody in
+  rope, rope_fall or spring_rope; the launcher, the lobber and pieces meet them.
+- 158a, **the fuse setting**: the files now carry `c<k>_fuse_setting` and `c<k>_bounce_high`.
+- 158c, **which small splitter**: both records, chosen by the header key `strong_splitter` (D 20 and 5 pieces, or D 18
+  and 4).
+- 158d, **the small splitter's damage**: its D is 20 in the stronger record.
+- 158e, **pieces that go off at once**: 10, "Pieces", step 4. A piece that overlaps land or a character goes off at its
+  start before the next piece's draws, and still takes its number. The hit draws use `hit_draw_share` (07).
+
 By 10, as corrected on 2026-12-18 (message 2026-12-18-05):
 
 - 158b, **`p_resting` -1**: the resting mark at the start when `body_rest_start` is -1. Such a body gets gravity
   even where it lies, until it first comes to rest. Built; 4f step goes from 5337 to 5373 exact frames.
-- 158c, **which small splitter**: the cases' one, 5 / 30 / 30 / 0 / 45, named `small_splitter`.
 
 By 10, Block M, as corrected on 2026-12-18 (message 2026-12-18-04):
 
