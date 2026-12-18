@@ -15,7 +15,7 @@ const FLOW: [&str; 5] =
     ["phase", "turn_clock", "retreat_clock", "start_wait_clock", "char_on_turn"];
 
 /// All the other columns that the flow of the turn decides.
-const REST_OF_TURN: [&str; 18] = [
+const REST_OF_TURN: [&str; 16] = [
     "start_wait_on",
     "activity",
     "bar_order",
@@ -29,8 +29,6 @@ const REST_OF_TURN: [&str; 18] = [
     "weapon_in_use",
     "weapons_on",
     "input_lock",
-    "in_select",
-    "in_select_late",
     "in_pause",
     "in_turn_end",
     "in_die",

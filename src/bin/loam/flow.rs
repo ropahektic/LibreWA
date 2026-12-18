@@ -33,6 +33,9 @@ pub fn play(case: &Case) -> Result<Played, String> {
     for (index, values) in case.rows.iter().enumerate() {
         let whole_row = Row { columns: &case.columns, values, prefix: "" };
         game.set_wind(whole_row.fixed("wind")?);
+        for (number, row) in character_rows(case, values).enumerate() {
+            game.set_throw_settings(number, row.throw_settings()?);
+        }
         let player = game.player().map(|number| (number, game.world().character(number).team));
         let (input, strokes) = input_of_frame(case, &turns.weapons, values, player)?;
         if input.selection.is_some_and(|selection| selection.weapon == Weapon::Other) {

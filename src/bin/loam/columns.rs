@@ -6,6 +6,7 @@ use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
 use loam::digger::Digging;
 use loam::other_weapon::AimPauses;
+use loam::session::arsenal;
 use loam::thruster::Thruster;
 use loam::twin_gun::{firing_part, FiringPart};
 use loam::walking::Walk;
@@ -31,7 +32,7 @@ const FIRING_WORDS: [(FiringPart, &str); 2] =
     [(FiringPart::Wait, "gun_wait"), (FiringPart::Fire, "gun_fire")];
 
 /// Thrown weapons have their names in their records.
-const WEAPON_WORDS: [(Weapon, &str); 11] = [
+const WEAPON_WORDS: [(Weapon, &str); 12] = [
     (Weapon::None, "none"),
     (Weapon::Rope, "rope"),
     (Weapon::JumpWeapon, "jump_weapon"),
@@ -43,6 +44,7 @@ const WEAPON_WORDS: [(Weapon, &str); 11] = [
     (Weapon::Chop, "chop"),
     (Weapon::Uppercut, "uppercut"),
     (Weapon::Trap, "trap"),
+    (Weapon::PickCharacter, "pick"),
 ];
 
 /// The columns of a character that a case gives, by their plain names: its input, and what the turn
@@ -555,14 +557,22 @@ fn shown_clock(character: &Character) -> (&'static str, i32) {
 
 /// The weapon of this name, if it is one that has a name of its own.
 pub fn weapon_named(word: &str) -> Option<Weapon> {
-    find_by_word(&WEAPON_WORDS, word).or_else(|| WeaponRecord::named(word).map(Weapon::Thrown))
+    let named = find_by_word(&WEAPON_WORDS, word);
+    named.or_else(|| WeaponRecord::named(word).map(Weapon::Thrown)).or_else(|| arsenal::named(word))
 }
 
+/// Every weapon that 10 describes is written by its word; the others are `other`.
 pub fn word_for_weapon(weapon: Weapon) -> &'static str {
     match weapon {
         Weapon::Thrown(record) => record.name,
-        _ => word_for(&WEAPON_WORDS, weapon),
+        _ => find_by_meaning(&WEAPON_WORDS, weapon)
+            .or_else(|| arsenal::name_of(weapon))
+            .unwrap_or("other"),
     }
+}
+
+fn find_by_meaning<T: PartialEq>(words: &[(T, &'static str)], wanted: T) -> Option<&'static str> {
+    words.iter().find(|(meaning, _)| *meaning == wanted).map(|(_, word)| *word)
 }
 
 fn find_by_word<T: Copy>(words: &[(T, &str)], wanted: &str) -> Option<T> {

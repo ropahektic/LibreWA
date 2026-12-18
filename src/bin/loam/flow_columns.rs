@@ -30,12 +30,18 @@ const INPUTS: [&str; 13] = [
     "in_idle_restart",
 ];
 
+/// Columns that are taken from the case as they are. What a character has set its thrown weapons to:
+/// the keys for it are not columns yet, so the case gives the settings themselves (10, "Columns the
+/// cases need"). And the selects that reach a character: the select itself is told by
+/// `in_select_team` and `in_select_weapon`, and its result, the weapon, is compared (05).
+const GIVEN: [&str; 4] = ["fuse_setting", "bounce_high", "in_select", "in_select_late"];
+
 /// The input that belongs to no character.
 const INPUTS_OF_ALL: [&str; 6] =
     ["wind", "in_select_team", "in_select_weapon", "in_skip", "in_surrender", "in_damage_message"];
 
 /// What the turn does to a character during the frame of the row.
-const EVENTS: [&str; 5] = ["in_select", "in_select_late", "in_pause", "in_turn_end", "in_die"];
+const EVENTS: [&str; 3] = ["in_pause", "in_turn_end", "in_die"];
 
 /// Where the value of a column comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,7 +69,7 @@ pub fn columns_of(case: &Case) -> Vec<Column<'_>> {
             None => (None, column),
         };
         let inputs = if owner.is_some() { &INPUTS[..] } else { &INPUTS_OF_ALL[..] };
-        let source = if inputs.contains(&name) {
+        let source = if inputs.contains(&name) || (owner.is_some() && GIVEN.contains(&name)) {
             Source::Case
         } else if owner.is_some() && EVENTS.contains(&name) {
             Source::Events
@@ -194,9 +200,6 @@ impl Start<'_> {
 pub fn value_of_event(column: &Column, orders: &[Orders]) -> String {
     let situation = &orders[column.owner.unwrap_or(0)].situation;
     let count: i32 = match column.name {
-        "in_select" => situation.selection.is_some().into(),
-        // Every turn starts with a select of the game's own.
-        "in_select_late" => situation.turn_starts.is_some().into(),
         "in_pause" => situation.turn_pauses.into(),
         "in_turn_end" => situation.turn_ends.into(),
         _ => situation.starts_dying.into(),

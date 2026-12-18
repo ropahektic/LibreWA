@@ -129,14 +129,13 @@ fn a_turn_is_played_from_the_first_row_and_the_input_alone() {
 
     let flow = "phase turn_clock start_wait_on start_wait_clock char_on_turn";
     let player = "c1_has_turn c1_weapons_on c1_weapon c1_weapon_raised c1_idle_count";
-    let selects = "c1_in_select c1_in_select_late";
     // The world is still in the frame of row 1. That does the first step of the next turn, and the next
     // frame starts it, with a weapon that the game selects.
     assert_eq!(shown(1, "activity phase"), "1 between");
     assert_eq!(shown(2, flow), "between 220 0 0 -1");
-    assert_eq!((shown(2, player), shown(2, selects)), ("0 0 none 0 0".into(), "0 1".into()));
+    assert_eq!(shown(2, player), "0 0 none 0 0");
     assert_eq!(shown(3, flow), "start_wait 2000 1 1000 1");
-    assert_eq!((shown(3, player), shown(3, selects)), ("1 1 launcher 1 0".into(), "0 0".into()));
+    assert_eq!(shown(3, player), "1 1 launcher 1 0");
     assert_eq!(shown(10, flow), "start_wait 2000 1 860 1");
     assert_eq!(shown(10, player), "1 1 launcher 1 7");
 

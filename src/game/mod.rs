@@ -21,6 +21,7 @@ use crate::character::{Character, State};
 use crate::controls::{Controls, Orders, Selection, Situation, TurnStart, Weapon};
 use crate::fixed::Fixed;
 use crate::unrecorded::{is_key, SELECTS_COUNT_IN_RETREAT};
+use crate::weapon_record::ThrowSettings;
 use crate::world::{World, FRAMES_TO_SETTLE};
 pub use accounts::TeamLoss;
 use accounts::{Accounts, Work};
@@ -310,6 +311,12 @@ impl Game {
     /// game keeps count of what a team has; without any word each player gets its last weapon back.
     pub fn set_usable_weapons(&mut self, team: usize, weapons: Vec<Selection>) {
         self.flow.teams[team].usable_weapons = Some(weapons);
+    }
+
+    /// What a character's thrown weapons are set to. The player sets it with keys that no column shows
+    /// yet, so whoever runs the game brings it.
+    pub fn set_throw_settings(&mut self, number: usize, settings: ThrowSettings) {
+        self.world.character_mut(number).throw_settings = settings;
     }
 
     /// Makes a character sick, so that it loses so much health before each turn, or well again with 0.
