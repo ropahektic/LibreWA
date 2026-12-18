@@ -52,6 +52,7 @@ impl<'a> Settings<'a> {
             rope: self.rope_rules()?,
             thruster: self.thruster_rules()?,
             glider_wind_share: self.number_or("glider_wind_share", standard.glider_wind_share)?,
+            bodies_start_unsettled: self.number_or("body_rest_start", 0)? < 0,
             ..standard
         })
     }

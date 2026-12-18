@@ -47,6 +47,9 @@ pub struct Projectile {
     pub floor_bounce: Fixed,
     /// Lies still: flight can be skipped until it is time to look at the world again.
     pub resting: bool,
+    /// Has not come to rest since it was made, under the setting that marks new bodies so (the resting
+    /// mark -1). Gravity pulls it even where it lies.
+    pub unsettled: bool,
     /// It goes off in this frame.
     pub spent: bool,
     /// Its place in the movement order, from 1 on.
@@ -91,6 +94,7 @@ impl Projectile {
             rest_left: record.rest_time,
             floor_bounce: record.floor_bounce(settings),
             resting: false,
+            unsettled: false,
             spent: false,
             place_in_order: 0,
             contacts: 0,
@@ -156,6 +160,7 @@ impl Projectile {
         }
         self.velocity = self.velocity.limited_to(rules.speed_cap);
         self.resting = !self.in_water && self.lies_still(obstacles, scene);
+        self.unsettled &= !self.resting;
         self.walk_on(obstacles, scene, random);
         if let Some(steering) = &mut self.steering {
             let scale = rules.seek_scale;
@@ -193,7 +198,8 @@ impl Projectile {
     }
 
     fn fall(&mut self, obstacles: &[Vector], scene: &Scene) {
-        if !self.lies_still(obstacles, scene) {
+        // The move's contact deals with an unsettled body that lies on something.
+        if self.unsettled || !self.lies_still(obstacles, scene) {
             self.velocity.y += scene.rules.gravity.fraction_of(self.record.gravity_share, 100);
         }
     }

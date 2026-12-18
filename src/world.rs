@@ -387,7 +387,12 @@ impl World {
         match shot {
             Shot::Body(projectile) => {
                 self.start_herd(shooter, projectile.record);
-                self.bodies.add_projectile(Projectile { owner: Some(shooter), ..projectile });
+                let unsettled = self.rules.bodies_start_unsettled;
+                self.bodies.add_projectile(Projectile {
+                    owner: Some(shooter),
+                    unsettled,
+                    ..projectile
+                });
             }
             Shot::Trap { position, velocity } => {
                 self.bodies.add_trap(Trap::dropped(position, velocity, self.frame));
@@ -548,7 +553,8 @@ impl World {
                     for piece in pieces.scatter(position, velocity, &mut self.random, self.frame) {
                         // Its behaviour step in this frame is still to come, and then it goes off.
                         let spent = piece.touches_at_start(&characters, &self.land);
-                        self.bodies.add_piece(Projectile { spent, ..piece });
+                        let unsettled = self.rules.bodies_start_unsettled;
+                        self.bodies.add_piece(Projectile { spent, unsettled, ..piece });
                     }
                 }
                 if let Some(flame) = record.flame {

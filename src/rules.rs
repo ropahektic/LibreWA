@@ -63,6 +63,9 @@ pub struct Rules {
     pub fire: FireRules,
     /// How hard seekers are pulled toward their target. At 0 they are not.
     pub seek_scale: i32,
+    /// New bodies start unsettled: not resting, and pulled down even where they lie, until they first
+    /// come to rest (10, Block P, "The resting mark at the start: -1").
+    pub bodies_start_unsettled: bool,
 }
 
 /// The settings of the rope.
@@ -145,6 +148,7 @@ impl Default for Rules {
             rope: RopeRules::default(),
             fire: FireRules::default(),
             seek_scale: 0,
+            bodies_start_unsettled: false,
         }
     }
 }

@@ -35,6 +35,33 @@ fn flown(position: Vector, velocity: Vector, rules: &Rules) -> Projectile {
 }
 
 #[test]
+fn an_unsettled_body_is_pulled_down_where_it_lies_until_it_first_rests() {
+    let land = flat_floor();
+    let scene = Scene { kegs: &[], boxes: &[], frame: 1, land: &land, rules: &Rules::default() };
+    let lying =
+        Projectile::launch(BOUNCER, LOW, Vector::ZERO.offset_pixels(500, 174), Vector::ZERO);
+    assert!(lying.lies_still(&[], &scene), "the test needs a body on the floor");
+    let after_pass = |unsettled| {
+        let mut body = Projectile { unsettled, ..lying.clone() };
+        fly(&mut body, &[], &land, &Rules::default());
+        body
+    };
+    let settled = after_pass(false);
+    assert_eq!((settled.contacts, settled.resting), (0, true));
+    // Gravity comes, and once it carries the body into the floor the contact takes it away again.
+    let mut unsettled = after_pass(true);
+    assert!(unsettled.velocity.y > Fixed::ZERO && unsettled.unsettled && !unsettled.resting);
+    for _ in 0..100 {
+        if unsettled.resting {
+            break;
+        }
+        fly(&mut unsettled, &[], &land, &Rules::default());
+    }
+    assert!(unsettled.resting && !unsettled.unsettled);
+    assert_eq!(unsettled.position.y.pixel(), lying.position.y.pixel());
+}
+
+#[test]
 fn a_piece_made_against_a_character_or_in_land_never_flies() {
     let piece = launch(Vector::ZERO.offset_pixels(500, 100), Vector::ZERO);
     let air = Land::empty(1000, 400);

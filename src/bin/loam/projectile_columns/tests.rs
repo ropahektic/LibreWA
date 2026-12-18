@@ -24,6 +24,13 @@ fn a_row_tells_all_about_a_bouncer() {
 }
 
 #[test]
+fn a_body_that_has_not_rested_yet_has_the_resting_mark_minus_one() {
+    let row = "p_on 1 p_x 100 p_y 200 p_vx 0 p_vy 0 p_in_water 0 p_fuse 1980 p_kind bouncer \
+        p_floor_bounce 19660 p_resting -1 p_list_index 7";
+    assert_eq!(read_and_shown(row), Ok(row.to_string()));
+}
+
+#[test]
 fn without_a_projectile_there_is_no_kind_and_the_rest_is_zero() {
     let row = "p_on 0 p_x 0 p_fuse 0 p_kind none p_floor_bounce 0 p_resting 0 p_list_index 0";
     assert_eq!(read_and_shown(row), Ok(row.to_string()));

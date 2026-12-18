@@ -26,6 +26,7 @@ impl Row<'_> {
             rest_left: self.number_or("p_rest", record.rest_time)?,
             floor_bounce: Fixed::from_units(self.number_or("p_floor_bounce", 0)?),
             resting: self.number_or("p_resting", 0)? > 0,
+            unsettled: self.number_or("p_resting", 0)? < 0,
             // A spent projectile does not live to see the next row.
             spent: false,
             place_in_order: self.projectile_place()?.unwrap_or(0),
@@ -111,7 +112,7 @@ pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str)
         "p_in_water" => shown(|projectile| projectile.in_water.into()),
         "p_fuse" => shown(|projectile| projectile.fuse),
         "p_floor_bounce" => shown(|projectile| projectile.floor_bounce.units()),
-        "p_resting" => shown(|projectile| projectile.resting.into()),
+        "p_resting" => shown(resting_mark),
         "p_list_index" => shown(|projectile| projectile.place_in_order),
         "p_rest" => shown(|projectile| projectile.rest_left),
         "rng" => return Some(world.random.latest().to_string()),
@@ -129,6 +130,15 @@ pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str)
         _ => return None,
     };
     Some(number.to_string())
+}
+
+/// The resting mark as the game keeps it: -1 for a body that has not come to rest since it was made.
+pub fn resting_mark(projectile: &Projectile) -> i32 {
+    if projectile.unsettled {
+        -1
+    } else {
+        projectile.resting.into()
+    }
 }
 
 /// The value of a column of the arrow, or `None` if the column is not one of its own and no arrow is there
