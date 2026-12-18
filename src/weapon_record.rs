@@ -5,6 +5,7 @@
 
 use crate::aim::GroundAim;
 use crate::fixed::Fixed;
+use crate::flame::{self, FlameRecord};
 use crate::pieces::{self, Pieces};
 
 /// All shares are in percent, all times in milliseconds.
@@ -37,6 +38,10 @@ pub struct WeaponRecord {
     pub height_offset: i32,
     /// What its blast throws out.
     pub pieces: Option<&'static Pieces>,
+    /// How hard chance pushes it about in each frame of its flight, in percent.
+    pub sway: i32,
+    /// What it sets burning where it goes off.
+    pub flame: Option<&'static FlameRecord>,
 }
 
 /// What the fire key does with it on the ground.
@@ -67,6 +72,11 @@ pub struct Bounce {
     pub wall: i32,
     /// Of the world's friction. At 0 a floor stops all speed along it.
     pub friction_share: i32,
+    /// The chance, in percent, that a floor turns it round and sends it off to the side.
+    pub sideways_turn: i32,
+    /// So many times it may come down on something; the last one sets it off. While it may still come
+    /// down, it also goes off as soon as it lies still.
+    pub landings: Option<i32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +125,8 @@ pub const LAUNCHER: &WeaponRecord = &WeaponRecord {
     strength: 100,
     height_offset: 0,
     pieces: None,
+    sway: 0,
+    flame: None,
 };
 
 pub const BOUNCER: &WeaponRecord = &WeaponRecord {
@@ -133,6 +145,8 @@ pub const BOUNCER: &WeaponRecord = &WeaponRecord {
     strength: 100,
     height_offset: 10,
     pieces: None,
+    sway: 0,
+    flame: None,
 };
 
 pub const SPLITTER_5: &WeaponRecord = &WeaponRecord {
@@ -171,6 +185,8 @@ pub const DROPPED_CHARGE: &WeaponRecord = &WeaponRecord {
         floor: FloorBounce::Always(30),
         wall: 60,
         friction_share: 0,
+        sideways_turn: 0,
+        landings: None,
     }),
     fuse: Fuse::Always(5000),
     damage: 75,
@@ -192,13 +208,105 @@ pub const LOBBER: &WeaponRecord = &WeaponRecord {
     ..*LAUNCHER
 };
 
+/// Thrown as the bouncer, it flies as the launcher's shot.
+pub const FIRE_BOTTLE: &WeaponRecord = &WeaponRecord {
+    name: "fire_bottle",
+    on_contact: OnContact::GoesOff,
+    fuse: Fuse::Always(9000),
+    damage: 15,
+    strength: 75,
+    height_offset: 0,
+    flame: Some(flame::OF_FIRE_BOTTLE),
+    ..*BOUNCER
+};
+
 /// Every thrown weapon there is.
-pub const THROWN_WEAPONS: [&WeaponRecord; 8] =
-    [LAUNCHER, BOUNCER, SPLITTER_5, SPLITTER_4, BIG_BOUNCER, DROPPED_CHARGE, URN, LOBBER];
+pub const THROWN_WEAPONS: [&WeaponRecord; 9] = [
+    LAUNCHER,
+    BOUNCER,
+    SPLITTER_5,
+    SPLITTER_4,
+    BIG_BOUNCER,
+    DROPPED_CHARGE,
+    URN,
+    LOBBER,
+    FIRE_BOTTLE,
+];
+
+/// What the strikes drop. They fly as the launcher's shot, but without wind.
+pub const BOMB_DROP: &WeaponRecord = &WeaponRecord {
+    name: "bomb_drop",
+    wind_share: 0,
+    damage: 30,
+    strength: 115,
+    height_offset: 50,
+    ..*LAUNCHER
+};
+
+pub const FIRE_DROP: &WeaponRecord = &WeaponRecord {
+    name: "fire_drop",
+    fuse: Fuse::Always(500),
+    damage: 15,
+    strength: 40,
+    height_offset: 0,
+    flame: Some(flame::OF_FIRE_STRIKE),
+    ..*BOMB_DROP
+};
+
+/// It sways in the wind as it falls.
+pub const LETTER_DROP: &WeaponRecord = &WeaponRecord {
+    name: "letter_drop",
+    wind_share: 70,
+    air_keep: 90,
+    fuse: Fuse::Always(20000),
+    damage: 50,
+    strength: 100,
+    height_offset: 0,
+    sway: 100,
+    ..*LAUNCHER
+};
+
+/// It bounces off the land a few times, and now and then to the side.
+pub const BOUNCING_DROP: &WeaponRecord = &WeaponRecord {
+    name: "bouncing_drop",
+    on_contact: OnContact::Bounces(Bounce {
+        floor: FloorBounce::Always(70),
+        friction_share: 30,
+        sideways_turn: 50,
+        landings: Some(5),
+        ..BOUNCE
+    }),
+    damage: 30,
+    strength: 100,
+    height_offset: 0,
+    ..*BOMB_DROP
+};
+
+pub const FLOCK_DROP: &WeaponRecord = &WeaponRecord {
+    name: "flock_drop",
+    on_contact: OnContact::Bounces(Bounce {
+        floor: FloorBounce::Always(50),
+        friction_share: 30,
+        sideways_turn: 50,
+        landings: Some(2),
+        ..BOUNCE
+    }),
+    damage: 50,
+    ..*BOUNCING_DROP
+};
+
+/// As most bodies bounce. The floor is only a stand-in.
+const BOUNCE: Bounce = Bounce {
+    floor: FloorBounce::Always(0),
+    wall: 60,
+    friction_share: 100,
+    sideways_turn: 0,
+    landings: None,
+};
 
 /// As most bodies do, which only differ in what floors give back.
 const fn bounces(floor: FloorBounce) -> OnContact {
-    OnContact::Bounces(Bounce { floor, wall: 60, friction_share: 100 })
+    OnContact::Bounces(Bounce { floor, ..BOUNCE })
 }
 
 impl WeaponRecord {
@@ -226,6 +334,14 @@ impl WeaponRecord {
             FloorBounce::Setting { high, .. } if settings.bounces_high => high,
             FloorBounce::Setting { low, .. } => low,
         })
+    }
+
+    /// How often it may come down on something, for one that counts.
+    pub fn landings(&self) -> Option<i32> {
+        match self.on_contact {
+            OnContact::Bounces(bounce) => bounce.landings,
+            OnContact::GoesOff => None,
+        }
     }
 
     /// How many whole pixels below the body its blast is.
@@ -295,6 +411,7 @@ mod tests {
             ("dropped_charge", 18),
             ("urn", 18),
             ("lobber", 0),
+            ("fire_bottle", 0),
         ];
         assert_eq!(depths, expected);
     }

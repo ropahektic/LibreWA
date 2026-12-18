@@ -4,6 +4,7 @@
 
 use crate::aim::GroundAim;
 use crate::fixed::Fixed;
+use crate::flame::FireRules;
 use crate::picture::{Cut, Picture};
 use crate::thruster::ThrusterRules;
 
@@ -55,6 +56,7 @@ pub struct Rules {
     pub map_left: Fixed,
     pub map_right: Fixed,
     pub rope: RopeRules,
+    pub fire: FireRules,
 }
 
 /// The settings of the rope.
@@ -133,6 +135,7 @@ impl Default for Rules {
             map_left: Fixed::from_pixels(-16384),
             map_right: Fixed::from_pixels(16384),
             rope: RopeRules::default(),
+            fire: FireRules::default(),
         }
     }
 }

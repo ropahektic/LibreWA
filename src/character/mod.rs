@@ -128,6 +128,8 @@ pub struct Character {
     pub target: Option<Vector>,
     /// The picture of the beam that the player has turned it to.
     pub beam_picture: usize,
+    /// The way that the plane of a strike will fly, as the player has put it down with the target.
+    pub strike_direction: Facing,
     /// How far a jump to another place has got, up to 1.0.
     pub jump_progress: Fixed,
     pub thruster: Thruster,
@@ -178,6 +180,7 @@ impl Character {
             wait_after_shot: 0,
             target: None,
             beam_picture: 0,
+            strike_direction: Facing::Right,
             jump_progress: Fixed::ZERO,
             thruster: Thruster::default(),
             frames_dying: 0,

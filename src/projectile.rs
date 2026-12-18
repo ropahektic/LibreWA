@@ -8,6 +8,7 @@ use crate::fixed::Fixed;
 use crate::flight::is_wake_up_frame;
 use crate::land::Land;
 use crate::obstacles::Blockers;
+use crate::random::Random;
 use crate::rules::Rules;
 use crate::sweep::{move_until_contact, Face, MAX_CONTACTS_PER_FRAME};
 use crate::vector::Vector;
@@ -16,6 +17,10 @@ use crate::weapon_record::{percent, Bounce, OnContact, ThrowSettings, WeaponReco
 use crate::world::Scene;
 
 const MILLISECONDS_PER_FRAME: i32 = 20;
+/// A landing turns a body round by a draw out of 1024, of which only the last two digits count.
+const TURN_CHANCES: u32 = 1024;
+/// A sway takes the draw in 256ths.
+const SWAY_PARTS: u32 = 256;
 
 /// How much speed is left after each frame in the water: 52428.
 pub(crate) const WATER_DAMPING: Fixed = Fixed::ratio(8, 10);
@@ -44,8 +49,8 @@ pub struct Projectile {
     pub place_in_order: i32,
     /// How often it ran into something in the latest frame. Only for those who watch.
     pub contacts: usize,
-    /// How often it came down on something in the latest frame.
-    pub landings: i32,
+    /// How often it may still come down on something, for one that counts.
+    pub landings_left: Option<i32>,
 }
 
 /// What becomes of a projectile at the end of a frame.
@@ -76,13 +81,14 @@ impl Projectile {
             spent: false,
             place_in_order: 0,
             contacts: 0,
-            landings: 0,
+            landings_left: record.landings(),
         }
     }
 
-    /// Moves through one frame, past or into land and the characters at `obstacles`.
-    pub fn fly(&mut self, obstacles: &[Vector], scene: &Scene) {
-        (self.contacts, self.landings) = (0, 0);
+    /// Moves through one frame, past or into land and the characters at `obstacles`. Each time it comes
+    /// down on something it draws a random number.
+    pub fn fly(&mut self, obstacles: &[Vector], scene: &Scene, random: &mut Random) {
+        self.contacts = 0;
         if self.resting && !is_wake_up_frame(self.place_in_order, scene) {
             return;
         }
@@ -100,7 +106,7 @@ impl Projectile {
             self.fall(obstacles, scene);
             self.drift(obstacles, scene);
             self.velocity = self.velocity.scaled_by(percent(self.record.air_keep));
-            self.travel(obstacles, scene);
+            self.travel(obstacles, scene, random);
         }
 
         if !self.in_water && self.position.y.pixel() >= rules.kill_row {
@@ -152,7 +158,7 @@ impl Projectile {
 
     /// Covers the frame's distance. After a contact, the rest of the frame goes on at the speed that the
     /// contact has left.
-    fn travel(&mut self, obstacles: &[Vector], scene: &Scene) {
+    fn travel(&mut self, obstacles: &[Vector], scene: &Scene, random: &mut Random) {
         let mut time_left = Fixed::ONE;
         while self.contacts < MAX_CONTACTS_PER_FRAME {
             let in_the_way = Blockers::from(self.position, obstacles, scene);
@@ -168,11 +174,47 @@ impl Projectile {
                 // ends up is where it goes off.
                 OnContact::GoesOff => self.spent = true,
                 OnContact::Bounces(bounce) => {
-                    self.landings += i32::from(face == Face::Bottom);
+                    if face == Face::Bottom && !self.land(bounce, random, scene.frame) {
+                        return;
+                    }
                     self.bounce_off(face, bounce, scene.rules);
                 }
             }
         }
+    }
+
+    /// It comes down on something. The last landing it may have sets it off where it is; any other one
+    /// draws a number, which may turn it round and send it off to the side. Returns whether it bounces.
+    fn land(&mut self, bounce: Bounce, random: &mut Random, frame: i32) -> bool {
+        if let Some(left) = &mut self.landings_left {
+            *left -= 1;
+            if *left == 0 {
+                self.spent = true;
+                return false;
+            }
+        }
+        let chance = random.draw(frame) % TURN_CHANCES % 100;
+        if (chance as i32) < bounce.sideways_turn {
+            let Vector { x, y } = self.velocity;
+            let x = -x;
+            let x = if x >= Fixed::ZERO { x + y.abs() } else { x - y.abs() };
+            self.velocity = Vector::new(x, y);
+        }
+        true
+    }
+
+    /// In each frame in which it moves through the air, chance pushes it about, as much as its record says.
+    /// Every body draws for that, even one that does not sway.
+    pub fn sway(&mut self, random: &mut Random, frame: i32) {
+        if self.velocity.is_zero() || self.in_water {
+            return;
+        }
+        let mut push = || {
+            let drawn = (random.draw(frame) / SWAY_PARTS % 65536) as i32 - 32768;
+            Fixed::from_units(self.record.sway * drawn / 100)
+        };
+        let (x, y) = (push(), push());
+        self.velocity = self.velocity + Vector::new(x, y);
     }
 
     /// Land and characters throw it back alike. Only characters step over small edges.
@@ -193,26 +235,12 @@ impl Projectile {
         Blockers::from(self.position, obstacles, scene).block(place)
     }
 
-    /// The random numbers it draws while it flies. They decide nothing for the bodies there are so far, and
-    /// only move on the sequence.
-    pub fn draws_in_flight(&self) -> i32 {
-        self.landings
-    }
-
-    /// The same for the second half of the frame, before it goes off.
-    pub fn draws_of_step(&self) -> i32 {
-        let is_moving = !self.velocity.is_zero();
-        if is_moving && !self.in_water {
-            2
-        } else {
-            0
-        }
-    }
-
-    /// Tells what comes of the projectile. Nothing goes off under water.
+    /// Tells what comes of the projectile. Nothing goes off under water. One that may still come down on
+    /// something goes off as soon as it lies still.
     pub fn act(&mut self, land: &Land, rules: &Rules) -> Fate {
         if !self.in_water {
             self.run_clocks();
+            self.spent |= self.resting && self.landings_left.is_some_and(|left| left != 0);
             self.spent |= (self.position.x.pixel() - land.width() / 2).abs() >= LOST_DISTANCE;
         }
 

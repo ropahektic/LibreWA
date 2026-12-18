@@ -44,7 +44,7 @@ pub(crate) fn target_at(
         Weapon::JumpTo => {
             free_place_near(point, land).filter(|&place| can_jump_to(place, land, rules))
         }
-        Weapon::Beam => Some(point),
+        Weapon::Beam | Weapon::Strike(_) => Some(point),
         _ => None,
     }
 }
@@ -69,6 +69,7 @@ pub(crate) fn accepts_target(
             is_in_beam_range(character.position, center, rules)
                 && picture.is_some_and(|picture| fits(picture, center, bodies, land, rules))
         }),
+        Weapon::Strike(_) => character.target.is_some(),
         _ => true,
     }
 }

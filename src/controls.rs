@@ -17,6 +17,7 @@ use crate::rope::keys::let_go;
 use crate::rope::shot::fire;
 use crate::rope::spring;
 use crate::rules::Rules;
+use crate::strike::StrikeRecord;
 use crate::thruster;
 use crate::twin_gun;
 use crate::vector::Vector;
@@ -44,6 +45,8 @@ pub struct Controls {
     pub target: Option<Vector>,
     /// Which way a beam will lie, if the player turns it: the number of its picture.
     pub beam_picture: Option<usize>,
+    /// The way that the plane of a strike is to fly, put down with its target.
+    pub strike_direction: Option<Facing>,
 }
 
 impl Controls {
@@ -62,6 +65,7 @@ impl Controls {
         back_jumps: 0,
         target: None,
         beam_picture: None,
+        strike_direction: None,
     };
 
     /// The direction held. Holding both is like holding neither.
@@ -116,6 +120,8 @@ pub enum Weapon {
     Swing,
     Uppercut,
     Chop,
+    /// A plane flies over the target that the player puts down, and lets something fall there.
+    Strike(&'static StrikeRecord),
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
     /// Any other weapon, as far as somebody describes it.

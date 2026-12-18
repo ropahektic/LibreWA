@@ -576,6 +576,7 @@ impl Flow {
         (self.weapon, self.weapon_before, self.shot) = (None, None, None);
         (self.is_skipping, self.is_picking) = (false, false);
         self.phase = Phase::BetweenTurns;
+        world.end_turn_for_fire();
 
         world.settle_in(self.frames_after_turn(world));
     }

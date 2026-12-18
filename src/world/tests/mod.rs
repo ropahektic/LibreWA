@@ -10,6 +10,7 @@ use crate::projectile::tests::launch;
 use crate::vector::Vector;
 
 mod death;
+mod fire;
 mod frame;
 mod laid;
 mod settling;

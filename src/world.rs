@@ -9,6 +9,8 @@ use crate::bodies::{Bodies, Body};
 use crate::character::{Character, State};
 use crate::close_hit::CloseHit;
 use crate::controls::{self, Orders, Weapon};
+use crate::fixed::Fixed;
+use crate::flame::{Flame, FlameStart};
 use crate::flight;
 use crate::land::Land;
 use crate::launcher::Shot;
@@ -16,6 +18,7 @@ use crate::picture::carve;
 use crate::projectile::{Fate, Projectile};
 use crate::random::Random;
 use crate::rules::Rules;
+use crate::strike::Plane;
 use crate::tools;
 use crate::trap::{MapTrapSettings, Trap};
 use crate::twin_gun::{self, first_in_line, Impact};
@@ -27,6 +30,9 @@ use crate::vector::Vector;
 const DRAWS_OF_PRESS: i32 = 1;
 const DRAWS_OF_SHOT: i32 = 1;
 const DRAWS_OF_BLAST: i32 = 1;
+
+/// Where a weapon goes off that leaves a flame, the flame starts falling at 4 pixels a frame.
+const FLAME_FROM_BLAST: Vector = Vector::new(Fixed::ZERO, Fixed::from_pixels(4));
 
 /// The world is settled once nothing has happened in it for this many frames.
 pub(crate) const FRAMES_TO_SETTLE: i32 = 12;
@@ -61,6 +67,14 @@ pub struct World {
     /// What everybody has lost in the latest frame, one by one and in the order in which it happened.
     /// For those who watch, like the two above.
     pub losses: Vec<Loss>,
+    /// The planes of strikes that are on their way.
+    pub planes: Vec<Plane>,
+    /// What burns, in the order in which it began to.
+    pub flames: Vec<Flame>,
+    /// Whom a flame has hit in the latest frame. Nobody is hit by two.
+    pub burnt: Vec<usize>,
+    /// When each character last cried out in pain, by number.
+    pub hurt_sounds: Vec<(usize, i32)>,
 }
 
 /// Health that a character has lost at one time, through a single hit or fall.
@@ -98,6 +112,10 @@ impl World {
             used_at_once: Vec::new(),
             gliders_opened: Vec::new(),
             losses: Vec::new(),
+            planes: Vec::new(),
+            flames: Vec::new(),
+            burnt: Vec::new(),
+            hurt_sounds: Vec::new(),
         }
     }
 
@@ -193,8 +211,7 @@ impl World {
                     }
                 }
                 Body::Projectile(projectile) => {
-                    projectile.fly(&obstacles, &scene);
-                    self.random.skip(projectile.draws_in_flight(), self.frame);
+                    projectile.fly(&obstacles, &scene, &mut self.random)
                 }
                 Body::Arrow(arrow) => arrow.fly(&characters, &scene),
                 Body::Trap(trap) => trap.fly(&obstacles, &scene),
@@ -204,6 +221,7 @@ impl World {
             }
             index += 1;
         }
+        self.burn();
         self
     }
 
@@ -281,8 +299,12 @@ impl World {
         let weapon = situation.selection.map_or(situation.weapon, |selection| selection.weapon);
         let character = &mut self.bodies.characters[number];
         character.beam_picture = controls.beam_picture.unwrap_or(character.beam_picture);
+        character.strike_direction =
+            controls.strike_direction.unwrap_or(character.strike_direction);
         if let Some(point) = controls.target {
             character.target = tools::target_at(point, weapon, &self.land, &self.rules);
+            // For a strike, putting the target down is the use itself.
+            controls.fire |= matches!(weapon, Weapon::Strike(_));
         }
         let character = &self.bodies.characters[number];
         situation.has_no_target = controls.fire
@@ -336,6 +358,10 @@ impl World {
             Shot::Line(direction) => self.shoot_line(shooter, direction),
             Shot::Arrow(direction) => self.shoot_arrow(shooter, direction),
             Shot::Close(hit) => self.strike_close(shooter, hit),
+            Shot::Strike { record, target, direction } => {
+                let gravity = self.rules.gravity;
+                self.planes.push(Plane::set_out(record, target, direction, gravity, self.frame));
+            }
         }
     }
 
@@ -450,6 +476,7 @@ impl World {
                 Body::Character(_) | Body::Grave(_) | Body::Unknown | Body::Empty => {}
             }
         }
+        self.fly_planes();
     }
 
     fn run_projectile(&mut self, index: usize) {
@@ -457,7 +484,7 @@ impl World {
             return;
         };
         self.unrest = stirred(self.unrest);
-        self.random.skip(projectile.draws_of_step(), self.frame);
+        projectile.sway(&mut self.random, self.frame);
         match projectile.act(&self.land, &self.rules) {
             Fate::FliesOn => {}
             Fate::Sinks => self.bodies.order[index] = Body::Empty,
@@ -469,6 +496,9 @@ impl World {
                     for piece in pieces.scatter(position, velocity, &mut self.random, self.frame) {
                         self.bodies.add_projectile(piece);
                     }
+                }
+                if let Some(flame) = record.flame {
+                    self.light(FlameStart::new(flame, blast.center, FLAME_FROM_BLAST), None);
                 }
             }
         }
@@ -509,7 +539,12 @@ impl World {
             self.unrest = stirred(self.unrest);
         }
         let fate = keg.act(&self.rules);
+        let flames = keg.flames();
+        let goes_off = matches!(fate, LaidFate::GoesOff(_));
         self.end_laid_body(index, fate);
+        if goes_off {
+            flames.into_iter().for_each(|flame| self.light(flame, None));
+        }
     }
 
     fn end_laid_body(&mut self, index: usize, fate: LaidFate) {
@@ -552,6 +587,9 @@ impl World {
                 _ => {}
             }
         }
+        for flame in self.flames.iter_mut().filter(|flame| !flame.is_out) {
+            flame.take_blast(&blast);
+        }
         self.blasts.push(blast);
     }
 
@@ -581,6 +619,8 @@ fn draws_of_hit(damage: i32) -> i32 {
         0
     }
 }
+
+mod fire;
 
 #[cfg(test)]
 mod tests;

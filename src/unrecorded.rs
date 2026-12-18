@@ -111,6 +111,13 @@ pub(crate) fn leave_spring_rope_after_turn(character: &mut Character, rules: &Ru
 /// the take-off, and the fall back takes 50 of them; so after_shot shows for 19 rows, and shot_done for one.
 pub(crate) const UPPERCUT_WAIT_AT_REST: i32 = 18;
 
+/// Whether a character that a flame hits now cries out, which takes a random number. It does not if it
+/// already did in the last 24 frames; the spec leaves open how that clock counts. Here the cry of 24 frames
+/// ago no longer counts.
+pub(crate) fn cries_out(last_cry: Option<i32>, frame: i32) -> bool {
+    last_cry.is_none_or(|last| frame.wrapping_sub(last) >= 24)
+}
+
 /// How much speed a sinking keg keeps in each frame. The spec gives none of the values of its body, so it
 /// sinks as most things do.
 pub(crate) const KEG_WATER_DAMPING: Fixed = Fixed::ratio(8, 10);

@@ -119,7 +119,8 @@ fn at_rest_it_looks_at_the_world_only_once_in_13_frames() {
     body.place_in_order = 3;
     let open = Land::empty(1000, 400);
     let mut fly_in = |frame| {
-        body.fly(&[], &Scene { kegs: &[], frame, land: &open, rules: &rules });
+        let scene = Scene { kegs: &[], frame, land: &open, rules: &rules };
+        body.fly(&[], &scene, &mut Random::default());
         (body.resting, body.velocity)
     };
     assert_eq!(fly_in(22), (true, Vector::ZERO));
@@ -186,6 +187,8 @@ static PATIENT: WeaponRecord = WeaponRecord {
         floor: FloorBounce::Always(30),
         wall: 60,
         friction_share: 0,
+        sideways_turn: 0,
+        landings: None,
     }),
     fuse: Fuse::Always(40),
     rest_time: 60,

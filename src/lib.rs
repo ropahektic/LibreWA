@@ -25,6 +25,7 @@
 //! - [`twin_gun`]: a line that is at its end at once, and what it does there.
 //! - [`arrow`]: what flies straight and stays where it hits.
 //! - [`close_hit`]: the swing, the uppercut and the chop, which reach only what is beside the character.
+//! - [`strike`], [`flame`]: drops from a plane, and the flames that some blasts leave.
 //! - [`picture`]: shapes that whoever runs the game gives: beams, and what tools cut out of the land.
 //! - [`tools`]: jumping to another place, and laying a beam.
 //! - [`thruster`], [`glider`]: flying with a tool. The spring rope is with the [`rope`].
@@ -48,6 +49,7 @@ pub mod close_hit;
 pub mod contact;
 pub mod controls;
 pub mod fixed;
+pub mod flame;
 pub mod flight;
 pub mod game;
 pub mod glider;
@@ -67,6 +69,7 @@ pub mod random;
 pub mod rope;
 pub mod rules;
 pub mod session;
+pub mod strike;
 pub mod sweep;
 pub mod thruster;
 pub mod tools;

@@ -129,6 +129,27 @@ is answered:
      (f) The group of the uppercut state in the movement order: one of its own, as for the movement tools.
      (g) The hole of the uppercut: the code cuts a picture that whoever runs the game gives, with its middle at the place
      the spec names. Without one it cuts nothing. The same will do for the cutter and the borer.
+148. **Block F, strikes and flames**:
+     (a) The use: putting the target down with a strike in hand is the press. The character then goes through firing (one
+     row) and after_shot (one row) as with the tools, and the plane sets out in the frame of after_shot. Is that the
+     frame "the target is put down" in, or the one before?
+     (b) A drop's first behaviour step (fuse, sway) is in the frame after it is made, as for pieces (137 b).
+     (c) The world waits for a plane on its way, and for flames whose `moving` is 1.
+     (d) A bouncing drop's wall bounce is the bouncer's 60, and the strikes' drops keep the launcher's air keep and
+     gravity. "At rest" for the drop that goes off is the resting flag of 06.
+     (e) The landing draw of the bouncing drops is the one draw that every bottom contact of a bouncer makes (Block B),
+     now with its value used.
+     (f) Flames take their step at the end of the physics pass, before the input. A flame touches the first character in
+     reach even if it is dying or drowning; such a character takes nothing and makes no cry, but the flame waits.
+     (g) A character on the rope that a flame touches lets go, as after a blast (spec: open).
+     (h) The cap: a flame that goes out at the end of its step no longer takes up room. So the second of its two children
+     puts out the oldest of the others (here the first child).
+     (i) A blast reaches flames with its damage times the damage factor, as it reaches characters.
+     (j) The cry of pain: one cry of 24 frames ago no longer counts. Do blasts, falls and close hits start that clock too?
+     The code starts it only for flames.
+     (k) The flames of the fire bottle and the fire strike start at the blast's center, which is the body's place for
+     both, as their offset is 0.
+     (l) `fire_hit_cost` and `fire_turn_cost` have no standard values. The code has 0 for both.
 
 143. **The twin gun's cases** (4b):
      (a) y003, the second shot (row 15652): it met a character at (115194310, 35827565). That is on the line of the code,

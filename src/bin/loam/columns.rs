@@ -190,6 +190,7 @@ impl<'a> Row<'a> {
             wait_after_shot: 0,
             target: None,
             beam_picture: 0,
+            strike_direction: Facing::Right,
             jump_progress: Fixed::ZERO,
             thruster: Thruster::default(),
             frames_dying: 0,

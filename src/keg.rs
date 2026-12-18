@@ -1,9 +1,10 @@
-//! Kegs: they lie on the land, stand in everybody's way, and go off when a blast reaches them. The flames
-//! that they leave are not there yet.
+//! Kegs: they lie on the land, stand in everybody's way, and go off when a blast reaches them. They leave
+//! flames.
 //!
-//! Rules: specs/10-weapons.md, "Kegs".
+//! Rules: specs/10-weapons.md, "Kegs" and "Flames".
 
 use crate::blast::{Blast, LaidFate};
+use crate::flame::{self, FlameStart};
 use crate::rules::Rules;
 use crate::unrecorded::KEG_WATER_DAMPING;
 use crate::vector::Vector;
@@ -11,6 +12,8 @@ use crate::water;
 
 const DAMAGE: i32 = 50;
 const STRENGTH: i32 = 100;
+/// The pixels a frame that its flames fly off at, across and down alike.
+const FLAME_SPEED: i32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keg {
@@ -56,5 +59,14 @@ impl Keg {
         } else {
             LaidFate::Stays
         }
+    }
+
+    /// What it leaves burning after its blast: four flames that fly off along the diagonals, the upper
+    /// two first.
+    pub fn flames(&self) -> [FlameStart; 4] {
+        [(-1, -1), (1, -1), (-1, 1), (1, 1)].map(|(right, down)| {
+            let velocity = Vector::ZERO.offset_pixels(right * FLAME_SPEED, down * FLAME_SPEED);
+            FlameStart::new(flame::OF_KEG, self.position, velocity)
+        })
     }
 }

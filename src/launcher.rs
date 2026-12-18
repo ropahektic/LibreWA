@@ -10,6 +10,7 @@ use crate::close_hit::{self, CloseHit};
 use crate::controls::{Controls, Situation, Weapon};
 use crate::fixed::Fixed;
 use crate::projectile::Projectile;
+use crate::strike::StrikeRecord;
 use crate::thruster;
 use crate::tools;
 use crate::twin_gun;
@@ -45,6 +46,12 @@ pub enum Shot {
     Arrow(Vector),
     /// A hit of whoever is right beside the character.
     Close(CloseHit),
+    /// A plane sets out for the target.
+    Strike {
+        record: &'static StrikeRecord,
+        target: Vector,
+        direction: Facing,
+    },
 }
 
 /// The fire key goes down. On the ground that begins a shot, on the rope it is one already.
@@ -92,7 +99,7 @@ fn can_begin(character: &Character, weapon: Weapon) -> bool {
     let has_shot = match weapon {
         Weapon::Thrown(_) | Weapon::Trap | Weapon::Described(_) => true,
         Weapon::PickCharacter | Weapon::JumpTo | Weapon::Beam | Weapon::Thruster => true,
-        Weapon::Swing | Weapon::Uppercut | Weapon::Chop => true,
+        Weapon::Swing | Weapon::Uppercut | Weapon::Chop | Weapon::Strike(_) => true,
         Weapon::Glider | Weapon::SpringRope => false,
         Weapon::TwinGun | Weapon::Arrow => character.shots_left > 0,
         Weapon::None | Weapon::Rope | Weapon::JumpWeapon | Weapon::Other => false,
@@ -193,6 +200,11 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
         Weapon::Uppercut => {
             close_hit::take_off(character);
             None
+        }
+        Weapon::Strike(record) => {
+            character.wait_after_shot = 0;
+            let direction = character.strike_direction;
+            character.target.map(|target| Shot::Strike { record, target, direction })
         }
         Weapon::None
         | Weapon::Rope
