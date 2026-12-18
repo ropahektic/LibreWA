@@ -316,8 +316,18 @@ A blast does not set it, a knock does not set it, and a head-butt does not set i
 - A character that had k = 50 before it stood keeps nothing of it: standing reset it.
 
 So the first contact after a blast or knock from standing does not hurt unless the character
-was sliding, jumping or falling in between. (Hits by some other weapons do set k when they throw a
-character; they are outside milestone 2.)
+was sliding, jumping or falling in between.
+
+**Every kind of hit, and k** (corrected 2026-12-18; the full list). A hit that reaches the
+character (not ignored, not in drowning, dying or the other states that ignore hits) sets k to the
+settings' value (50) in the same frame for:
+- the swing and the uppercut (10, Block H), and two kinds of hit that 10 does not describe yet
+  (open);
+- not for: a blast (07), the chop, a shot without flight (Block G's guns), the borer's bites, the
+  cutter, an arrow, a flame, and a knock by a moving character (02).
+A settings switch (off in every recorded game) would make every blast and every hit set k, the
+chop's only on old game versions: not recorded, open. Recorded: on the row after a swing or
+uppercut hit every struck character shows k = 50 (23 runs).
 
 **Measured**:
 - Characters set going from standing with k = 0, value at the end of that frame: thrown by a blast

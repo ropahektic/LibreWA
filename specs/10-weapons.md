@@ -944,8 +944,9 @@ tested against every character in the movement order:
   so a character hit by the first frames of an uppercut is not hit again by its later frames;
 - it is hit when abs(cx - its x) < hw and abs(cy - its y) < hh (16.16 values, both strictly);
 - on the standard settings teammates are hit like anyone else.
-A hit adds (px, py) to the character's speed, makes it tumbling (02, "tumbling group"), and
-takes the damage as a blast's (07, 08), times the damage factor m of 09 ("Doubled damage"; not
+A hit adds (px, py) to the character's speed, makes it tumbling (02, "tumbling group"), sets the
+fall-hurt value k to the settings' value for the swing and the uppercut, not for the chop (08,
+"Every kind of hit, and k"), and takes the damage as a blast's (07, 08), times the damage factor m of 09 ("Doubled damage"; not
 checked on recordings). A hit on a character on the rope: open (as in Blocks G and A).
 Thrusting characters are not hit by these three; traps are hit by the uppercut and the swing:
 open (see below). Every character inside the box is hit in the same frame.
@@ -957,6 +958,10 @@ open (see below). Every character inside the box is hit in the same frame.
   above level).
 - A fire press in a state that can fire (as the launcher) hits in the character's behaviour step
   of that same frame's next frame: press in frame E, hit in frame E + 1 (recorded 11 of 11).
+- Up or down in the press frame do not move the aim. The press takes the character out of
+  aiming at once (firing, in the input part of frame E), and outside standing, walking and
+  aiming the aim keys act only for a weapon that is charging (06). The same holds for every
+  weapon that fires at once from the press. Recorded: 1 run (up held in the press frame).
 - The hit: the direction angle a from A and the facing f as for the launcher (06, step 1), S = sin
   a, C = cos a. Centre (x + f * 26 px, y); half widths 26 px and 30 px; damage 30; push
   ((S * 125) / 10, (C * 125) / 10), integer products divided toward zero.
@@ -983,8 +988,9 @@ open (see below). Every character inside the box is hit in the same frame.
 
 ### The chop
 
-- A fire press in a state that can fire starts a raise and a swing. The hit comes in frame E + 51
-  (recorded 9 of 9 uses with a hit).
+- A fire press in a state that can fire starts a raise and a swing. The character is in the
+  state `chopping` from the press to the end of the use (it does not change at the hit), then
+  stands (03). The hit comes in frame E + 51 (recorded 9 of 9 uses with a hit).
 - The hit: centre (x + f * 20 px, y); half widths 28 px and 30 px; push (0, 655360) (10 px a
   frame down). Damage: half the character's health, rounded down (h - floor(h / 2) remains, so an
   odd health keeps the larger half); a character with 1 health loses it. Recorded: losses of 50,
@@ -1005,10 +1011,14 @@ open (see below). Every character inside the box is hit in the same frame.
 
 ### Columns the cases need (group 4h-close)
 
-- `weapon` gains `swing`, `uppercut`, `chop`; `state` gains `uppercut`; `in_fire`, `in_aim` as
-  before.
+- `weapon` gains `swing`, `uppercut`, `chop`; `state` gains `uppercut` and `chopping`;
+  `in_fire`, `in_aim` as before.
 - Per character: the usual position, speed, state and health columns; `hit_close` (0/1, compared:
-  hit by a close hit in this row's frame).
+  hit by a close hit in this row's frame; each character is marked once per hit, in the frame of
+  the hit itself, never for a later knock or fall).
+- Header keys `c<k>_water_damping` per character (05, 08 "Drowning"), as in 2b; every weapon group
+  carries them from 2026-12-18. Without the key the value is open (the 52428 default of 08 does
+  not fit these characters).
 - The uppercut's land change: as the arrow's, the land after each frame that cut a hole is given
   (never compared).
 

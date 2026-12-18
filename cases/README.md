@@ -74,6 +74,11 @@ and strikes, an arrow or a beam becoming land) is given this way, row by row, an
 that row. The land after the last row is still compared. A run without such lines works as
 before.
 
+**The start of a body.** Every run of `2a-launcher/`, `2b-settle/`, `3a-flow/` and of every `4`
+group now has the header key `body_rest_start` (-1 or 0; 10, Block P, "The resting mark
+at the start: -1"); a run without it means 0. About half of `2b-settle/` and most of `3a-flow/`
+have -1.
+
 ## Columns
 
 Column prefixes for bodies: `c<k>_` a character, `g<k>_` a grave, `p_` the thrown or launched
@@ -287,14 +292,14 @@ start columns. `weapon` and `p_kind` take the words of Block P.
   appear (beside a character), so no piece is ever on a row and these runs have no `q<i>_`
   columns. Splitter-5 and lobber runs come if any are found.
 - Every run starts on the row of the fire press.
-- `z006`, `z007`, `z008` and `z011` have the header key `body_rest_start -1` (10, Block P, "The
-  resting mark at the start: -1"); the others have 0, the default.
+- Some runs have `body_rest_start -1` (see "The start of a body" above).
 
 ## Close hits (`4h-close/`)
 
 Columns as `4a-bouncer/` without the bouncer columns, plus per character `hit_close` (1 on the
 row of the frame in which the character was hit, compared). `weapon` takes the words `swing`,
-`chop` and `uppercut`; `state` the word `uppercut`.
+`chop` and `uppercut`; `state` the words `uppercut` and `chopping` (the chop, from the press to the
+end of the use). Header keys `c<k>_water_damping` per character, as in `2b-settle/`.
 
 - `h001` to `h020`: the swing, each from the fire press until every character is still; one swing
   hits nobody.
