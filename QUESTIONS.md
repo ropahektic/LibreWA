@@ -220,6 +220,27 @@ is answered:
      slopes -1 to 1, discs for the cuts). Beam and cut damage on the page follows those, not the game's.
      (c) The tool to pick a character is left out at practice, as there is only one player character.
 
+155. **The movement tool cases** (4e, message 2026-12-17-17). Every first difference is one of these, and in each the
+     runs go against 10, Block M, or past it. The code follows the spec; nothing was changed to fit the runs.
+     (a) **The key that ends a tool.** 10 says the fire key ends the thruster, the glider and the spring rope. In the
+     runs the jump key (`in_jump`) does: every thruster run (m021, m022, m025, m026, m028: falling with vx 0, or
+     standing at rest), every spring rope run (m023, m024, m027, m029), and two glider runs (m005, m020). Which key is it?
+     (b) **The glider opening by itself.** 10 says it opens at the end of the frame. 03, step 6, turns a jumper with
+     vy0 >= 8 px into tumbling first, and 02 then shows angle 0. In the runs the angle goes on (m001, m004, m005, m006,
+     m008, m009, m014, m015, m018), and the glider keys already act in the opening frame (m001, m006, m008: vx ± 7864,
+     vy - 7864). Does the opening come before the fall check, and before the keys of the behaviour step?
+     (c) **The fire key in `landing`.** m002, frame 11974: the glider opens from landing (vx and vy -7864 from the keys),
+     then lands again. 10 lets it open only from jumping, rope_fall and falling.
+     (d) **The landing after a glide.** Every glider landing in the runs is `land_gentle` (m003, m007, m010, m011, m012,
+     m013, m016, m017, m019, m020); the code chooses short or long by speed, as for a jump. 03 only says `land_gentle`
+     has the short step. When is a landing `land_gentle`?
+     (e) **`push` on the spring rope.** Left or right held there shows `push` 1 (m023, m024, m027). 10 does not say the
+     spring's keys set the push flag; 04's rope keys do. Do they, and does a pushed spring rope double its speed after a
+     hit as 04 says?
+     (f) **From the thruster to the spring rope.** m029, frame 2816: thrusting with the spring rope in hand, the jump key
+     ends the thruster and the spring rope takes hold in the same frame (rest from that place, weapon then `other`). 10
+     lets it catch only a walker that walks off an edge.
+
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
