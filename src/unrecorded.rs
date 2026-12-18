@@ -34,7 +34,9 @@ pub(crate) fn rope_outlasts_turn(hold: TurnEndHold, is_moving: bool) -> bool {
 /// Whether this input is a key that ends the wait at the start of a turn. A select is one, and here every
 /// other key as well. Letting go of a key is not pressing one.
 pub(crate) fn is_key(controls: &Controls, selection: Option<&Selection>) -> bool {
-    selection.is_some() || Controls { fire_release: false, ..*controls } != Controls::NONE
+    // Whether a setting key ends it is not known.
+    selection.is_some()
+        || Controls { fire_release: false, setting: false, ..*controls } != Controls::NONE
 }
 
 /// What follows the use of a weapon for which the settings say nothing. All weapons that do damage end

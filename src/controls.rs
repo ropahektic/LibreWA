@@ -50,6 +50,9 @@ pub struct Controls {
     pub strike_direction: Option<Facing>,
     /// How many herd walkers the next use drops, if the player chooses that now.
     pub herd_size: Option<i32>,
+    /// A key that sets the fuse or the bounce of what is thrown next. Whoever brings the settings
+    /// themselves says so here.
+    pub setting: bool,
 }
 
 impl Controls {
@@ -70,6 +73,7 @@ impl Controls {
         beam_picture: None,
         strike_direction: None,
         herd_size: None,
+        setting: false,
     };
 
     /// The direction held. Holding both is like holding neither.
@@ -340,7 +344,13 @@ fn can_use_at_once(character: &Character, situation: &Situation) -> bool {
 fn gives_something_to_do(controls: &Controls, situation: &Situation) -> bool {
     let moves = controls.left || controls.right || controls.jumps > 0 || controls.back_jumps > 0;
     let aims = situation.weapons_enabled && (controls.up || controls.down);
-    moves || aims || controls.fire || controls.face_left || controls.face_right
+    // The setting keys count too: the fuse, the bounce, how many come out, and where and which way a
+    // strike goes (03, "The setting keys").
+    let sets = controls.setting
+        || controls.target.is_some()
+        || controls.strike_direction.is_some()
+        || controls.herd_size.is_some();
+    moves || aims || sets || controls.fire || controls.face_left || controls.face_right
 }
 
 /// Jump is a forward jump; pressed again during the crouch, it becomes a jump backward.

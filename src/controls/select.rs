@@ -158,6 +158,21 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_key_starts_the_idle_count_again_as_well() {
+        let idle_after = |controls| {
+            let situation =
+                Situation { has_turn: true, weapons_enabled: true, ..Situation::default() };
+            let world =
+                World::new(Rules::default(), flat_floor(), vec![idle_for(44, State::Aiming)]);
+            world.advance(&[Orders { controls, situation }]).character(0).idle_frames
+        };
+        assert_eq!(idle_after(NOTHING), 45);
+        assert_eq!(idle_after(Controls { setting: true, ..NOTHING }), 1);
+        let point = Some(Vector::ZERO.offset_pixels(10, 10));
+        assert_eq!(idle_after(Controls { target: point, ..NOTHING }), 1);
+    }
+
+    #[test]
     fn a_standing_character_raises_a_selected_weapon_at_once() {
         for state in [State::Standing, State::Waiting] {
             assert_eq!(after_select(idle_for(0, state), RAISED, NOTHING).state, State::Aiming);

@@ -37,7 +37,14 @@ pub fn play(case: &Case) -> Result<Played, String> {
             game.set_throw_settings(number, row.throw_settings()?);
         }
         let player = game.player().map(|number| (number, game.world().character(number).team));
-        let (input, strokes) = input_of_frame(case, &turns.weapons, values, player)?;
+        let (mut input, strokes) = input_of_frame(case, &turns.weapons, values, player)?;
+        // No column tells the setting keys yet. The settings that change on the next row do (03).
+        if let (Some((number, _)), Some(next)) = (player, case.rows.get(index + 1)) {
+            let prefix = &case.prefixes[number];
+            let settings_on =
+                |values: &[String]| Row { columns: &case.columns, values, prefix }.throw_settings();
+            input.controls.setting = settings_on(values)? != settings_on(next)?;
+        }
         if input.selection.is_some_and(|selection| selection.weapon == Weapon::Other) {
             let name = whole_row.text("in_select_weapon")?;
             not_told
