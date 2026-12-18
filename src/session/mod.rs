@@ -2,8 +2,10 @@
 //!
 //! [`recording`] writes down what the player did, so that the session can be played again.
 
+pub mod arsenal;
 mod checksum;
 mod recording;
+mod shapes;
 
 pub use recording::Recording;
 
@@ -13,6 +15,7 @@ use crate::fixed::Fixed;
 use crate::maps::{Map, MapKind, MAP_HEIGHT, MAP_WIDTH};
 use crate::rules::{RopeRules, Rules};
 use crate::vector::Vector;
+use crate::weapon_record::ThrowSettings;
 use crate::world::World;
 use checksum::{check_land, check_world};
 use recording::{Event, Start};
@@ -71,6 +74,8 @@ impl Session {
             map_left: Fixed::ZERO,
             map_right: Fixed::from_pixels(MAP_WIDTH),
             rope: RopeRules { reach: start.rope_reach, ..RopeRules::default() },
+            beam_pictures: shapes::beam_pictures(),
+            cut_pictures: shapes::cut_pictures(),
             ..Rules::default()
         };
         let mut characters = vec![Character::standing_at(start.position, start.facing)];
@@ -92,6 +97,7 @@ impl Session {
         let mut fresh = Session::on_map(self.start, Map::draw(self.start.map, self.start.seed));
         fresh.select_weapon(self.weapon());
         fresh.set_wind(self.wind());
+        fresh.set_throw_settings(self.throw_settings());
         fresh
     }
 
@@ -111,6 +117,18 @@ impl Session {
         if weapon != self.weapon() && !self.character().weapon_in_use {
             self.selected = Some(weapon).filter(|&weapon| weapon != self.weapon);
             self.events.push(Event::Weapon(weapon));
+        }
+    }
+
+    pub fn throw_settings(&self) -> ThrowSettings {
+        self.character().throw_settings
+    }
+
+    /// The fuse and the bounce for what the player throws from now on.
+    pub fn set_throw_settings(&mut self, settings: ThrowSettings) {
+        if settings != self.throw_settings() && self.world.bodies.is_present(0) {
+            self.world.character_mut(0).throw_settings = settings;
+            self.events.push(Event::Throw(settings));
         }
     }
 
@@ -140,6 +158,7 @@ impl Session {
             }
             _ => self.events.push(Event::Stretch { frames: 1, controls }),
         }
+        self.refill_shots();
         let orders = self.next_orders(controls);
         self.has_shot &= !self.is_quiet();
         self.weapon = self.selected.take().unwrap_or(self.weapon);
@@ -160,10 +179,8 @@ impl Session {
             selection: self.selected.map(selection),
             weapon_raised_when_idle: true,
             // This goes for shots from the rope too. In a real turn such a shot would also take the
-            // weapon away. At practice the player keeps the launcher.
-            weapons_enabled: self.weapon() != Weapon::LAUNCHER
-                || self.may_shoot()
-                || self.is_quiet(),
+            // weapon away. At practice the player keeps every weapon.
+            weapons_enabled: self.weapon() == Weapon::Rope || self.may_shoot() || self.is_quiet(),
             ..Situation::default()
         };
         let mut orders = vec![Orders { controls, situation }];
@@ -172,6 +189,18 @@ impl Session {
             orders[next].situation.starts_dying = true;
         }
         orders
+    }
+
+    /// At practice nothing runs out: a gun or a bow whose use is over is full again for the next one.
+    fn refill_shots(&mut self) {
+        let per_use = self.weapon().shots_per_use();
+        if !self.world.bodies.is_present(0) || per_use == 0 {
+            return;
+        }
+        let character = self.world.character_mut(0);
+        if character.shots_left == 0 && !character.weapon_in_use {
+            character.shots_left = per_use;
+        }
     }
 
     /// Whether the last shot is over and done with.

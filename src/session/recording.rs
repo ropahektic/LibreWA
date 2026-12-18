@@ -1,7 +1,7 @@
 //! Sessions as text: the start, what the player did, and how it ended.
 //!
 //! ```text
-//! loam recording 15
+//! loam recording 16
 //! map ledges 7
 //! land 52d8d1a4ac1d3f0e
 //! start 13107200 36700160 right
@@ -11,6 +11,9 @@
 //! 60 right
 //! weapon launcher
 //! wind -3744
+//! throw 3 high
+//! weapon jump_to
+//! 1 fire target 412 96
 //! 1 fire
 //! 30 up
 //! 1 release
@@ -19,10 +22,14 @@
 //!
 //! A line that begins with a number says for how many frames these keys were held. `jump`,
 //! `back_jump` and `fire` are presses; a press that comes twice in a frame is written twice.
-//! `release` is the end of `fire`. A `weapon` or `wind` stays until the next one.
+//! `release` is the end of `fire`. A `weapon`, `wind` or `throw` (fuse seconds, `high` or `low` bounce)
+//! stays until the next one. In a frame, `target <column> <row>` puts a point down on the map,
+//! `strike left` or `right` turns a strike, `beam <n>` turns a beam and `herd <n>` sizes a herd. Weapons
+//! have the names of [`super::arsenal`].
 //! `rope` is the longest rope in pixels. A change to what a session does needs a new version
 //! number, as older recordings would not end the same.
 
+use super::arsenal;
 use super::checksum::check_land;
 use super::{Session, Unwatched, Watcher};
 use crate::character::Facing;
@@ -30,8 +37,9 @@ use crate::controls::{Controls, Weapon};
 use crate::fixed::Fixed;
 use crate::maps::{Map, MapKind};
 use crate::vector::Vector;
+use crate::weapon_record::ThrowSettings;
 
-const FIRST_LINE: &str = "loam recording 15";
+const FIRST_LINE: &str = "loam recording 16";
 const NO_KEYS: &str = "-";
 
 /// What a session starts from. The map is drawn anew from its kind and seed.
@@ -52,6 +60,7 @@ pub struct Start {
 pub enum Event {
     Weapon(Weapon),
     Wind(Fixed),
+    Throw(ThrowSettings),
     /// Frames in a row with the same controls.
     Stretch {
         frames: u32,
@@ -120,6 +129,7 @@ impl Recording {
             match *event {
                 Event::Weapon(weapon) => session.select_weapon(weapon),
                 Event::Wind(wind) => session.set_wind(wind),
+                Event::Throw(settings) => session.set_throw_settings(settings),
                 Event::Stretch { frames, controls } => {
                     for _ in 0..frames {
                         session = session.advance_watched(controls, watcher);
@@ -150,16 +160,13 @@ pub(super) fn write(start: &Start, events: &[Event], end: &str) -> String {
     lines.join("\n") + "\n"
 }
 
-/// The weapons a session has, with their names in recordings.
-const WEAPONS: [(Weapon, &str); 2] = [(Weapon::Rope, "rope"), (Weapon::LAUNCHER, "launcher")];
-
 fn write_event(event: &Event) -> String {
     match event {
-        Event::Weapon(weapon) => {
-            let found = WEAPONS.iter().find(|(known, _)| known == weapon);
-            format!("weapon {}", found.map_or("none", |(_, name)| name))
-        }
+        Event::Weapon(weapon) => format!("weapon {}", arsenal::name_of(*weapon).unwrap_or("none")),
         Event::Wind(wind) => format!("wind {}", wind.units()),
+        Event::Throw(ThrowSettings { fuse_seconds, bounces_high }) => {
+            format!("throw {fuse_seconds} {}", if *bounces_high { "high" } else { "low" })
+        }
         Event::Stretch { frames, controls } => {
             format!("{frames} {}", words_for(controls).join(" "))
         }
@@ -169,16 +176,31 @@ fn write_event(event: &Event) -> String {
 /// The reverse of [`write_event`].
 fn parse_event(line: &str) -> Result<Event, String> {
     if let Some(wanted) = line.strip_prefix("weapon ") {
-        let found = WEAPONS.iter().find(|(_, name)| *name == wanted);
-        return found
-            .map(|(weapon, _)| Event::Weapon(*weapon))
-            .ok_or_else(|| format!("unknown weapon {wanted:?}"));
+        let weapon = arsenal::named(wanted).ok_or_else(|| format!("unknown weapon {wanted:?}"))?;
+        return Ok(Event::Weapon(weapon));
     }
     if let Some(wind) = line.strip_prefix("wind ") {
         let units = wind.parse().map_err(|_| format!("{wind:?} is not a wind"))?;
         return Ok(Event::Wind(Fixed::from_units(units)));
     }
+    if let Some(settings) = line.strip_prefix("throw ") {
+        return parse_throw(settings).map(Event::Throw);
+    }
     parse_stretch(line)
+}
+
+fn parse_throw(text: &str) -> Result<ThrowSettings, String> {
+    let settings = match text.split_whitespace().collect::<Vec<_>>()[..] {
+        [fuse, bounce] => fuse.parse().ok().zip(match bounce {
+            "high" => Some(true),
+            "low" => Some(false),
+            _ => None,
+        }),
+        _ => None,
+    };
+    let (fuse_seconds, bounces_high) =
+        settings.ok_or_else(|| format!("{text:?} is not a fuse and a bounce"))?;
+    Ok(ThrowSettings { fuse_seconds, bounces_high })
 }
 
 fn parse_map(text: &str) -> Result<(MapKind, u32), String> {
@@ -216,8 +238,25 @@ fn parse_stretch(line: &str) -> Result<Event, String> {
     let frames =
         frames.ok_or_else(|| format!("{line:?} does not begin with a number of frames"))?;
     let mut controls = Controls::default();
-    for word in words {
+    while let Some(word) = words.next() {
+        let mut number = || {
+            let value = words.next().and_then(|value| value.parse::<i32>().ok());
+            value.ok_or_else(|| format!("{word:?} needs a number in {line:?}"))
+        };
         match word {
+            "target" => {
+                let (column, row) = (number()?, number()?);
+                controls.target = Some(Vector::ZERO.offset_pixels(column, row));
+            }
+            "beam" => controls.beam_picture = Some(number()?.max(0) as usize),
+            "herd" => controls.herd_size = Some(number()?),
+            "strike" => {
+                controls.strike_direction = match words.next() {
+                    Some("left") => Some(Facing::Left),
+                    Some("right") => Some(Facing::Right),
+                    _ => return Err(format!("a strike goes left or right in {line:?}")),
+                }
+            }
             NO_KEYS => {}
             "left" => controls.left = true,
             "right" => controls.right = true,
@@ -237,7 +276,28 @@ fn parse_stretch(line: &str) -> Result<Event, String> {
 }
 
 /// The reverse of [`parse_stretch`].
-fn words_for(controls: &Controls) -> Vec<&'static str> {
+fn words_for(controls: &Controls) -> Vec<String> {
+    let mut words: Vec<String> = keys_for(controls).into_iter().map(String::from).collect();
+    if let Some(target) = controls.target {
+        words.push(format!("target {} {}", target.x.pixel(), target.y.pixel()));
+    }
+    if let Some(direction) = controls.strike_direction {
+        let way = if direction == Facing::Left { "left" } else { "right" };
+        words.push(format!("strike {way}"));
+    }
+    if let Some(picture) = controls.beam_picture {
+        words.push(format!("beam {picture}"));
+    }
+    if let Some(size) = controls.herd_size {
+        words.push(format!("herd {size}"));
+    }
+    if words.is_empty() {
+        words.push(NO_KEYS.to_string());
+    }
+    words
+}
+
+fn keys_for(controls: &Controls) -> Vec<&'static str> {
     let flags = [
         (controls.left, "left"),
         (controls.right, "right"),
@@ -253,8 +313,5 @@ fn words_for(controls: &Controls) -> Vec<&'static str> {
         flags.iter().filter(|(held, _)| *held).map(|(_, word)| *word).collect();
     words.extend((0..controls.jumps).map(|_| "jump"));
     words.extend((0..controls.back_jumps).map(|_| "back_jump"));
-    if words.is_empty() {
-        words.push(NO_KEYS);
-    }
     words
 }

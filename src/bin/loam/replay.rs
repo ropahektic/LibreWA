@@ -126,7 +126,13 @@ mod tests {
         replay(&recording, outputs).unwrap();
 
         let case = Case::load(Path::new(&rows)).unwrap();
-        assert_eq!(case.rules, first.rules);
+        // The rows have no place for the practice map's shapes of beams and cuts.
+        let without_shapes = loam::Rules {
+            beam_pictures: Vec::new(),
+            cut_pictures: Vec::new(),
+            ..first.rules.clone()
+        };
+        assert_eq!(case.rules, without_shapes);
         assert!(case.land == first.land);
         assert_eq!((case.rows.len(), case.prefixes.len()), (2, first.characters().count()));
         fs::remove_dir_all(&folder).unwrap();

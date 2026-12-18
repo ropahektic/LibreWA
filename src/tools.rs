@@ -50,6 +50,15 @@ pub(crate) fn target_at(
     }
 }
 
+/// Whether the weapon goes by a point that the player puts down on the map.
+pub fn takes_target(weapon: Weapon) -> bool {
+    match weapon {
+        Weapon::JumpTo | Weapon::Beam | Weapon::Strike(_) => true,
+        Weapon::Thrown(record) => record.seeking.is_some(),
+        _ => false,
+    }
+}
+
 fn can_jump_to(place: Vector, land: &Land, rules: &Rules) -> bool {
     place.y.pixel() < rules.kill_row && !land.blocks(place)
 }
