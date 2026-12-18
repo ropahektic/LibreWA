@@ -2,18 +2,19 @@
 //!
 //! Rules: specs/08-bodies-after-the-shot.md.
 
+use crate::aim::GroundAim;
 use crate::arrow::{Arrow, ArrowFate};
 use crate::behaviour::{self, Deed};
 use crate::blast::{Blast, LaidFate};
 use crate::bodies::{Bodies, Body};
-use crate::character::{Character, State};
+use crate::character::{Character, Facing, State};
 use crate::close_hit::CloseHit;
 use crate::controls::{self, Orders, Weapon};
 use crate::fixed::Fixed;
 use crate::flame::{Flame, FlameStart};
 use crate::flight;
 use crate::land::Land;
-use crate::launcher::Shot;
+use crate::launcher::{unit_vector, Shot};
 use crate::picture::carve;
 use crate::projectile::{Fate, Projectile};
 use crate::random::Random;
@@ -21,7 +22,7 @@ use crate::rules::Rules;
 use crate::strike::Plane;
 use crate::tools;
 use crate::trap::{MapTrapSettings, Trap};
-use crate::twin_gun::{self, first_in_line, Impact};
+use crate::twin_gun::{self, first_in_line, GunRecord, Impact};
 use crate::unrecorded::{leave_arrow_in_land, FRAME_OF_DEATH_DRAW};
 use crate::vector::Vector;
 
@@ -355,7 +356,7 @@ impl World {
             Shot::Trap { position, velocity } => {
                 self.bodies.add_trap(Trap::dropped(position, velocity, self.frame));
             }
-            Shot::Line(direction) => self.shoot_line(shooter, direction),
+            Shot::Line { gun, aim, facing } => self.shoot_line(shooter, gun, aim, facing),
             Shot::Arrow(direction) => self.shoot_arrow(shooter, direction),
             Shot::Close(hit) => self.strike_close(shooter, hit),
             Shot::Strike { record, target, direction } => {
@@ -381,24 +382,27 @@ impl World {
         }
     }
 
-    /// A shot of the twin gun: a hole where it ends, and then whoever is near is hurt.
-    fn shoot_line(&mut self, shooter: usize, direction: Vector) {
-        self.random.skip(twin_gun::DRAWS_OF_SHOT, self.frame);
+    /// A shot of a gun: a hole where it ends, and then whoever is near is hurt.
+    fn shoot_line(&mut self, shooter: usize, gun: &GunRecord, aim: GroundAim, facing: Facing) {
+        let aim = gun.aim_of_shot(aim, &mut self.random, self.frame);
+        let direction = unit_vector(aim.direction(facing));
+        self.random.skip(twin_gun::DRAWS_AFTER_AIM, self.frame);
         let impact = first_in_line(&self.bodies, shooter, direction, &self.land);
         self.line_shots.push(impact);
         let Some(impact) = impact else {
             self.random.skip(twin_gun::DRAWS_OF_MISS, self.frame);
             return;
         };
-        twin_gun::dig_hole(impact.place, self.rules.damage_factor, &mut self.land);
+        twin_gun::dig_hole(gun, impact.place, self.rules.damage_factor, &mut self.land);
         for number in self.bodies.moving_characters().collect::<Vec<_>>() {
             let character = &mut self.bodies.characters[number];
             if self.struck.contains(&number) {
                 continue;
             }
             let is_shooter = number == shooter;
+            let place = impact.place;
             let struck =
-                twin_gun::strike(character, is_shooter, impact.place, direction, &self.rules);
+                twin_gun::strike(gun, character, is_shooter, place, direction, &self.rules);
             let Some(damage) = struck else {
                 continue;
             };

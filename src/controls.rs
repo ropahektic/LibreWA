@@ -19,7 +19,7 @@ use crate::rope::spring;
 use crate::rules::Rules;
 use crate::strike::StrikeRecord;
 use crate::thruster;
-use crate::twin_gun;
+use crate::twin_gun::{self, GunRecord};
 use crate::vector::Vector;
 use crate::weapon_record::{self, Throw, WeaponRecord};
 use select::select_weapon;
@@ -103,6 +103,8 @@ pub enum Weapon {
     /// It falls beside the character and waits for somebody to come near.
     Trap,
     TwinGun,
+    /// A gun that fires its shots one after the other in a single use.
+    Burst(&'static GunRecord),
     Arrow,
     /// Lets the team go on with another of its characters.
     PickCharacter,
@@ -138,7 +140,9 @@ impl Weapon {
     pub(crate) fn aim_range(self) -> Option<(GroundAim, GroundAim)> {
         match self {
             Weapon::Thrown(record) => Some((GroundAim::STRAIGHT_DOWN, record.highest_aim)),
-            Weapon::TwinGun => Some((GroundAim::STRAIGHT_DOWN, GroundAim::STRAIGHT_UP)),
+            Weapon::TwinGun | Weapon::Burst(_) => {
+                Some((GroundAim::STRAIGHT_DOWN, GroundAim::STRAIGHT_UP))
+            }
             Weapon::Arrow => Some((arrow::LOWEST_AIM, arrow::HIGHEST_AIM)),
             Weapon::Swing => {
                 Some((GroundAim::LEVEL, GroundAim::from_units(close_hit::SWING_HIGHEST_AIM)))
@@ -152,6 +156,7 @@ impl Weapon {
     pub(crate) fn shots_per_use(self) -> i32 {
         match self {
             Weapon::TwinGun => twin_gun::SHOTS_PER_USE,
+            Weapon::Burst(gun) => gun.shots_per_use,
             Weapon::Arrow => arrow::SHOTS_PER_USE,
             _ => 0,
         }

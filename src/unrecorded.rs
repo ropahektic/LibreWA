@@ -118,6 +118,12 @@ pub(crate) fn cries_out(last_cry: Option<i32>, frame: i32) -> bool {
     last_cry.is_none_or(|last| frame.wrapping_sub(last) >= 24)
 }
 
+/// Frames from one shot of the small gun and of the quick gun to the next. The spec gives only the rapid
+/// gun's 4, and the cases are to mark each shot. These follow from the recorded ends of the uses (154 and 58
+/// frames after the first shot) and the waits of 2 after the last: 5 gaps of 30, and 9 of 6.
+pub(crate) const SMALL_GUN_GAP: i32 = 30;
+pub(crate) const QUICK_GUN_GAP: i32 = 6;
+
 /// How much speed a sinking keg keeps in each frame. The spec gives none of the values of its body, so it
 /// sinks as most things do.
 pub(crate) const KEG_WATER_DAMPING: Fixed = Fixed::ratio(8, 10);

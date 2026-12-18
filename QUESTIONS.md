@@ -150,6 +150,13 @@ is answered:
      (k) The flames of the fire bottle and the fire strike start at the blast's center, which is the body's place for
      both, as their offset is 0.
      (l) `fire_hit_cost` and `fire_turn_cost` have no standard values. The code has 0 for both.
+149. **Block K, the burst guns**:
+     (a) The gaps of the small and quick guns: the code has 30 and 6 frames. They follow from the recorded ends (154 and
+     58 frames after the first shot) with the waits of 2 from the table, as the rapid gun's 4 and 0 give its 78.
+     (b) The shooter stays in firing from the first shot to the last, and the shots left count down as for the twin gun.
+     A + j is not kept within the aim range.
+     (c) A shot on somebody on the rope makes it let go, as for the twin gun.
+     (d) The hole: 07's for D 5 is a radius of 6 pixels, which the code cuts.
 
 143. **The twin gun's cases** (4b):
      (a) y003, the second shot (row 15652): it met a character at (115194310, 35827565). That is on the line of the code,

@@ -4,6 +4,7 @@
 //!
 //! Rules: specs/06-projectile.md; thrown weapons and the twin gun in 10, other weapons in 05.
 
+use crate::aim::GroundAim;
 use crate::angle::Angle;
 use crate::character::{Character, Facing, State};
 use crate::close_hit::{self, CloseHit};
@@ -13,7 +14,7 @@ use crate::projectile::Projectile;
 use crate::strike::StrikeRecord;
 use crate::thruster;
 use crate::tools;
-use crate::twin_gun;
+use crate::twin_gun::{self, GunRecord, TWIN_GUN};
 use crate::vector::Vector;
 use crate::weapon_record::{Throw, WeaponRecord};
 
@@ -40,8 +41,12 @@ pub enum Shot {
         position: Vector,
         velocity: Vector,
     },
-    /// A shot of the twin gun, which goes one pixel this way in each of its steps.
-    Line(Vector),
+    /// A shot of a gun along a line, aimed so. Chance may turn it a little first.
+    Line {
+        gun: &'static GunRecord,
+        aim: GroundAim,
+        facing: Facing,
+    },
     /// An arrow, which flies in this direction. Its length is 1.
     Arrow(Vector),
     /// A hit of whoever is right beside the character.
@@ -101,7 +106,7 @@ fn can_begin(character: &Character, weapon: Weapon) -> bool {
         Weapon::PickCharacter | Weapon::JumpTo | Weapon::Beam | Weapon::Thruster => true,
         Weapon::Swing | Weapon::Uppercut | Weapon::Chop | Weapon::Strike(_) => true,
         Weapon::Glider | Weapon::SpringRope => false,
-        Weapon::TwinGun | Weapon::Arrow => character.shots_left > 0,
+        Weapon::TwinGun | Weapon::Burst(_) | Weapon::Arrow => character.shots_left > 0,
         Weapon::None | Weapon::Rope | Weapon::JumpWeapon | Weapon::Other => false,
     };
     has_shot && !character.weapon_in_use
@@ -156,6 +161,9 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
         character.wait_before_shot -= 1;
         return None;
     }
+    if let Weapon::Burst(gun) = character.shot_weapon {
+        return Some(burst_shot(character, gun));
+    }
     let direction = unit_vector(character.aim.direction(character.facing));
     character.enter(State::AfterShot);
     match character.shot_weapon {
@@ -173,9 +181,9 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
             Some(drop_trap(character))
         }
         Weapon::TwinGun => {
-            character.wait_after_shot = twin_gun::WAIT_AFTER_SHOT;
+            character.wait_after_shot = TWIN_GUN.wait_after_shot;
             character.shots_left -= 1;
-            Some(Shot::Line(direction))
+            Some(line_shot(character, TWIN_GUN))
         }
         Weapon::Arrow => {
             character.wait_after_shot = 0;
@@ -206,7 +214,8 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
             let direction = character.strike_direction;
             character.target.map(|target| Shot::Strike { record, target, direction })
         }
-        Weapon::None
+        Weapon::Burst(_)
+        | Weapon::None
         | Weapon::Rope
         | Weapon::JumpWeapon
         | Weapon::JumpTo
@@ -215,6 +224,22 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
         | Weapon::SpringRope
         | Weapon::Other => None,
     }
+}
+
+/// One shot of a burst. The character stays in firing until the last one.
+fn burst_shot(character: &mut Character, gun: &'static GunRecord) -> Shot {
+    character.shots_left -= 1;
+    if character.shots_left > 0 {
+        character.wait_before_shot = gun.gap - 1;
+    } else {
+        character.enter(State::AfterShot);
+        character.wait_after_shot = gun.wait_after_shot;
+    }
+    line_shot(character, gun)
+}
+
+fn line_shot(character: &Character, gun: &'static GunRecord) -> Shot {
+    Shot::Line { gun, aim: character.aim, facing: character.facing }
 }
 
 /// All the power of a weapon that the press alone sends off. `None` for one that is charged.
@@ -284,7 +309,7 @@ fn shot(
 }
 
 /// An angle of 0 points down.
-fn unit_vector(direction: Angle) -> Vector {
+pub(crate) fn unit_vector(direction: Angle) -> Vector {
     Vector::new(direction.sin(), direction.cos())
 }
 

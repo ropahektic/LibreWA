@@ -6,6 +6,8 @@ use crate::controls::{Controls, Orders, Selection, Situation, Weapon};
 use crate::land::tests::{flat_floor, land_where};
 use crate::world::World;
 
+mod burst;
+
 const FIRE: Controls = Controls { fire: true, ..Controls::NONE };
 /// One pixel to the right in each step.
 const RIGHT: Vector = Vector::new(Fixed::ONE, Fixed::ZERO);
@@ -168,6 +170,7 @@ fn a_shot_that_meets_nothing_does_nothing() {
 #[test]
 fn damage_falls_by_half_a_point_for_each_pixel_past_the_first_seven() {
     // d = 25 - 4 = 21 gives (50 - 21) * 25 / 50 = 14.5.
+    let damage_at = |distance| TWIN_GUN.damage_at(distance);
     assert_eq!([0, 7, 8, 9, 25, 48].map(damage_at), [25, 25, 23, 22, 14, 3]);
     // Only the corners of the doubled square are so far away.
     assert_eq!([54, 55, 98].map(damage_at), [0, 0, 0]);
@@ -178,7 +181,7 @@ fn struck(x: i32, y: i32, is_shooter: bool, factor: i32) -> (Vector, i32) {
     let rules = Rules { damage_factor: factor, ..Rules::default() };
     let mut character = standing_at(pixels(500, 100) + vector(x, y));
     character.velocity = vector(1000, 1000);
-    strike(&mut character, is_shooter, pixels(500, 100), vector(52428, 39321), &rules);
+    strike(TWIN_GUN, &mut character, is_shooter, pixels(500, 100), vector(52428, 39321), &rules);
     let expected = if character.health < 100 { State::Tumbling } else { State::Standing };
     assert_eq!(character.state, expected);
     (character.velocity, character.health)
