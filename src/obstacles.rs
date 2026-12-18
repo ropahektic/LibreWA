@@ -3,7 +3,7 @@
 //! Rules: specs/08-bodies-after-the-shot.md.
 
 use crate::land::Land;
-use crate::outline::{Outline, CHARACTER, KEG, PROJECTILE};
+use crate::outline::{Outline, BOX, CHARACTER, KEG, PROJECTILE};
 use crate::vector::Vector;
 use crate::world::Scene;
 
@@ -18,6 +18,8 @@ pub struct Bystander {
 pub enum Obstacle {
     Land,
     Keg,
+    /// The box with this place in the scene's list.
+    Box(usize),
     /// The character with this number.
     Character(usize),
 }
@@ -28,6 +30,8 @@ pub struct Obstacles<'a> {
     land: &'a Land,
     bystanders: Vec<Bystander>,
     kegs: Vec<Vector>,
+    /// With their places in the scene's list.
+    boxes: Vec<(usize, Vector)>,
 }
 
 impl<'a> Obstacles<'a> {
@@ -36,18 +40,25 @@ impl<'a> Obstacles<'a> {
     pub fn from(start: Vector, land: &'a Land, bystanders: &[Bystander]) -> Obstacles<'a> {
         let is_apart = |other: &&Bystander| !CHARACTER.meets(start, &CHARACTER, other.position);
         let bystanders = bystanders.iter().filter(is_apart).copied().collect();
-        Obstacles { land, bystanders, kegs: Vec::new() }
+        Obstacles { land, bystanders, kegs: Vec::new(), boxes: Vec::new() }
     }
 
     /// The same with everything that the character can see.
     pub fn in_scene(start: Vector, scene: &Scene<'a>, bystanders: &[Bystander]) -> Obstacles<'a> {
         let kegs = kegs_apart_from(start, &CHARACTER, scene.kegs);
-        Obstacles { kegs, ..Obstacles::from(start, scene.land, bystanders) }
+        let boxes = scene.boxes.iter().copied().enumerate();
+        let boxes = boxes.filter(|&(_, lying)| !CHARACTER.meets(start, &BOX, lying)).collect();
+        Obstacles { kegs, boxes, ..Obstacles::from(start, scene.land, bystanders) }
     }
 
     /// Where this character stands in the way, if it does.
     pub fn place_of(&self, number: usize) -> Option<Vector> {
         self.bystanders.iter().find(|other| other.number == number).map(|other| other.position)
+    }
+
+    /// Takes a box out of the way that has been picked up.
+    pub fn remove_box(&mut self, index: usize) {
+        self.boxes.retain(|&(other, _)| other != index);
     }
 
     /// Takes somebody out of the way who is no longer on its feet.
@@ -62,6 +73,10 @@ impl<'a> Obstacles<'a> {
         }
         if self.kegs.iter().any(|&keg| CHARACTER.meets(place, &KEG, keg)) {
             return Some(Obstacle::Keg);
+        }
+        let touches_box = |&&(_, lying): &&(usize, Vector)| CHARACTER.meets(place, &BOX, lying);
+        if let Some(&(index, _)) = self.boxes.iter().find(touches_box) {
+            return Some(Obstacle::Box(index));
         }
         let touched = |other: &&Bystander| CHARACTER.meets(place, &CHARACTER, other.position);
         self.bystanders.iter().find(touched).map(|other| Obstacle::Character(other.number))

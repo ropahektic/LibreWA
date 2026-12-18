@@ -238,7 +238,7 @@ mod tests {
             character,
             chain,
             &[],
-            &Scene { kegs: &[], frame: 1, land, rules: &Rules::default() },
+            &Scene { kegs: &[], boxes: &[], frame: 1, land, rules: &Rules::default() },
         );
     }
 
@@ -326,7 +326,10 @@ mod tests {
             let (mut character, _) = swinger(Angle::HALF_TURN, vector(-100001, 50000));
             character.rope.pushing = pushing;
             let (land, rules) = (Land::empty(0, 0), Rules::default());
-            bounce(&mut character, &Scene { kegs: &[], frame: 1, land: &land, rules: &rules });
+            bounce(
+                &mut character,
+                &Scene { kegs: &[], boxes: &[], frame: 1, land: &land, rules: &rules },
+            );
             character.velocity
         };
         assert_eq!(bounced(false), vector(60000, -29999));

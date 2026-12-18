@@ -7,8 +7,10 @@ use crate::arrow::{Arrow, ArrowFate};
 use crate::behaviour::{self, Deed};
 use crate::blast::{Blast, LaidFate};
 use crate::bodies::{Bodies, Body};
+use crate::boxes::{Pickup, SupplyBox};
 use crate::character::{Character, Facing, State};
 use crate::close_hit::CloseHit;
+use crate::cloud::Cloud;
 use crate::controls::{self, Orders, Weapon};
 use crate::fixed::Fixed;
 use crate::flame::{Flame, FlameStart};
@@ -78,6 +80,11 @@ pub struct World {
     pub hurt_sounds: Vec<(usize, i32)>,
     /// Herd walkers that are still to come.
     pub herds: Vec<Herd>,
+    /// Boxes that lie on the land, and those taken in the latest frame.
+    pub boxes: Vec<SupplyBox>,
+    pub pickups: Vec<Pickup>,
+    /// In the order they were made.
+    pub clouds: Vec<Cloud>,
 }
 
 /// Health that a character has lost at one time, through a single hit or fall.
@@ -96,6 +103,8 @@ pub struct Scene<'a> {
     pub rules: &'a Rules,
     /// Where kegs lie. They stand in the way of whatever moves.
     pub kegs: &'a [Vector],
+    /// Where boxes lie. Whoever cannot pick them up meets them as land.
+    pub boxes: &'a [Vector],
 }
 
 impl World {
@@ -120,6 +129,9 @@ impl World {
             burnt: Vec::new(),
             hurt_sounds: Vec::new(),
             herds: Vec::new(),
+            boxes: Vec::new(),
+            pickups: Vec::new(),
+            clouds: Vec::new(),
         }
     }
 
@@ -183,6 +195,7 @@ impl World {
     pub fn after_flight(mut self, orders: &[Orders]) -> World {
         self.unrest -= self.unrest.signum();
         self.losses.clear();
+        self.pickups.clear();
         for (character, orders) in self.bodies.characters.iter_mut().zip(orders) {
             character.aim_pauses.run_down();
             if orders.situation.idling_restarts {
@@ -202,15 +215,21 @@ impl World {
                 Body::Arrow(_) => self.bodies.everybody(),
                 _ => Vec::new(),
             };
-            let kegs = self.bodies.keg_positions();
-            let scene =
-                Scene { frame: self.frame, land: &self.land, rules: &self.rules, kegs: &kegs };
+            let (kegs, boxes) = (self.bodies.keg_positions(), self.box_positions());
+            let scene = Scene {
+                frame: self.frame,
+                land: &self.land,
+                rules: &self.rules,
+                kegs: &kegs,
+                boxes: &boxes,
+            };
             match &mut self.bodies.order[index] {
                 &mut Body::Character(number) => {
                     let is_dying = self.bodies.characters[number].state == State::Dying;
                     if !std::mem::replace(&mut has_moved[number], true) && !is_dying {
-                        let knocks = flight::fly(&mut self.bodies, number, orders, &scene);
-                        self.random.skip(knocks, self.frame);
+                        let flown = flight::fly(&mut self.bodies, number, orders, &scene);
+                        self.random.skip(flown.knocks, self.frame);
+                        self.take_boxes(number, &flown.boxes);
                         self.note_losses(number);
                     }
                 }
@@ -319,8 +338,14 @@ impl World {
 
     /// One character does what its state calls for, and the world sees to what comes of it.
     fn act(&mut self, number: usize, orders: &Orders) {
-        let kegs = self.bodies.keg_positions();
-        let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules, kegs: &kegs };
+        let (kegs, boxes) = (self.bodies.keg_positions(), self.box_positions());
+        let scene = Scene {
+            frame: self.frame,
+            land: &self.land,
+            rules: &self.rules,
+            kegs: &kegs,
+            boxes: &boxes,
+        };
         let bystanders = self.bodies.bystanders(number);
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &bystanders, &scene);
@@ -333,6 +358,7 @@ impl World {
         }
         self.note_losses(number);
         self.bodies.regroup(number);
+        self.take_near_boxes(number, orders.situation.has_turn);
         match deed {
             Some(Deed::Shoots(shot)) => {
                 if matches!(shot, Shot::Body(_) | Shot::Trap { .. }) {
@@ -492,6 +518,7 @@ impl World {
         }
         self.fly_planes();
         self.run_herds();
+        self.run_clouds();
     }
 
     fn run_projectile(&mut self, index: usize) {
@@ -582,7 +609,14 @@ impl World {
     /// there is anything for it to lie on.
     pub fn lay_map_trap(&mut self, place: Vector, settings: MapTrapSettings) -> bool {
         let (characters, kegs) = (self.bodies.character_positions(), self.bodies.keg_positions());
-        let scene = Scene { frame: self.frame, land: &self.land, rules: &self.rules, kegs: &kegs };
+        let boxes = self.box_positions();
+        let scene = Scene {
+            frame: self.frame,
+            land: &self.land,
+            rules: &self.rules,
+            kegs: &kegs,
+            boxes: &boxes,
+        };
         let trap = Trap::on_map(place, settings, &scene, &characters);
         let has_ground = trap.is_some();
         trap.into_iter().for_each(|trap| self.bodies.add_trap(trap));
@@ -640,6 +674,7 @@ fn draws_of_hit(damage: i32) -> i32 {
     }
 }
 
+mod boxes;
 mod diggers;
 mod fire;
 mod walkers;

@@ -230,7 +230,8 @@ mod tests {
         // The third recorded pair. Only a jumper under a character keeps its speed to the side.
         let place = vector(0, 0);
         let land = Land::empty(100, 100);
-        let scene = Scene { kegs: &[], frame: 100, land: &land, rules: &Rules::default() };
+        let scene =
+            Scene { kegs: &[], boxes: &[], frame: 100, land: &land, rules: &Rules::default() };
         let after = |state| {
             let mut mover = body(state, place, vector(-27796, -100000));
             let obstacles = Obstacles::from(place, &land, &[]);

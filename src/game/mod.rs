@@ -157,8 +157,6 @@ struct Career {
     last_weapon: Option<Selection>,
     /// The state it began the game in, for as long as it has kept that and has not had its first turn.
     starting_state: Option<State>,
-    /// The health that a sickness takes from it before each turn.
-    sick_dose: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -316,7 +314,7 @@ impl Game {
 
     /// Makes a character sick, so that it loses so much health before each turn, or well again with 0.
     pub fn set_sick_dose(&mut self, number: usize, dose: i32) {
-        self.flow.careers[number].sick_dose = dose;
+        self.world.character_mut(number).sick_dose = dose;
     }
 
     /// Halves the gravity for the rest of the turn, as some tools do. It stays so for a while after the
@@ -710,7 +708,7 @@ impl Flow {
     fn weaken_the_sick(&mut self, world: &mut World) {
         for number in world.bodies.acting() {
             let character = world.character_mut(number);
-            let loss = self.careers[number].sick_dose.min(character.health - 1).max(0);
+            let loss = character.sick_dose.min(character.health - 1).max(0);
             character.health -= loss;
             if loss > 0 {
                 self.accounts.note_sickness();

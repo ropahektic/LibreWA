@@ -9,6 +9,7 @@ use crate::land::tests::{flat_floor, land_where};
 use crate::projectile::tests::launch;
 use crate::vector::Vector;
 
+mod boxes;
 mod death;
 mod diggers;
 mod fire;

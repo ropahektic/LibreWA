@@ -11,12 +11,17 @@ use std::ops::RangeInclusive;
 pub struct Outline {
     top: i32,
     half_widths: &'static [i32],
+    /// Rows end this many pixels short of their half width on the right.
+    right_short: i32,
 }
 
-pub const CHARACTER: Outline =
-    Outline { top: -9, half_widths: &[3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 2, 2, 2] };
-pub const PROJECTILE: Outline = Outline { top: -2, half_widths: &[3; 5] };
-pub const PIXEL: Outline = Outline { top: 0, half_widths: &[0] };
+pub const CHARACTER: Outline = Outline {
+    top: -9,
+    half_widths: &[3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 2, 2, 2],
+    right_short: 0,
+};
+pub const PROJECTILE: Outline = Outline { top: -2, half_widths: &[3; 5], right_short: 0 };
+pub const PIXEL: Outline = Outline { top: 0, half_widths: &[0], right_short: 0 };
 /// Traps and graves have the shape of a projectile.
 pub const TRAP: Outline = PROJECTILE;
 pub const GRAVE: Outline = PROJECTILE;
@@ -26,13 +31,26 @@ pub const KEG: Outline = Outline {
         10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 8,
         7, 6, 5, 4,
     ],
+    right_short: 0,
+};
+
+/// A box: 29 rows, the first and the last one 22 pixels wide and the others 24, from 11 or 12 pixels left
+/// of its column.
+pub const BOX: Outline = Outline { top: -19, half_widths: &BOX_HALF_WIDTHS, right_short: 1 };
+const BOX_HALF_WIDTHS: [i32; 29] = {
+    let mut rows = [12; 29];
+    (rows[0], rows[28]) = (11, 11);
+    rows
 };
 
 impl Outline {
     /// The rows of a body at `position`, each with the columns it fills.
     pub fn rows(&self, position: Vector) -> impl Iterator<Item = (i32, RangeInclusive<i32>)> + '_ {
         let (column, top) = (position.x.pixel(), position.y.pixel().wrapping_add(self.top));
-        let columns = move |&half: &i32| column.wrapping_sub(half)..=column.wrapping_add(half);
+        let right_short = self.right_short;
+        let columns = move |&half: &i32| {
+            column.wrapping_sub(half)..=column.wrapping_add(half).wrapping_sub(right_short)
+        };
         (0..).map(move |down| top.wrapping_add(down)).zip(self.half_widths.iter().map(columns))
     }
 

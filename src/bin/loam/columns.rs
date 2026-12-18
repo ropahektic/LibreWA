@@ -197,6 +197,7 @@ impl<'a> Row<'a> {
             thruster: Thruster::default(),
             digging: self.digging()?,
             frames_dying: 0,
+            sick_dose: self.number_or("sick_dose", 0)?,
             weapon_in_use: self.weapon_in_use()?,
             rope: self.rope_gear()?,
         })

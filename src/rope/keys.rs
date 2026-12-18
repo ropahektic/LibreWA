@@ -143,7 +143,7 @@ mod tests {
         character: &mut Character,
         controls: Controls,
     ) -> i32 {
-        let scene = Scene { kegs: &[], frame: 1, land, rules: &Rules::default() };
+        let scene = Scene { kegs: &[], boxes: &[], frame: 1, land, rules: &Rules::default() };
         pull(character, &controls, bystanders, &scene);
         character.rope.chain.as_ref().unwrap().length.pixel()
     }

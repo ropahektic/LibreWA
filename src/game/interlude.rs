@@ -57,7 +57,11 @@ pub struct CharacterPast {
 
 impl Game {
     /// Goes on with a game in which a turn has just ended.
-    pub fn take_up(world: World, rules: TurnRules, interlude: Interlude) -> Game {
+    pub fn take_up(mut world: World, rules: TurnRules, interlude: Interlude) -> Game {
+        let characters = world.characters().count();
+        for (number, past) in interlude.characters.iter().enumerate().take(characters) {
+            world.character_mut(number).sick_dose = past.sick_dose;
+        }
         let teams = interlude.teams.iter().map(|past| Team {
             last_player: past.last_player,
             usable_weapons: Some(past.usable_weapons.clone()),
@@ -67,7 +71,6 @@ impl Game {
             interlude.characters.iter().zip(world.characters()).map(|(past, character)| Career {
                 last_weapon: past.last_weapon,
                 starting_state: past.is_as_at_start.then_some(character.state),
-                sick_dose: past.sick_dose,
             });
         let flow = Flow {
             accounts: Accounts::taken_up(&world, &interlude, &rules),

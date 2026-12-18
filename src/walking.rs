@@ -212,7 +212,14 @@ mod tests {
         direction: Facing,
         land: &Land,
     ) {
-        walk(character, direction, true, false, &[], &Scene { kegs: &[], frame, land, rules });
+        walk(
+            character,
+            direction,
+            true,
+            false,
+            &[],
+            &Scene { kegs: &[], boxes: &[], frame, land, rules },
+        );
     }
 
     /// Where a walker at `start` is after 60 frames to the right, with somebody else at `other`.
@@ -221,7 +228,7 @@ mod tests {
         let mut walker = Character::standing_at(start, Facing::Right);
         let bystanders = [Bystander { number: 1, position: other }];
         for frame in 1..=60 {
-            let scene = Scene { kegs: &[], frame, land: &land, rules: &rules };
+            let scene = Scene { kegs: &[], boxes: &[], frame, land: &land, rules: &rules };
             walk(&mut walker, Facing::Right, true, false, &bystanders, &scene);
         }
         walker
@@ -259,7 +266,7 @@ mod tests {
         let mut walker = Character::standing_at(start, Facing::Right);
         let bystanders = [Bystander { number: 1, position: other }];
         while walker.position.x.pixel() < 135 {
-            let scene = Scene { kegs: &[], frame: 1, land: &land, rules: &rules };
+            let scene = Scene { kegs: &[], boxes: &[], frame: 1, land: &land, rules: &rules };
             walk(&mut walker, Facing::Right, true, false, &bystanders, &scene);
             // In the quick part of a stride it may have to stop for a frame, as two columns at once can
             // be too high a step.
@@ -288,7 +295,7 @@ mod tests {
             if offset.x.pixel() <= -9 {
                 break;
             }
-            let scene = Scene { kegs: &[], frame, land: &land, rules: &rules };
+            let scene = Scene { kegs: &[], boxes: &[], frame, land: &land, rules: &rules };
             walk(&mut walker, Facing::Left, true, false, &bystanders, &scene);
         }
         places.dedup();
@@ -333,7 +340,7 @@ mod tests {
         let (land, rules) = (flat_floor(), Rules::default());
         let mut walker = Character::standing_at(head, Facing::Right);
         let bystanders = [Bystander { number: 1, position: other }];
-        let scene = Scene { kegs: &[], frame: 1, land: &land, rules: &rules };
+        let scene = Scene { kegs: &[], boxes: &[], frame: 1, land: &land, rules: &rules };
         walk(&mut walker, Facing::Right, true, false, &bystanders, &scene);
         assert_eq!((walker.state, walker.position.y), (State::Walking, head.y));
         // Feet that reach 2 columns and a head that reaches 3 hold up to 5 columns apart.
@@ -458,7 +465,7 @@ mod tests {
             true,
             true,
             &[],
-            &Scene { kegs: &[], frame: 1, land: &land, rules: &rules },
+            &Scene { kegs: &[], boxes: &[], frame: 1, land: &land, rules: &rules },
         );
         assert_eq!((walker.facing, walker.state), (Facing::Left, State::Standing));
         assert_eq!(walker.position.x.pixel(), 100);

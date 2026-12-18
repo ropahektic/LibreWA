@@ -22,7 +22,7 @@ fn armed(frame: i32) -> Trap {
 
 /// One frame of its flight.
 fn flown(mut trap: Trap, land: &Land, rules: &Rules) -> Trap {
-    trap.fly(&[], &Scene { frame: 1, land, rules, kegs: &[] });
+    trap.fly(&[], &Scene { frame: 1, land, rules, kegs: &[], boxes: &[] });
     trap
 }
 
@@ -224,7 +224,7 @@ fn a_push_gives_a_dropped_trap_its_grip_before_it_is_armed() {
 fn a_map_trap_lies_straight_below_its_place() {
     let settings = MapTrapSettings { arm_delay: 0, fuse: TrapFuse::Lasts(2000) };
     let (land, rules) = (flat_floor(), Rules { kill_row: 390, ..Rules::default() });
-    let scene = Scene { frame: 0, land: &land, rules: &rules, kegs: &[] };
+    let scene = Scene { frame: 0, land: &land, rules: &rules, kegs: &[], boxes: &[] };
     let trap = Trap::on_map(pixels(300, 20), settings, &scene, &[]).unwrap();
     // Two rows of its outline are below its own, so row 176 is the last free one.
     assert_eq!(trap.position, pixels(300, 174));

@@ -189,6 +189,21 @@ is answered:
      (e) The borer's "at rest" is "not moving" (02): speed 0, not in water, no gravity in the last pass.
      (f) The cutter hits first and then cuts; the borer cuts and then hits. The close hits draw as Block H's.
      (g) Without the cases' pictures the tools cut nothing (the shapes are given by the rules, as the uppercut's).
+153. **Block C, boxes and sickness**:
+     (a) "Under control": the code takes the player in every state but sliding, tumbling, blown, skimmed, getting up,
+     dying and drowning. Which states are they?
+     (b) "Meets a box as land": the code gives it 02's response to land, by state (a falling character lands on a box),
+     not only the plain rebound. Boxes also hold characters up, and stop walkers and the rope as land does. Bodies
+     (projectiles, traps, kegs) pass through boxes.
+     (c) The near pickup comes right after the character's behaviour step (before what that step sends off). Boxes are
+     taken in the order of their numbers.
+     (d) The draw of a box picked up in flight comes after the frame's draws for knocks of that flight.
+     (e) `k<i>_holds` given means no draw; the draw is made only with `box_weights` and nothing given.
+     (f) Clouds run after the herds, after the bodies' behaviour steps and before the characters act. A cloud that
+     gets old in a frame is gone before the sickening of that frame. With several clouds, each one makes sick in turn,
+     and a character made sick by the first does not draw again for the second.
+     (g) Sickening counts every character still in play (also the dying), by number. The dose is replaced, never added.
+     (h) The sick dose now lives with the character (`sick_dose`); the turn's sickness step reads it there.
 
 143. **The twin gun's cases** (4b):
      (a) y003, the second shot (row 15652): it met a character at (115194310, 35827565). That is on the line of the code,

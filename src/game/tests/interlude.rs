@@ -21,7 +21,7 @@ fn interlude_of(game: &Game) -> Interlude {
     let character_past = |(number, career): (usize, &Career)| CharacterPast {
         last_weapon: career.last_weapon,
         is_as_at_start: career.starting_state.is_some(),
-        sick_dose: career.sick_dose,
+        sick_dose: game.world.character(number).sick_dose,
         open_damage: game.shown_health(number) - health(number),
     };
     Interlude {

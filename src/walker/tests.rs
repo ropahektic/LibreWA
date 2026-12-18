@@ -22,7 +22,7 @@ fn step(
     random: &mut Random,
 ) -> (Outcome, Vector, Vector) {
     let mut position = pixels(100, 174);
-    let scene = Scene { frame: FRAME, land, rules, kegs: &[] };
+    let scene = Scene { frame: FRAME, land, rules, kegs: &[], boxes: &[] };
     let (outcome, speed) = walk.step(&mut position, &[], &scene, random);
     (outcome, position, speed)
 }
@@ -81,7 +81,7 @@ fn a_rarer_walker_turns_at_a_wall_but_does_not_jump() {
     let mut walk = on_floor(RARER_WALKER, Facing::Right);
     let mut random = Random::after(77);
     // Its small step only meets the wall from column 99.5 on.
-    let scene = Scene { frame: FRAME, land: &wall, rules: &rules, kegs: &[] };
+    let scene = Scene { frame: FRAME, land: &wall, rules: &rules, kegs: &[], boxes: &[] };
     let mut position = pixels(99, 174) + Vector::new(Fixed::from_units(40000), Fixed::ZERO);
     let (outcome, _) = walk.step(&mut position, &[], &scene, &mut random);
     assert_eq!((outcome, walk.facing, random), (Outcome::Walks, Facing::Left, Random::after(77)));

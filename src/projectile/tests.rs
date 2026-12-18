@@ -20,7 +20,11 @@ pub(crate) fn launch(position: Vector, velocity: Vector) -> Projectile {
 }
 
 fn fly(projectile: &mut Projectile, obstacles: &[Vector], land: &Land, rules: &Rules) {
-    projectile.fly(obstacles, &Scene { kegs: &[], frame: 1, land, rules }, &mut Random::default());
+    projectile.fly(
+        obstacles,
+        &Scene { kegs: &[], boxes: &[], frame: 1, land, rules },
+        &mut Random::default(),
+    );
 }
 
 /// Flies one frame through empty air, under these rules.

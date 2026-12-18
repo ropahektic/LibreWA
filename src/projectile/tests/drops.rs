@@ -27,7 +27,7 @@ fn random_that_turns(turns: bool) -> Random {
 
 fn landed(mut body: Projectile, random: &mut Random) -> Projectile {
     let (land, rules) = (floor(), Rules::default());
-    body.fly(&[], &Scene { kegs: &[], frame: 1, land: &land, rules: &rules }, random);
+    body.fly(&[], &Scene { kegs: &[], boxes: &[], frame: 1, land: &land, rules: &rules }, random);
     body
 }
 

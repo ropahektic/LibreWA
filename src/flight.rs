@@ -5,6 +5,7 @@
 
 use crate::angle::FULL_TURN_LENGTH;
 use crate::bodies::Bodies;
+use crate::boxes;
 use crate::character::{Character, State};
 use crate::contact::{self, Around, Blow};
 use crate::controls::Orders;
@@ -18,21 +19,30 @@ use crate::vector::Vector;
 use crate::water;
 use crate::world::Scene;
 
+/// What came of the flight of one character.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Flown {
+    /// How many others it knocked.
+    pub knocks: i32,
+    /// The boxes it took, by their places in the scene's list.
+    pub boxes: Vec<usize>,
+}
+
 /// A resting body is looked at again every this many frames, in case its ground is gone.
 const WAKE_INTERVAL: i32 = 13;
 /// In flight a character looks like a rolling ball of 16 pixels radius.
 const BALL_CIRCUMFERENCE: Fixed = Fixed::from_pixels(16).scaled_by(FULL_TURN_LENGTH);
 
 /// Moves the character with this number through one frame. It may run into others and set them
-/// going. Of the `orders` only those who have the turn matter here. Returns how many it has knocked.
-pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) -> i32 {
+/// going, and take boxes. Of the `orders` only those who have the turn matter here.
+pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) -> Flown {
     let bystanders = bodies.bystanders(number);
     let character = &mut bodies.characters[number];
     let stays_at_rest = character.resting && !character.is_moving();
     if stays_at_rest && !is_wake_up_frame(character.place_in_order, scene) {
-        return 0;
+        return Flown::default();
     }
-    let mut knocks = 0;
+    let mut flown = Flown::default();
     character.resting = false;
     character.gravity_applied = false;
     let was_in_water = std::mem::take(&mut character.in_water);
@@ -44,7 +54,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
         roll(character);
     } else if is_below_water_line(character, scene) && !skim(character, &bystanders, scene) {
         sink(character);
-        knocks = travel(bodies, number, orders, scene);
+        flown = travel(bodies, number, orders, scene);
         roll(&mut bodies.characters[number]);
     } else if let Some(mut chain) = character.rope.chain.take() {
         swing(character, &mut chain, &bystanders, scene);
@@ -52,7 +62,7 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
     } else {
         fall(character, &Obstacles::in_scene(character.position, scene, &bystanders), scene);
         bodies.regroup(number);
-        knocks = travel(bodies, number, orders, scene);
+        flown = travel(bodies, number, orders, scene);
         roll(&mut bodies.characters[number]);
     }
 
@@ -61,12 +71,13 @@ pub fn fly(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene)
     stop_at_kill_line(character, scene);
     character.velocity = character.velocity.limited_to(scene.rules.speed_cap);
 
-    let obstacles = Obstacles::in_scene(character.position, scene, &bystanders);
+    let mut obstacles = Obstacles::in_scene(character.position, scene, &bystanders);
+    flown.boxes.iter().for_each(|&index| obstacles.remove_box(index));
     if character.velocity.is_zero() && obstacles.support(character.position) {
         character.gravity_applied = false;
     }
     character.resting = !character.is_moving();
-    knocks
+    flown
 }
 
 /// Whether the body at this place in the movement order is looked at in this frame even if it rests.
@@ -117,13 +128,15 @@ fn fall(character: &mut Character, obstacles: &Obstacles, scene: &Scene) {
 /// Covers the frame's distance. After a contact, the rest of the frame goes on at the new speed.
 /// Setting somebody going does not count as one, however many it happens to: they are out of the
 /// way from then on, so this comes to an end. Returns how many were knocked.
-fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) -> i32 {
+fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) -> Flown {
     let mut time_left = Fixed::ONE;
-    let (mut contacts, mut knocks) = (0, 0);
+    let (mut contacts, mut flown) = (0, Flown::default());
     while contacts < MAX_CONTACTS_PER_FRAME {
         let bystanders = bodies.bystanders(number);
         let character = &mut bodies.characters[number];
-        let obstacles = Obstacles::in_scene(character.position, scene, &bystanders);
+        let mut obstacles = Obstacles::in_scene(character.position, scene, &bystanders);
+        flown.boxes.iter().for_each(|&index| obstacles.remove_box(index));
+        let takes_boxes = boxes::picks_up(character, orders[number].situation.has_turn);
         let (position, velocity) = (&mut character.position, character.velocity);
         let obstacle_at = |place| obstacles.at(place);
         let Some((face, obstacle)) =
@@ -133,7 +146,12 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
         };
         let mut around = Around { obstacles, scene, blows: Vec::new() };
         let counts = match obstacle {
-            Obstacle::Land | Obstacle::Keg => {
+            // The box is gone, and the move goes on as if nothing had been there.
+            Obstacle::Box(index) if takes_boxes => {
+                flown.boxes.push(index);
+                true
+            }
+            Obstacle::Land | Obstacle::Keg | Obstacle::Box(_) => {
                 contact::respond(character, face, &mut around);
                 true
             }
@@ -143,12 +161,12 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
         let blows = around.blows;
         bodies.regroup(number);
         for (struck, blow) in blows {
-            knocks += i32::from(matches!(blow, Blow::Knock { .. }));
+            flown.knocks += i32::from(matches!(blow, Blow::Knock { .. }));
             blow.hit(&mut bodies.characters[struck], orders[struck].situation.has_turn);
             bodies.regroup(struck);
         }
     }
-    knocks
+    flown
 }
 
 /// Turns the figure like a ball that rolls along at the character's speed. A body that mostly rises
@@ -193,7 +211,7 @@ mod tests {
 
     fn fly_over_floor(character: &mut Character, frame: i32) {
         let (land, rules) = (flat_floor(), Rules::default());
-        fly_alone(character, &Scene { kegs: &[], frame, land: &land, rules: &rules });
+        fly_alone(character, &Scene { kegs: &[], boxes: &[], frame, land: &land, rules: &rules });
     }
 
     fn fly_alone(character: &mut Character, scene: &Scene) {
@@ -218,7 +236,7 @@ mod tests {
     /// One frame over a kill line in row 300.
     fn flown_over_water(mut character: Character, land: &Land) -> Character {
         let rules = Rules { water_row: WATER_ROW, kill_row: 300, ..Rules::default() };
-        fly_alone(&mut character, &Scene { kegs: &[], frame: 1, land, rules: &rules });
+        fly_alone(&mut character, &Scene { kegs: &[], boxes: &[], frame: 1, land, rules: &rules });
         character
     }
 
@@ -283,7 +301,10 @@ mod tests {
         let rules = Rules { water_row: WATER_ROW, fall_damage: 25, ..Rules::default() };
         let fly_over = |land: &Land| {
             let mut swinger = swinger.clone();
-            fly_alone(&mut swinger, &Scene { kegs: &[], frame: 1, land, rules: &rules });
+            fly_alone(
+                &mut swinger,
+                &Scene { kegs: &[], boxes: &[], frame: 1, land, rules: &rules },
+            );
             assert_eq!((&swinger.rope.chain, swinger.in_water), (&None, false));
             swinger
         };
@@ -304,7 +325,10 @@ mod tests {
         (tumbler.state, tumbler.velocity) = (State::Tumbling, at(424823, 247230));
         tumbler.fall_hurt = 7;
         let land = Land::empty(1920, 696);
-        fly_alone(&mut tumbler, &Scene { kegs: &[], frame: 1, land: &land, rules: &rules });
+        fly_alone(
+            &mut tumbler,
+            &Scene { kegs: &[], boxes: &[], frame: 1, land: &land, rules: &rules },
+        );
         assert_eq!(tumbler.position, at(38423921, 45381554));
         assert_eq!(tumbler.velocity, at(339853, -231502));
         assert_eq!((tumbler.state, tumbler.in_water), (State::Skimmed, false));
@@ -341,7 +365,7 @@ mod tests {
     fn the_kill_line_holds_only_those_who_come_from_the_air() {
         let open = Land::empty(1000, 400);
         let rules = Rules { water_row: WATER_ROW, kill_row: 110, ..Rules::default() };
-        let scene = Scene { kegs: &[], frame: 1, land: &open, rules: &rules };
+        let scene = Scene { kegs: &[], boxes: &[], frame: 1, land: &open, rules: &rules };
         let mut faller = above_or_in_water(100 * 65536, at(0, 655360));
         fly_alone(&mut faller, &scene);
         assert_eq!((faller.position.y.units(), faller.in_water), (110 * 65536, true));

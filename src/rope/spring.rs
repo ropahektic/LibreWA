@@ -197,7 +197,7 @@ mod tests {
             &mut character,
             &controls,
             &[],
-            &Scene { kegs: &[], frame: 1, land: &land, rules: &rules },
+            &Scene { kegs: &[], boxes: &[], frame: 1, land: &land, rules: &rules },
         );
         character
     }

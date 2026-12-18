@@ -142,7 +142,7 @@ mod tests {
     }
 
     fn fly(grave: &mut Grave, frame: i32, land: &Land, rules: &Rules) {
-        grave.fly(&Scene { kegs: &[], frame, land, rules });
+        grave.fly(&Scene { kegs: &[], boxes: &[], frame, land, rules });
     }
 
     fn place_and_speed(grave: &Grave) -> (i32, i32) {

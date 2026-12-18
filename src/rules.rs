@@ -3,6 +3,7 @@
 //! Rules: the tables at the top of specs/02, 03 and 04. The defaults are the standard settings.
 
 use crate::aim::GroundAim;
+use crate::cloud::CloudRules;
 use crate::fixed::Fixed;
 use crate::flame::FireRules;
 use crate::picture::{Cut, Picture};
@@ -52,6 +53,9 @@ pub struct Rules {
     pub beam_pictures: Vec<Picture>,
     /// What the tools that dig cut out of the land. No spec gives these shapes.
     pub cut_pictures: Vec<(Cut, Picture)>,
+    /// How likely each thing is that a box can hold, when chance decides it. Empty: nobody draws.
+    pub box_weights: Vec<i32>,
+    pub clouds: CloudRules,
     /// The sides of the map. Only the rope cares about them.
     pub map_left: Fixed,
     pub map_right: Fixed,
@@ -134,6 +138,8 @@ impl Default for Rules {
             glider_wind_share: 100,
             beam_pictures: Vec::new(),
             cut_pictures: Vec::new(),
+            box_weights: Vec::new(),
+            clouds: CloudRules::default(),
             map_left: Fixed::from_pixels(-16384),
             map_right: Fixed::from_pixels(16384),
             rope: RopeRules::default(),

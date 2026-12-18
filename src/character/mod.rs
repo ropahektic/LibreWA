@@ -146,6 +146,8 @@ pub struct Character {
     pub digging: Digging,
     /// How long it has been dying.
     pub frames_dying: i32,
+    /// The health that a sickness takes from it before each turn; 0 when it is well.
+    pub sick_dose: i32,
     /// Busy with a weapon: not idle, and free neither to aim nor to shoot the rope from the ground.
     pub weapon_in_use: bool,
     pub rope: RopeGear,
@@ -197,6 +199,7 @@ impl Character {
             thruster: Thruster::default(),
             digging: Digging::default(),
             frames_dying: 0,
+            sick_dose: 0,
             weapon_in_use: false,
             rope: RopeGear::default(),
         }

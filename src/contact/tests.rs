@@ -22,7 +22,7 @@ pub(super) fn touch(character: &mut Character, face: Face, land: &Land) {
 
 fn touch_under(rules: &Rules, character: &mut Character, face: Face, land: &Land) {
     let obstacles = Obstacles::from(character.position, land, &[]);
-    let scene = Scene { kegs: &[], frame: 100, land, rules };
+    let scene = Scene { kegs: &[], boxes: &[], frame: 100, land, rules };
     respond(character, face, &mut Around { obstacles, scene: &scene, blows: Vec::new() });
 }
 
