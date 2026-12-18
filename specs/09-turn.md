@@ -289,7 +289,17 @@ What the turn logic does in a still frame:
 **One step per still frame, and how long each holds.** Each still frame does the first thing
 on this list that is still to do, and then waits for the next still frame. The lengths are as recorded (frames counted from the frame of the step before):
 1. The damage display, if any character took damage since the last one: all of it is taken
-   off at once (each character's lost health is cleared in that frame). With it the game shows a
+   off at once (each character's lost health is cleared in that frame). **How the shown health
+   moves** (question 130): the display sets each character's goal to `health` times 65536. Then,
+   in each frame in which `shown_health` differs from the goal, the character's step sets it to
+   (goal times 6553, divided by 65536 and rounded down) plus (`shown_health` times 58982, divided
+   by 65536 and rounded down); if the result is less than 65536 away from the goal, it becomes
+   the goal. So it moves by about a tenth of what is left each frame and ends with a jump of
+   less than one point. Recorded: f002 c4 from 4915200 (75 points) to `health` 50: 4751300, 4603791, 4471033 ..
+   3345756 on rows 120 to 149, then 3276800 on row 150 (31 steps; the first on the second row
+   after the display's frame). The same steps hold for a gain: when a character's `health` is
+   above the whole points of `shown_health` outside a display (a heal), the goal becomes
+   `health` times 65536 at once and it moves up the same way. With it the game shows a
    message about the damage, and that message starts the 100-frame hold above; without a message there is
    no hold and the step only waits for the world to be still. A message comes with nearly every
    display: always when the team in play hurt itself and still has health, at a first display with
@@ -309,7 +319,11 @@ on this list that is still to do, and then waits for the next still frame. The l
    totals; it only grows); within the hold that only matters if a bar still moves in
    its last 12 frames (a loss of about 88 % of the largest total). Then, one per still frame:
    if the bars of the teams' health are out of order, two neighbours swap places, which takes
-   17 frames (3932 of 65536 a frame), and the next still frame looks again. The bars stand in
+   17 frames (3932 of 65536 a frame), and the next still frame looks again. The order
+   (`bar_order`) changes when the swap is over, in the 17th frame (the frame its progress passes
+   65535), not in the first; `activity` stays 0 meanwhile, and the next step waits for the end
+   of the swap (question 144; recorded: f008
+   rows 259 to 276 and the other runs listed with the question). The bars stand in
    groups, one group per side (teams that play together), the teams of a side next to each
    other. Each team counts its total health plus 1 (0 when it has no health left or is out of
    the game); each side counts the sum of its teams' counts. A neighbour pair is out of order
@@ -342,9 +356,11 @@ on this list that is still to do, and then waits for the next still frame. The l
    team left with no health and before the next turn's sequence. (The moment a death or a
    drowning puts its line in is not checked on recordings; at the removal fits the recorded 160.
    Some lines show three times longer; none is expected in these runs.)
+   Open (question 129): why f023 and f028 have no wait for the line where f012 has one, and
+   the 60 frames more in f051 (a drowning that left a team with nobody).
 3. In a running turn (the damage pause): the pause is lifted (`paused` 0) and the turn goes on.
-   Otherwise, between turns, the next turn's sequence, one step per still frame: a line about
-   the turn may be shown (no hold); then the sickness step (below); then rising water and
+   Otherwise, between turns, the next turn's sequence, one step per still frame: the message
+   about a turn with no damage, when it comes (100-frame hold; see question 128 below); then the sickness step (below); then rising water and
    objects dropped in (an object dropped in keeps the world active until it is still: the drop
    fell for 32 to 59 frames, then 1 to 28 more frames, 27 cases); then the turn start (part 2)
    with the start wait, in the frame after the sickness step when nothing else comes (301 of
@@ -369,8 +385,17 @@ each swap of the teams' health bars (a whole side's swap counts once), and each 
   exactly 100, 32 at 117 and 1 at 134 (one or two swaps of the bars), 50 at 160 and 11 at 177
   (a death or drowning came before; the 60 frames more are not explained).
 - With no damage and no message: the next step at the first still frame (E + 100 in 42). A
-  turn with no damage can still bring a message in the next turn's sequence (for example after
-  a use that hit nobody), with the same 100-frame hold (not checked on recordings).
+  turn with no damage can still bring a message in the next turn's sequence, with the same
+  100-frame hold (question 128): when the team in play used a weapon that ends the attack (10,
+  "Which weapons end the attack") and nobody lost health in the whole turn, the first step of
+  the next turn's sequence is that message: `activity` becomes 100 and counts down as after a
+  display. It makes one draw of the main generator in that frame. A turn with no such use (only
+  tools, a pass) brings none. Other events that bring such a message without damage exist but
+  are rare: open. The runs of 3a-flow start after the end of the turn before, so they do not
+  show what that turn did: f009, f021, f022, f024, f033 and f041 have the message, f010, f031,
+  f038, f040 and f042 do not. Their cases need it as a start value (header key
+  `turn_message`, 05: 1 when the message comes). Why f009's comes
+  60 frames after the first still frame: open.
 - Each death: chosen in a still frame, removed 86 frames later; the next step 160 frames after
   the removal in 43 of 57 (not explained: something stays active for about 148 frames after a
   death; the death's blast and smoke are candidates, not checked).

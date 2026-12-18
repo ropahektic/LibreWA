@@ -128,6 +128,15 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
     1, 04). Recorded: all 128 selects in rope_shot came in the frame the rope took hold, and the
     next row shows rope with the count 1, as at every attach (04; also 25 of 25 attaches without a
     select); the 2,081 other rope_shot rows keep 0.
+  - **The setting keys** (question 134) set the idle count back to 0 in the same way, for the
+    character that has the turn: the fuse setting (1 to 5 seconds, or the next one), the
+    bounce setting, the second setting of a weapon that has one (such as how many come out),
+    and the direction or point a strike is given. These keys are not columns yet, so a row
+    whose idle count goes back to 1 with no select and no other event in its frame is one of
+    them. The cases of the question fit this (which key was pressed is not checked on
+    recordings): f002 rows 512 and 513 (a select, then a key in the next frame), f007 row 1740,
+    f018 row 1150 and f048 row 2260 (no select). Proposed: a column
+    `in_setting` (1 in the frame of such a key) in the next export.
   - `weapons_on`: every recorded select (1,584 rows) came with `weapons_on` 1, so whether a select
     with `weapons_on` 0 still raises the weapon (standing to aiming) is not known; raise it, as
     below, until a case shows otherwise.

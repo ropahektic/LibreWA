@@ -394,18 +394,19 @@ What the turn flow made in the groups before (the selects of the turn start, `in
 | t<n>_side | teams with the same number play together | number |
 | t<n>_last_char | the character `k` that played the team's last turn; -1 when it is not a body | k |
 | c<k>_index | the character's place in its team, from 1 | 1.. |
-| c<k>_last_weapon | the weapon the character held last: `none`, `launcher`, `rope` or `other j`. The turn start's own select gives it back (09 part 2) | word |
+| c<k>_last_weapon | the weapon the character held last: `none`, or the weapon's word (`launcher`, `rope`, a word of 10, or `other j` for a weapon 10 does not describe). The turn start's own select gives it back (09 part 2) | word |
 | c<k>_has_last_weapon | 1: its team can still use that weapon at row 0 | 0/1 |
 | c<k>_start_state | 1: the character is still in its starting state at row 0 (09 part 4: "has not had its first turn"; any change of state ended it) | 0/1 |
 | c<k>_sick_dose | the health the character loses in each sickness step between turns (09 part 4); 0 not sick | health |
-| t<n>_ammo_<w>, t<n>_delay_<w> | for each weapon w of the run (`launcher`, `rope`, `o<j>`): the team's ammunition (-1 unlimited) and the turns it must still wait before it can use w; teams of one side share them | count |
-| weapon_order | the run's weapons in the order in which the game looks for a weapon to give (09 part 2, "The weapon at the turn start"), as words (`launcher`, `rope`, `o<j>`) separated by commas | words |
-| o<j>_raised | 1: an idle character raises this weapon (goes to aiming by the idle count, 03); 0: it does not | 0/1 |
+| t<n>_ammo_<w>, t<n>_delay_<w> | for each weapon w of the run, by its word (`launcher`, `rope`, the words of 10, `o<j>` for a weapon 10 does not describe): the team's ammunition (-1 unlimited) and the turns it must still wait before it can use w; teams of one side share them | count |
+| weapon_order | the run's weapons in the order in which the game looks for a weapon to give (09 part 2, "The weapon at the turn start"), as words (`launcher`, `rope`, the words of 10, `o<j>`) separated by commas | words |
+| <w>_raised | for each weapon w of the run but the launcher and the rope, by its word (`twin_gun_raised`, `o0_raised`, ...): 1: an idle character raises this weapon (goes to aiming by the idle count, 03); 0: it does not | 0/1 |
 | gravity_full | the full gravity, to which halved gravity returns (09 part 2b) | fx |
 | first_display_done | 1: the game has had a damage display with damage before row 0 (09 part 4, the message rule) | 0/1 |
 | other_places | the places in the movement order (08) held at row 0 by things that are not bodies of the case, as place:word, separated by commas; the word says what kind of thing it is: `game` or `team` (kept by the game itself), `character`, `projectile`, `object` (a thing lying on the map), `effect` (smoke, clouds and the like). They count for the places of the others (02, resting skip) | list |
 | g<k>_place | a grave's place in the movement order at row 0; -1 when it is not there yet | place |
 | c<k>_damage_pending | lost health not yet taken off by a display: `c<k>_shown_health` minus `health` times 65536 in row 0 | health times 65536 |
+| turn_message | 1: the turn that ended before row 0 brings the message of 09 part 4 (a weapon that ends the attack was used, nobody lost health) as the first step of the next turn; 0: it does not | 0/1 |
 
 Teams are numbered from 1 in the game's own team order. Turns do not simply go round the teams
 in that order: they go round the sides (teams with the same `t<n>_side`), and on each side to
@@ -444,8 +445,11 @@ New compared columns (predicted from row 1 on):
 | bar_order | the order of the teams' health bars, top first: sides separated by `,`, the teams of a side by `/` (team numbers as `t<n>_`). A result of 09 part 4 ("the bars of the teams' health"): row 0 is its start value, every later row is compared, never an input | word |
 | c<k>_shown_health | the health the display shows, times 65536; from the display step on it counts toward `health` (09 part 4) | health times 65536 |
 
-Compared here, given in the groups before: `gravity_now`, `c<k>_in_select`, `c<k>_in_select_late`,
-`c<k>_in_pause`, `c<k>_in_turn_end`, and as always `has_turn`, `paused`, `weapons_on`, `weapon`.
+Compared here, given in the groups before: `gravity_now`, `c<k>_in_pause`, `c<k>_in_turn_end`, and
+as always `has_turn`, `paused`, `weapons_on`, `weapon`. `c<k>_in_select` and `c<k>_in_select_late`
+are not compared here (a select reaches every character of the team, and a character without the
+turn changes nothing by it); the select is given by `in_select_team` and `in_select_weapon`, and
+its result, the weapon of the character with the turn, is compared.
 
 New input columns (given in every row):
 
@@ -453,7 +457,7 @@ New input columns (given in every row):
 |---|---|---|
 | wind | the wind of the row; a new value is drawn at each turn start, and given here | fixed |
 | in_select_team | the team that makes a weapon select of its own in this row (from its keys); 0 none. The selects of the turn start are not inputs, and neither is the select that comes with picking another character with a key (that pick is not covered yet) | team |
-| in_select_weapon | what that select picked: `launcher`, `rope`, `none` or `other j`; `-` with no select | word |
+| in_select_weapon | what that select picked: `none` or the weapon's word (`launcher`, `rope`, a word of 10, or `other j` for a weapon 10 does not describe); `-` with no select | word |
 | in_skip, in_surrender | the character with the turn fires the skip or the surrender tool in this row | 0/1 |
 
 ### Reading

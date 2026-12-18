@@ -35,7 +35,7 @@ spec later" means the weapon has behaviour of its own that no block covers.
 | 17 | walker (walks and jumps by itself, set off by a key) | own spec later |
 | 18 | pass (ends the turn) | 09 |
 | 19 | rapid gun | own spec later |
-| 20 | splitter-4 (bouncer that breaks into 4 pieces) | block B plus pieces (part 2) |
+| 20 | small splitter (bouncer that breaks into pieces; the count is a setting) | block B plus pieces (part 2) |
 | 21 | lobber (launcher that breaks into pieces) | 06 plus pieces (part 2) |
 | 22 | seeker, flying | own spec later |
 | 23 | cutter (digs sideways) | own spec later |
@@ -48,7 +48,7 @@ Weapons used fewer times than these (other strikes, other walkers, the split-on-
 the rest) are open: they come after the list above.
 
 The games that matter first (rope to a pickup, then a weapon from the rope) use, from this
-list: the launcher, the bouncer, splitter-4, splitter-5, the dropped charge, the trap, the walker,
+list: the launcher, the bouncer, small splitter, splitter-5, the dropped charge, the trap, the walker,
 the big bouncer and the fire bottle, and one rarer walker.
 
 ## The wait in after_shot, for every weapon
@@ -60,7 +60,7 @@ standing as 08 says. The waits are part of each weapon's record:
 | weapon | wait n | after_shot rows |
 |---|---|---|
 | launcher, lobber, seeking shot, flying seeker, arrow, rapid gun, launched walker | 0 | 1 |
-| bouncer, splitter-4, splitter-5, big bouncer, fire bottle, split-on-key bouncer | 5 | 6 |
+| bouncer, small splitter, splitter-5, big bouncer, fire bottle, split-on-key bouncer | 5 | 6 |
 | twin gun | 10 | 11 |
 | small gun, quick gun | 2 | 3 |
 | every dropped weapon: dropped charge, urn, trap, walker, flying walker, rarer walker, herd walker, splitting walker | 5 | 6 |
@@ -685,6 +685,11 @@ moved blast point), one after the other:
    -(mul(cos a, s) * 24)) (ordinary integer products).
 4. It is a launcher-like body (06): it goes off at its first contact with land or a character,
    full gravity, no wind, fuse 9000, and its own blast (D and S of the record, no pieces).
+   A piece that touches land or a character in its first frame goes off in that same frame: it
+   never shows as a body on any row, and its blast comes in the same frame as the blast that made
+   it. Recorded: a small splitter lying still beside a character went off with its pieces in one
+   frame (6 blasts: the body's and its 5 pieces'); that character lost 57 to 100 health in each of
+   10 such runs.
 
 The draws: the blast's own three draws come first, then two per piece in the order above. (The
 three were recorded on bodies moving when they went off; whether a body lying still also takes
@@ -701,7 +706,7 @@ rules and the generator.
 | weapon | body | start | fuse | bounce (floor) | friction share | D | S | offset | pieces n / speed / spread % / base / angle spread | piece D / S |
 |---|---|---|---|---|---|---|---|---|---|---|
 | splitter-5 | Block B | thrown, charged | setting | 60 (fixed) | 100 | 75 | 100 | 50 (18 px) | 5 / 45 / 30 / 0 / 25 | 75 / 100 |
-| splitter-4 | Block B | thrown, charged | setting | setting (30 / 60) | 100 | 18 | 0 | 0 | 4 / 27 / 30 / 0 / 40 | 18 / 100 |
+| small splitter | Block B | thrown, charged | setting | setting (30 / 60) | 100 | 18 | 0 | 0 | strength setting: 5 / 30 / 30 / 0 / 45 in the settings of the cases, 4 / 27 / 30 / 0 / 40 in another setting | 18 / 100 |
 | big bouncer | Block B, rest time 1800 | thrown, charged | 3000 (fixed) | 30 (fixed) | 100 | 100 | 125 | 75 (37 px) | none | none |
 | dropped charge | Block B | dropped | 5000 (fixed) | 30 (fixed) | 0 | 75 | 100 | 50 (18 px) | none | none |
 | urn | Block B | dropped | 5000 (fixed) | 30 (fixed) | 0 | 75 | 100 | 50 (18 px) | 3 / 40 / 30 / 0 / 25 | 75 / 100, offset 50 |
@@ -724,14 +729,14 @@ recordings. A friction share of 0 makes the friction 0: a top or bottom contact 
 - Pieces made inside land (their start blocked); pieces in the water at once; a body that goes off
   in a frame with the damage pause.
 - When pieces are not made: a piece never makes pieces of its own, and pieces are made only while
-  the number of bodies in the world plus 7 is at most 700 (each piece checks it). One recorded
-  splitter-4 blast made no pieces with neither condition visible; that case is left out.
+  the number of bodies in the world plus 7 is at most 700 (each piece checks it). A blast that
+  seemed to make no pieces is the first-frame rule of "Pieces" (its pieces went off at once).
 - The big bouncer's 37 px offset is from the record; not checked on recordings.
 - The split-on-key bouncer, the fire bottle (flames), the launched walker: own specs later.
 
 ### Columns the cases need (group 4f-pieces)
 
-- `weapon` and `p_kind` gain `splitter_5`, `splitter_4`, `big_bouncer`, `dropped_charge`, `urn`,
+- `weapon` and `p_kind` gain `splitter_5`, `small_splitter`, `big_bouncer`, `dropped_charge`, `urn`,
   `lobber`, `piece`.
 - Per piece, numbered in the order made: `q<i>_on`, `q<i>_x`, `q<i>_y`, `q<i>_vx`, `q<i>_vy`,
   `q<i>_fuse`, `q<i>_mid_x`, `q<i>_mid_y` (as the `p_` columns), and the given start columns above.
@@ -968,6 +973,22 @@ or 2 (flock strike). At each contact on its bottom face, before the rebound:
   kept. Then the rebound of Block B.
 A drop with c not 0 goes off in the first behaviour step in which it is at rest. Its fuse 9000 runs
 as any. Not checked on recordings.
+
+**The trap strike (built, hardly tested).** The plane above with n = 5, sp = 50, v = 100. Each
+drop is a trap (Block D, "The trap"), not a projectile: the trap's body, made at (x, -208 px)
+with speed (dir * step, 0), its scan phase set from the frame as for any trap. Its values are
+the dropped trap's (range 48, fuse 3000 ms, blast D 50 and S 100 at (x, y + 16 px)) except one:
+the arm delay is 5 ms, so it is armed in its first behaviour step (5 - 20 is below 0), still in
+the air, and it gets the world friction and the edge step from then on. It counts as a trap
+dropped by a character: at the end of its fuse it goes off whatever the draw. Not checked on recordings.
+
+**The heavy drop strike (built, hardly tested).** No plane: in the frame the target is put
+down, one drop is made at (tx, -208 px) with speed (0, 0) (its first physics pass in the next
+frame). The strike direction plays no part. The drop flies and goes off as the letter strike's
+drop (the launcher's projectile, goes off at its first contact; air keep 90, wind share 70,
+gravity share 100, sway 100, with the same two draws a frame) with drop D 100, S 100, offset
+0 and fuse 9000. Whether anything else of its flight differs from the letter strike's drop:
+open. Not checked on recordings.
 
 ### The fire bottle
 
@@ -1295,7 +1316,16 @@ air: from the rope or a jump), from where the character is then and with its fac
 the water), and left and right change h by 1456 a frame each. It goes off at its first contact
 with anything. A further fire press lets it go: it falls as a body with a third of its speed.
 Recorded: walk, take-off, flight, release and the contact blast exact in the recorded uses.
-The water flyer is the same with 4 px a frame in the water as its main medium (open).
+The speed of the flight is chosen each frame from where it is before the move: 8 px when its
+pixel row is above the water line, 4 px when at or below it. When the flight takes the flying
+walker to a pixel row at or below the water line, it is let go at once, as by the further fire
+press (a third of its speed, a falling body; it then sinks as any body). The water part is not
+checked on recordings.
+
+**The water flyer (built, hardly tested).** It is the flying walker (same values, walk, take-off,
+keys and contact blast), except in the water: it is not let go there but flies on, at 4 px a
+frame while its pixel row is at or below the water line and at 8 px again once it is above.
+Not checked on recordings.
 
 Recorded: the walker, the rarer walker and the herd (walk, jumps with their draws, flights and
 blasts) exact in every frame of the recorded uses.
@@ -1303,7 +1333,7 @@ blasts) exact in every frame of the recorded uses.
 ### Open (not chased)
 
 - The owner's jump rule; a walker pushed by a blast while it walks; walkers meeting moving
-  characters (the exchange of speeds); the water flyer; the fire key on the herd walkers.
+  characters (the exchange of speeds); the fire key on the herd walkers.
 - The flying walker's take-off and release details beyond the above.
 - The poison walker (it leaves a cloud): a later block.
 
@@ -1439,35 +1469,118 @@ Recorded: every cloud frame exact (position, draws, the sick characters).
 
 Every other weapon of the table needs behaviour of its own. One line each on what is missing:
 
-- shake: shakes every body on the map for a while; the shake and its draws.
-- slow orb: a ball flying straight at 6 px a frame for a short life, hitting what it meets; its
-  hit and push.
-- self-blast: the character goes off where it stands; the blast size, damage to itself, sickness.
-- water flyer: the flying walker in and out of the water; its speeds by medium and the take-off.
-- digging walker: walks, then digs down through land; the dig.
-- trap strike: the plane drops traps; how a dropped trap starts (one value differs from the
-  trap's).
-- digger strike: drops that dig into the land; the dig.
-- heavy drop strike: one slow, swaying drop; where it starts (no plane run).
-- heavy block: falls, goes off at each landing several times; the repeat rule.
-- even-out: shares the health between the sides; the rule. Known so far: the use puts up a line of text
-  (09). The sharing: open.
-- flame gun: sends flames along the aim while the key is held; rate, speeds, fuel.
+- shake: shakes every body on the map for a while (built, hardly tested). The use starts a
+  phase t = 0 with strength n = 8, and the shake level a = 0. Each frame:
+  - while t >= 0: the world is kept active (09); the goal G = 2 * (t if t <= 32767 else
+    65536 - t) + 13107; then t += 65536 / (n * 50) (rounded down); when t > 65535 the phase
+    ends (t = -1). Once it has ended, G = 0;
+  - the level: if a < G, a += 3276; then if a > G, a -= 3276 (so a step up that would pass G
+    is undone); then a is kept within 0 and 65536;
+  - the shake push S = a * 8.
+  In its physics pass each body gets, while S is not 0, two draws r1, r2 of the main generator
+  (Block P) and the push (mul(((r1 / 256) mod 65536) - 32768, S), mul(((r2 / 256) mod 65536) -
+  32768, S)) (the divisions rounded down), added to its speed when not (0, 0). Open: which
+  bodies are passed over (resting ones, and a game setting that may spare the side of the character that used it),
+  the exact frame order with the physics, and the end of the use. Recorded uses: 0.
+- slow orb: see "The slow orb" below (its start is open).
+- digging walker and digger strike: bodies that dig through land. Known so far (the dig, shared
+  by both): at its first contact, while it has not dug yet, the body stops bouncing and moving
+  as a body (no rebound) and keeps its point s and speed v of that moment. From then on, each
+  frame t grows by 6553 (t starts at 0) and the body is at p(t) = s + mul(t, v) + (g times t
+  times t) / 2, g the world gravity; its speed shown is p(t + 6553) - p(t). So it follows its
+  flight curve at a tenth of the speed. The dig disc: rows -9 to +8 from the body's pixel row,
+  with half widths (pixels each side of its pixel column, both included) 3, 5, 6, 7, 8, 8, 9, 9,
+  9, 9, 9, 9, 9, 8, 8, 7, 6, 5 from the top. A count starts at 10; each frame it is set to 10
+  when the disc at its pixel, or the disc 6 px lower, meets any land, else it goes down by 1;
+  the land under the disc at its pixel is carved away; if its outline cannot be at p(t) it goes
+  off there. When its pixel row reaches the water line or the count reaches 0 it comes out:
+  its speed becomes p(t + 65536) - p(t), with the vertical part kept between -100 px and +2 px
+  a frame (the sideways part scaled by the same factor), and it moves as a body again.
+  The digging walker before the dig is a walker of Block W with step 50, climb limit 8 px,
+  edge angle and strength 0 / 0, wall angle and strength 15 / 75 and fuse 10000, and no blast
+  of its own (D 0). Open: what ends its walk and starts the digging body (the fire key, its
+  fuse), the digging body's start, the blast after the dig (its values are D 30, S 100, fuse
+  5000), and the rounding of g times t times t.
+  The digger strike (built, hardly tested): the plane of the bomb strike (Block F, "The
+  strikes") with n 5, sp 50, v 100; each drop is a digging body as above (the dig, then the
+  blast D 30, S 100), not the walker. Open: the drop's own flight values before its first
+  contact, and the time limits of its dig (they differ from the walker's). Recorded uses: 0.
+- heavy block: falls, goes off at each landing several times; the repeat rule. Known so far
+  (built, hardly tested): it is put down as the heavy drop strike (no plane: one drop at
+  (tx, -208 px), speed (0, 0), in the frame the target is put down; no direction). The drop is
+  a Block B body with floor bounce 70, friction share 0 and no sideways turns, fuse 16000, blast
+  D 100 and S 100, and it does not go off by a contact count. Open: what makes it go off at
+  each landing and still go on, its other flight values, and how it ends. Recorded uses: 1, not
+  checked.
+- even-out: see "Even-out" below.
+- flame gun: sends flames along the aim while the key is held. Known so far: each flame it sends
+  is one flame start (Block F, "Flames") at the shot's start point with the shot's speed, d 0,
+  h 1, T 2000, I 400, k 0, not lasting; its hits may differ from those of other flames
+  (open). The start point and speed: "flame gun's start" below. Open: how often a flame is
+  sent while the key is held, and what ends it (fuel).
 - poison walker: the walker that leaves a cloud; the cloud's start and the walker's steps.
   Known so far: once its cloud timer has run out (or on the fire key), each frame it is out of
   the water it makes one cloud (Block C) 4 px behind it (by its walking direction) and 4 px
-  below; the timer counts down 20 a frame. The key and the blast: open.
-- sea rise: raises the water and makes everyone sick; the rise. Known so far: it cannot be used while the
-  character is in the thruster, glider or spring rope state. The rise: open.
-- sky fall: blasts falling from the sky for a while; where and when they fall.
-- give up: the side gives up the turn and the game; what follows in the turn.
-- shield: the side's characters take no damage until its next turn; the rule.
-- seeking dart: a seeker with no target point; how it picks its target.
-- aim line: guns shoot without the aim jitter; when it is on. Known so far: it is a side
-  mark like light gravity; how it changes the jitter is open.
-- extra time: more time on the clock; how much and when. Known so far: unlike the other marks it
-  acts at once.
-- box rain: boxes drop on the map; where and what. Known so far: it acts at once, as extra time.
+  below; the timer counts down 20 a frame. Its walk (built, hardly tested) is a Block W walker
+  with step 100, climb limit 4 px, edge angle and strength 0 / 0, wall angle and strength
+  15 / 100, fuse 5000, D 0, S 100, offset 0. The key, the cloud timer's start and what happens
+  at the end of its fuse: open. Recorded uses: 0.
+- sea rise: raises the water and makes everyone sick. Known so far: it cannot be used while the
+  character is in the thruster, glider or spring rope state; the water's target is 120 px above
+  where it is (not above the top of the map); every character not shielded gets sick with dose 2
+  (as from a cloud, Block C); the character waits until the world is still, then stands.
+  The rise (built, hardly tested): with w0 = the water line at the use (16.16), T = the target
+  (16.16) and a phase s = 0, each frame while s >= 0: L = w0 + mul(T - w0, s); while the pixel
+  row of L is above the water line, the water line goes up by 1 px (each such step is one water
+  line change); then s += 65536 / 400 (= 163, rounded down); when s > 65535 the rise ends
+  (s = -1). While it rises the world is kept active (09). So the water reaches the target
+  over about 400 frames, the last part of a pixel may be left. Open: how the kill line follows
+  the water. Recorded uses: 0.
+- sky fall: blasts falling from the sky for a while (built, hardly tested). The use starts a
+  rain of 100 falling bodies, with a clock c = 0. Each frame of the rain: c -= 20; when c < 1,
+  four draws r0..r3 of the main generator (Block P), in this order, and one body:
+  - c += 166 + (r0 mod 65536) mod 100;
+  - W = the map's width in px (map_right / 65536); k = (r2 mod 65536) mod 401 - 200;
+  - the body starts at x = ((r1 mod 65536) mod W - 696 * k / 100) px, y = -696 px (the division
+    toward zero), with the speed (k * 655360 / 100 (toward zero), 1310720) (20 px a frame down);
+  - r3 is drawn but changes nothing in the world;
+  - the rain has one body less; at 0 it ends.
+  Each body flies as the launcher's projectile (06, goes off at its first contact) with D 75,
+  S 100, offset 0. Open: whether the first body comes in the frame of the use or the next, the
+  rest of its flight values (wind, gravity), and a limit when too many bodies are out. The use
+  ends the turn at once ("Which weapons end the attack"). Recorded uses: 0.
+- give up: see "Give up" below.
+- shield: the team's characters take no damage until its next turn. Known so far (built,
+  hardly tested): every character of the team of the character that used it goes into
+  a shielded state at the use.
+  A shielded character:
+  - loses no health from blasts or hits, and does not get sick from clouds;
+  - is still pushed by a blast or a hit, but only its vertical speed takes the push: its
+    sideways speed after the push is the one it had before;
+  - leaves the shielded state (back to standing) at the start of its team's next turn.
+  The use ends the turn at once ("Which weapons end the attack"). Open: its body rules while
+  shielded (bounce, sliding), water, fall damage. Recorded uses: 1, not checked.
+- seeking dart: a third seeker of Block S (built, hardly tested). Not charged: fired at the
+  fixed power 43253 (66 hundredths of 65536, rounded down), muzzle 14 px, otherwise as 06.
+  Steering "pull and fly" (as the flying seeker), delay 100 ms, steering time 9900 ms; D 100,
+  S 100, offset 0, fuse 10000; gravity share 100, no wind. Its target is the character's
+  target point as it stands at the shot (Block T, "The target point"), the last one put down.
+  Open: whether the use asks for a new point (the recorded uses: 2, not checked), and the
+  point when none has been put down in the game.
+- flame gun's start (built, hardly tested): b = the character's position moved 3 px in its
+  facing direction; u = the unit aim vector (16.16 values, 1 px long). For i = 0 to 7 the point
+  b + i * u is tested; the start is the first of them whose pixel is land, or b + 8 * u if none
+  is. The speed is 24 * u (as the launcher at full charge).
+- aim line: a line drawn along the aim for the rest of the turn; it changes no shot. The line
+  shows only for the shots without a flight (the twin gun, the small gun, the quick gun, the
+  rapid gun and the like). It is a side mark like light gravity, cleared at the start of the
+  side's next turn. While the side has it, every character of the side makes one draw of the main
+  generator in each frame, after its behaviour step (built, hardly tested).
+- extra time: not used from the panel; it is a box content. When a character picks up a box
+  holding it, the time left on the turn clock is doubled at once and play goes on.
+- box rain: not used from the panel; it is a box content that acts at pickup. When a character
+  picks up a box holding it, 3 to 4 new boxes drop at random places all over the map. Open:
+  the exact count, the places and their draws.
 
 ### Quick step (built, hardly tested)
 
@@ -1481,6 +1594,20 @@ and a walk count c (start 0). In every behaviour step in which the character is 
 So without the mark it is exactly one step a frame; with it the walk speeds up over about 33
 frames to two steps a frame. Not checked on recordings.
 
+### The self-blast (built, hardly tested)
+
+The character goes off where it stands. Values: 20 clouds of dose 5, D 30, S 100.
+- The use puts the character in the state `self_blast`. It waits there while its picture
+  sequence runs; the pictures are not given as rules, the cases give the row it ends.
+- In the behaviour step in which the sequence has ended, with (x, y) the character's position:
+  1. 20 clouds, one after the other: two draws r1, r2 of the main generator; the cloud is made
+     at (x + ((r1 mod 65536) - 32768) * 16, y + ((r2 mod 65536) - 32768) * 16) (so within 8 px),
+     at rest, dose 5, and then takes its own draw as any new cloud (Block C, "Made").
+  2. If the character's health is not 0, it becomes 0.
+  3. A blast at (x, y) with D 30 and S 100 (07).
+  4. The character dies and is removed (08).
+Wait 0 in after_shot (it is gone). Not checked on recordings.
+
 ### The nudge (built, hardly tested)
 
 A close hit (Block H, the common rules) made when the use fires, with no damage: centre (x + f * 6
@@ -1488,6 +1615,60 @@ px, y) from the character's position, half widths 12 px and 12 px, damage 0, pus
 * 30 / 10), -((cos a) * 30 / 10)), a = 45 degrees as a fraction of the 65536 turn (8192), integer
 products divided toward zero. Which frame after the press the hit comes in is open (the cases
 give it). Wait 0 in after_shot. Not checked on recordings.
+
+### The slow orb (built, hardly tested)
+
+The ball is not a body: it does not move in the movement order, nothing collides with it, and
+it has no physics pass. It has a point (x, y), a direction dir (+1 or -1) and a life of 700.
+Each frame, in its own step:
+1. x += dir * 6 px; y does not change.
+2. The life goes down by 20 (not below 0).
+3. It ends (removed, no blast, no hole) if the life is 0, or if it hits something (below), or
+   if the land is solid at its whole pixel. Otherwise it also ends when x is more than 32 px
+   outside the map's left or right edge; while it flies on, the world counts as active.
+So it lives at most 35 frames (210 px).
+**The hit.** The first body in the movement order whose point is less than 4 px away in x and
+less than 20 px away in y (16.16 values, strictly) is hit, if it is a character (standing,
+walking, falling, tumbling and the like; whether jumping and roping characters count, and which
+other bodies count: open). On the standard settings teammates are hit like anyone else. The hit takes 30 damage and pushes by (dir * ((sin a) * 75 / 10), -((cos a) * 75 / 10)), a = (60 * 65536) / 360 (sin a
+and cos a in 16.16, plain integer products, the divisions toward zero), as the nudge's push with angle 60
+and strength 75; its effect on the character is that of the close hits (tumbling, damage as a
+blast's; not checked). Only one body is hit, and the ball ends with it.
+Open: where and in which frame of the use the ball is made, and the character's state while
+using it. Not checked on recordings.
+
+### Give up (built, hardly tested)
+
+The use ends the turn at once, with no retreat (09). From that frame on the team of the
+character that used it (the team, not its whole side) counts as having no health left for
+every rule of 09 that counts health: its bar counts 0 and drops to the end (part 4), and it
+gets no more turns, as a team with no characters left; when no other side is left, the game
+ends as in 09 part 6. Its characters stay on the map as they are: they are still bodies, can
+still be hit and pushed, and lose health as before. Its characters that are waiting for the
+turn go back to standing. Not checked on recordings.
+
+### Even-out (built, hardly tested)
+
+The use ends the turn at once, with no retreat (09), and puts up a line of text (09). In the
+frame of the use the health is shared out, all in whole points:
+1. The teams that count: every team that has not given up and has health left (the sum of its
+   characters' `health` above 0). H = the sum of their health; S = the number of sides that have
+   at least one such team. Each side gets P = H / S (rounded down).
+2. For each side, in side order, with n counting teams on it: each gets P / n (rounded down);
+   the rest is handed out in team order: a running count, 0 at the side's start, grows by P mod
+   n at each of its teams, and when it reaches n or more, that team gets one point more and the
+   count becomes the count mod n.
+3. Within each counting team, with c its characters with health above 0 and Q the team's
+   share: each of them, in character order, gets Q / c, and one more by the same running count
+   (it grows by Q mod c at each, starts at 0 for the team). Its `health` becomes that number,
+   up or down. Characters at 0 health and the teams that do not count keep theirs.
+4. A character whose health went down counts as a loss of health in this turn by the
+   difference, for the messages of 09 ("the team hurt most", the message after a turn with no
+   damage). One that went up does not. Whether it also brings a damage display: open.
+5. Each character's shown health takes its new value as its goal at once and moves there by
+   the steps of 09 ("How the shown health moves").
+So only H mod S points are lost; the other roundings are handed out by the running counts. Not checked on
+recordings.
 
 ### The dive (built, hardly tested)
 
@@ -1521,6 +1702,37 @@ hit push 100, hit angle 30 degrees.
 The three tools hiding, box view and doubled damage are used as light gravity (09): no body, wait
 0. Doubled damage then works as 09's "Doubled damage". Hiding and box view change nothing that
 the cases compare (not checked on recordings).
+
+## Which weapons end the attack
+
+Question 126. "Ends the turn: yes" means the use ends the attack: the retreat follows, or the
+turn ends at once for a weapon without a retreat (09, part 6). "No" means the turn goes on
+after the use, with the same character, and the character may use another weapon. Built from
+the weapons' own entries; the recorded runs of 3a-flow only show "no" uses of tools.
+
+Ends the turn: no.
+- rope, spring rope, glider, thruster (tools: the turn goes on while and after they are used;
+  04 and 10, block M).
+- pick character (09).
+- light gravity, quick step, aim line, hiding, doubled damage, box view, extra time, box rain
+  (the marks and the at-once effects).
+
+Ends the turn: yes, with a retreat.
+- launcher, seeking launcher shot, lobber, flying seeker, launched walker, bouncer, small splitter,
+  splitter-5, chop, twin gun, small gun, quick gun, rapid gun, arrow, uppercut, slow orb, dive,
+  nudge, dropped charge, trap, walker, flying walker, water flyer, digging walker, bomb strike,
+  fire strike, letter strike, trap strike, digger strike, cutter, borer, beam, swing,
+  split-on-key bouncer, big bouncer, flame gun, splitting walker, heavy drop strike, fire
+  bottle, poison walker, urn, flock strike, bouncing strike, herd, rarer walker, heavy block,
+  seeking dart.
+  (For a weapon with several shots, after the last shot, as the twin gun and the arrow.)
+
+Ends the turn: yes, at once (no retreat).
+- shake, even-out, sea rise, sky fall, pass, give up, shield, self-blast.
+- jump-to (no retreat, block T).
+
+Open: beam pack (several beams in one use; whether the turn ends after the last is not
+known).
 
 ## Records
 

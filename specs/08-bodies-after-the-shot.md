@@ -52,6 +52,14 @@ one sent to the back before its move this frame moves at its new place, later in
 round; one sent to the back after its move does not move again that frame. The behaviour steps
 do not follow this order: they keep the fixed character order (06).
 
+**Walking off an edge** (question 122). In the frame a walking character finds no land under
+it, it becomes falling and, in the same frame, stop_pause (or standing, 03). That is two group
+changes in one frame (solid to flying, then flying back to solid), so the character goes to
+the back on the stop_pause row, not one row later when it falls. When it then falls (stop_pause
+to falling), it changes group again and goes to the back again, where it normally is already,
+so its place does not grow then. Recorded: f010 row 1351 (c6 from place 9 to 14) and the 3a-flow and
+2b-settle runs listed with the question.
+
 **Leaving.** A body that leaves (a character that drowns, sinking to the kill line, "Drowning"
 below, or dies, below; a grave or projectile that is gone) leaves its place empty until the end
 of the frame: within the frame the places of the others do not change, and they close up before

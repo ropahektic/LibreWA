@@ -24,14 +24,18 @@ group are numbered without gaps.
   every character has settled (10, Block B).
 - `4b-twin-gun/` (`y001` to `y020`) one use of the twin gun each: both shots, then every
   character to rest (10, Block G).
-- `4e-movement/` (`m001` to `m020`) the glider: from a few rows before it opens until every
-  character is still (10, Block M).
-- `4f-pieces/` (`z001` to `z004`, more to come) the other thrown and dropped bodies of 10, Block
-  P; so far only dropped charges.
+- `4c-arrow/` (`j001` to `j013`) one arrow use each (10, Block A), ending before the arrow
+  becomes land.
+- `4d-tools/` (`u001` to `u052`) jump-to uses (10, Block T).
+- `4e-movement/` (`m001` to `m029`) the glider (`m001` to `m020`), the thruster and the spring
+  rope (`m021` to `m029`): until every character is still (10, Block M).
+- `4f-pieces/` (`z001` to `z013`) the other thrown and dropped bodies of 10, Block P: dropped
+  charges, big bouncers, small splitters and one urn.
+- `4g-placed/` (`v001` to `v005`) dropped traps (10, Block D).
 - `4h-close/` (`h001` to `h020`) the swing: from the fire press until every character is still
   (10, Block H).
-- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a, 4b, 4e, 4f,
-  4h) the land after the last row.
+- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a to 4h) the land
+  after the last row.
 
 ## File format
 
@@ -48,7 +52,22 @@ Numbers are integers. Positions and speeds are 16.16 fixed point (65536 = 1 pixe
 in 1/65536 of a turn. Words are used for states and clock kinds. The land image is a binary PBM
 (P4), 1 = solid.
 
+**Given land changes.** In some runs the land changes during the run in a way that is not what
+the group tests (an arrow becoming land, a beam, the uppercut's or the dive's holes). Such a run
+gives each change instead of asking you to make it:
+- a header line `# land_change <row> <left> <top> <width> <height>`, in land pixels, in the same
+  frame as `land_left` and `land_top`, clipped to the land image; at most one line per row, the
+  box around every pixel that changed in that row's step;
+- a file `land/<id>.c<row>.pbm` (`width` by `height`, 1 = solid): that rectangle as it is after
+  the row's step.
+Replace exactly that rectangle at the end of row `<row>`, before row `<row>` + 1 starts. A land
+change is a given input, never a difference. The land after the last row is still compared. A
+run without such lines works as before.
+
 ## Columns
+
+Column prefixes for bodies: `c<k>_` a character, `g<k>_` a grave, `p_` the thrown or launched
+body, `q<k>_` a piece (Block P), `m<k>_` a trap (Block D). Each is compared as a body.
 
 - **Inputs** (`in_*`): events of this frame, counts (above 0 = happened / held). `in_left`,
   `in_right`, `in_up`, `in_down`, `in_face_left`, `in_face_right`, `in_jump`, `in_backjump`,
@@ -192,6 +211,12 @@ Exported again on 2026-12-17 (same ids, same rows): `in_select_team` and `in_sel
 name only a team's own weapon selects; `bar_order` (the bars' order) is a new column, given on
 row 0 and compared on every later row.
 
+Exported again on 2026-12-18 (same ids, same rows): every weapon 10 describes is written by its
+word (`c<k>_weapon`, `in_select_weapon`, `weapon_order`, `t<n>_ammo_<w>`, `t<n>_delay_<w>`,
+`<w>_raised`); `o<j>` keys stay only for weapons 10 does not describe. New: per character
+`c<k>_fuse_setting` and `c<k>_bounce_high` (as in `4a-bouncer/`), and the header key `turn_message`
+(05, 09 part 4). `c<k>_in_select` and `c<k>_in_select_late` are no longer compared (05).
+
 ## Bouncer throws (`4a-bouncer/`)
 
 Columns as `2a-launcher/` and `2b-settle/` (header keys, the projectile columns, one `c<k>_` group
@@ -232,7 +257,10 @@ the cases need": header keys `thrust_fuel_start`, `thrust_speed_cap`, `glider_wi
 character `thrust_fuel`, `thrust_side`, `thrust_up`, `spring_v`, and `spring_rest` (given).
 `state` and `weapon` take the words `glider`, `thruster` and `spring_rope`.
 
-- All 20 runs are glider runs so far. Thruster and spring-rope runs will come when there are any.
+- `m001` to `m020`: the glider.
+- Thruster: `m021`, `m022`, `m025`, `m026`, `m028`. Spring rope: `m023`, `m024`, `m027`, `m029`.
+- None of these runs changes the land. Some runs carry `walk_distance` and `walk_start_frame` per
+  character (05) where the glider runs did not.
 
 ## Thrown and dropped bodies (`4f-pieces/`)
 
@@ -240,8 +268,10 @@ Columns as `4a-bouncer/`, plus the columns of 10, Block P, "Columns the cases ne
 (the rest clock), `rng` (the world generator, compared), and per piece `q<i>_...` with the given
 start columns. `weapon` and `p_kind` take the words of Block P.
 
-- So far four dropped charges, no pieces. Other weapons of Block P follow in this same group,
-  a few runs each.
+- `z001` to `z004` dropped charges, `z005` to `z008` big bouncers, `z009` a small splitter (5 pieces),
+  `z010` an urn (3 pieces), `z011` to `z013` small splitters whose pieces go off in the frame they
+  appear (beside a character), so no piece is ever on a row and these runs have no `q<i>_`
+  columns. Splitter-5 and lobber runs come if any are found.
 - Every run starts on the row of the fire press.
 
 ## Close hits (`4h-close/`)
@@ -252,3 +282,32 @@ row of the frame in which the character was hit by the swing, compared). `weapon
 
 - All 20 runs are the swing, each from the fire press until every character is still; one swing
   hits nobody. The chop follows with a few runs; the uppercut later.
+
+## Dropped traps (`4g-placed/`)
+
+Columns as `4a-bouncer/` without the bouncer columns, plus per trap `m0_on`, `m0_x`, `m0_y`,
+`m0_vx`, `m0_vy`, `m0_arm`, `m0_fuse`, `m0_triggered`, `m0_armed` (10, Block D). `weapon` takes the
+word `trap`.
+
+- Each run starts on the row of the fire press and ends when the trap is armed and at rest; some
+  traps are triggered inside the run, none goes off inside it.
+- Not in these files: `m<i>_phase` and the trap's water damping (no trap reaches the water).
+
+## Arrows (`4c-arrow/`)
+
+Columns as `4b-twin-gun/`, plus the columns of 10, Block A, "Columns the cases need": `p_turn`
+(given), `p_gravity`, `p_spent`, `hit_body`, and `p_kind` with the word `arrow`. `weapon` takes the
+word `arrow`.
+
+- Each run ends before the frame in which the arrow would become land, so no run changes the
+  land; runs that do will give the change as described under "Given land changes".
+
+## Tools (`4d-tools/`)
+
+Columns as `4a-bouncer/` without the bouncer columns, plus the columns of 10, Block T, "Columns
+the cases need": the input columns `in_target_x`, `in_target_y`, the given `target_x`,
+`target_y`, the carried `jump_progress`, the header key `beam_range`. `weapon` takes the word
+`jump_to`, `state` the word `jumping_to`.
+
+- All 52 runs are jump-to uses. The character that uses it is not always `c0`: in many runs
+  another character jumps and `c0` only stands by. Pick-character and beam runs come later.
