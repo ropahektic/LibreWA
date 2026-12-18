@@ -667,6 +667,9 @@ These weapons are bodies of Block B (the bouncer) or of 06 (the launcher's proje
 record values (table "Records"), plus pieces: small bodies that some of them throw out when they go
 off. Listed bounciest first.
 
+The draw counts of this block are described for information only; they are not compared and need
+not be matched (05, "What is compared"). Where pieces start is given by the case.
+
 ### Starting a dropped body
 
 A dropped body (the dropped charge, the urn) starts at the character's position with the speed of

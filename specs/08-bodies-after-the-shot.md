@@ -684,6 +684,9 @@ and for blasts.
 
 ## Random draws
 
+Draw counts and looks are described here for information only; they are not compared and need
+not be matched (05, "What is compared").
+
 No rule in this file uses a drawn number for movement, but the draws below still advance the
 random sequence (00), so a program that tracks the sequence must make them. This section is the
 one place for the character's own draws; other files point here. Every character on the map
@@ -733,16 +736,19 @@ Looks (pictures, pictures a second, weight in the idle choice):
 | hurt_big | 33 | 25 | 10 |
 | hurt_small | 36 | 25 | 10 |
 | sick_look | 13 | 25 | 10 |
+| weapon (held after a shot from the ground, not looping) | | 0 | |
+| put_away (played once after weapon) | 10 | 25 | |
 
 The character's **standing look** is standing_sick if its sick dose is not 0, else
 standing_weak if its health is below 30, else standing.
 
 **Moving on (every frame, in the behaviour step).** old = phase; phase = old + (1310 * R) / P.
-If the queue is empty, nothing more. If the whole part of the phase did not change (and, for
-sick_start, the phase is below 65536), nothing more. Otherwise the next look of the queue takes
+If the queue is empty, nothing more. For weapon, the next look takes over at once. For the
+others: if the whole part of the phase did not change (and, for sick_start and put_away, the
+phase is below 65536), nothing more. Otherwise the next look of the queue takes
 over: the time left t = ((phase - old) * P) / R of the old look (rounded down), the new look
 starts at phase 0 and moves on by (t * R') / P' of its own; this repeats while t is not 0 and
-another loop end is crossed. Example: standing at phase 196326 moves on by 839 and crosses a loop; t = 839 * 39 /
+another loop end is crossed. A look of speed 0 leaves t = 0. Example: standing at phase 196326 moves on by 839 and crosses a loop; t = 839 * 39 /
 25 = 1308; look_4 starts at 1308 * 25 / 29 = 1127.
 
 **The behaviour step of a character, look part**, in this order, before the rest of its
@@ -770,17 +776,28 @@ behaviour step (03), with the state it has after its flight:
    starts: phase 0, queue emptied (for standing_sick: sick_start at phase 0 with standing_sick
    queued). So a character that comes back to standing from landing or getting_up shows the
    standing look at phase 0 on the second row in standing.
+   Except for weapon and put_away, which instead do this (and nothing of the above):
+   - weapon, with an empty queue: if its phase is 32768, put_away is queued; else if the phase
+     is less than 1820 away from 32768, it becomes 32768; else phase = (phase * 45875) / 65536
+     (rounded down) + 9830. So the held weapon eases to the middle, one step a frame.
+   - put_away: when its phase is 65536 or more and the queue is empty, the standing look is
+     queued. It takes over in the next frame with the whole frame's time (t = 1310), so the
+     standing look starts at phase 839 for standing.
 After the rest of the behaviour step: a character whose walk ends in this step (walking to
 standing or stop_pause) gets its standing look at once (phase 0, as in step 5), so the first row
-in standing already shows it.
+in standing already shows it. A character whose state goes from shot_done to standing or
+stop_pause gets the weapon look with phase = its aim (0 straight down, 32768 level, 65536
+straight up; 06). Example (z004, aim 32768): first standing row F shows weapon at 32768; row F+1
+has put_away queued; row F+2 shows put_away at 0, then +3275 a row; row F+23 has passed 65536 and
+the standing look is queued; row F+24 shows standing at 839. In the cases weapon and put_away
+show as "other" with phase 0.
 
 Recorded: the idle draws of the 13 runs of 4f (2 draws each, 3 for the sick one in z005), exact
 in their frames and values, also those of characters outside the runs.
 
-Not covered here (open): the shooter's looks between a shot from the ground and its next state
-(the weapon look eases to the middle and a put-away look of its own length follows before the
-standing look), and the looks of the turn's winners and of team-wide looks, which have no idle
-draws. In the cases these show as "other".
+Not covered here (open): the weapon look after aiming without a shot, and the looks of the
+turn's winners and of team-wide looks, which have no idle draws. In the cases these show as
+"other".
 
 ### Characters outside the run
 

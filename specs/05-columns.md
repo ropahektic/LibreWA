@@ -8,6 +8,25 @@ Columns marked "carried" are part of the state: a program must keep them from fr
 Columns marked "given" are facts the case supplies on every row; they change only where a spec
 rule says so, otherwise they are read from the next row. 
 
+## What is compared
+
+A run is exact when the values that affect play agree on every row. Compared:
+- positions and speeds of characters and bodies;
+- states that change what a character can do;
+- health and damage;
+- the land;
+- clocks: the turn, the retreat and the fuses;
+- whose turn it is, and the turn's phases.
+
+Given by the case and never derived: everything random (where pieces start, the wind, what a
+drop contains). A program takes these from the case and uses its own random numbers for them.
+
+Not compared, and not to be built for matching: the `rng` column and every count of draws; looks
+and their phases; idle counts; sound waits; values that are only shown (the shown health as it
+eases, the order of the health bars, text lines); and any counter that never changes movement,
+damage, the land, the clocks or the turn order. Where the specs describe such values, they are
+for information only.
+
 ## Header values (`# key value`, constant for the run)
 
 | key | spec term | standard value | used in |
@@ -462,7 +481,7 @@ New input columns (given in every row):
 
 ### Reading
 
-Every non-input column is compared from row 1 on. The difference report gives the columns
+Every non-input column that "What is compared" (above) names is compared from row 1 on. The difference report gives the columns
 `phase`, `turn_clock`, `retreat_clock`, `start_wait_clock` and `char_on_turn` apart, as "the turn
 flow alone", so a program can tell a flow error from a motion error.
 
