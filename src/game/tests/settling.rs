@@ -114,6 +114,10 @@ fn an_attack_that_hurts_nobody_brings_a_message_before_the_next_turn() {
     let (attacked, drawn) = frames_to_next_wait(in_retreat(in_later_turn(&[0, 1])));
     let (skipped, not_drawn) = frames_to_next_wait(in_later_turn(&[0, 1]).advance(&SKIP));
     assert_eq!((attacked - skipped, drawn, not_drawn), (100, true, false));
+    // Unlike a display, the message counts down.
+    let ended = until(in_retreat(in_later_turn(&[0, 1])), is_between_turns);
+    let message = until(ended, |game| game.world().unrest == 100);
+    assert_eq!(message.advance(&NOTHING).world().unrest, 99);
 }
 
 #[test]

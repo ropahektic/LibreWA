@@ -716,7 +716,8 @@ impl Flow {
         } else if std::mem::take(&mut self.has_attacked) && !self.accounts.has_losses() {
             // Doubled damage ends at the first step of the sequence.
             world.rules.damage_factor = 1;
-            world.hold_for(FRAMES_OF_MESSAGE);
+            // Unlike the message after a display, this one counts down to the settled world.
+            world.settle_in(FRAMES_OF_MESSAGE);
             world.random.skip(1, world.frame);
         } else if !self.next_turn_is_due {
             self.next_turn_is_due = true;
