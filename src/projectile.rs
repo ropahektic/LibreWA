@@ -21,6 +21,8 @@ use crate::weapon_record::{percent, Bounce, OnContact, ThrowSettings, WeaponReco
 use crate::world::Scene;
 
 const MILLISECONDS_PER_FRAME: i32 = 20;
+/// Milliseconds on the fuse below which a body sounds its warning.
+const FUSE_WARNING: i32 = 800;
 /// A landing turns a body round by a draw out of 1024, of which only the last two digits count.
 const TURN_CHANCES: u32 = 1024;
 /// A sway takes the draw in 256ths.
@@ -332,6 +334,12 @@ impl Projectile {
         } else {
             Fate::FliesOn
         }
+    }
+
+    /// Whether this step has brought its fuse below the time at which some bodies sound a warning, from
+    /// `fuse_before`. That happens only once.
+    pub fn has_just_warned(&self, fuse_before: i32) -> bool {
+        self.record.warns && fuse_before >= FUSE_WARNING && self.fuse < FUSE_WARNING
     }
 
     /// First the fuse burns down, then the time at rest runs out, and in the frame after that it goes off.

@@ -14,7 +14,7 @@ use crate::glider;
 use crate::obstacles::{Bystander, Obstacle, Obstacles};
 use crate::rope::keys::lose_hold;
 use crate::rope::swing::swing;
-use crate::sweep::{move_until_contact, MAX_CONTACTS_PER_FRAME};
+use crate::sweep::{move_until_contact, Face, MAX_CONTACTS_PER_FRAME};
 use crate::vector::Vector;
 use crate::water;
 use crate::world::Scene;
@@ -24,6 +24,8 @@ use crate::world::Scene;
 pub struct Flown {
     /// How many others it knocked.
     pub knocks: i32,
+    /// How many of its contacts were heard.
+    pub sounds: i32,
     /// The boxes it took, by their places in the scene's list.
     pub boxes: Vec<usize>,
 }
@@ -145,6 +147,7 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
             break;
         };
         let mut around = Around { obstacles, scene, blows: Vec::new() };
+        let before = (character.state, character.velocity);
         let counts = match obstacle {
             // The box is gone, and the move goes on as if nothing had been there.
             Obstacle::Box(index) if takes_boxes => {
@@ -153,9 +156,14 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
             }
             Obstacle::Land | Obstacle::Keg | Obstacle::Box(_) => {
                 contact::respond(character, face, &mut around);
+                flown.sounds += i32::from(is_heard(character, before, face, true));
                 true
             }
-            Obstacle::Character(struck) => !contact::run_into(character, struck, face, &mut around),
+            Obstacle::Character(struck) => {
+                let knocks = contact::run_into(character, struck, face, &mut around);
+                flown.sounds += i32::from(is_heard(character, before, face, false));
+                !knocks
+            }
         };
         contacts += usize::from(counts);
         let blows = around.blows;
@@ -167,6 +175,29 @@ fn travel(bodies: &mut Bodies, number: usize, orders: &[Orders], scene: &Scene) 
         }
     }
     flown
+}
+
+/// Whether a contact makes a sound, which takes a random number (08, "Random draws"). `before` are the
+/// state and the speed that the character had before it.
+fn is_heard(
+    character: &mut Character,
+    before: (State, Vector),
+    face: Face,
+    with_land: bool,
+) -> bool {
+    let (state, velocity) = before;
+    let goes_on_flying = character.state != State::GettingUp;
+    let Some(looks) = &mut character.looks else {
+        return false;
+    };
+    match state {
+        State::Sliding | State::Tumbling | State::Blown | State::Skimmed | State::RopeFall => {
+            let speed = velocity.x.abs() + velocity.y.abs();
+            goes_on_flying && looks.hear_crash(speed.units())
+        }
+        State::Jumping | State::Falling | State::Gliding => face == Face::Top && with_land,
+        _ => false,
+    }
 }
 
 /// Turns the figure like a ball that rolls along at the character's speed. A body that mostly rises

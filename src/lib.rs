@@ -65,6 +65,7 @@ pub mod jumping;
 pub mod keg;
 pub mod land;
 pub mod launcher;
+pub mod looks;
 pub mod maps;
 pub mod obstacles;
 pub mod other_weapon;

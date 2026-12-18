@@ -3,6 +3,7 @@
 use crate::case::Case;
 use crate::columns::{is_given, Prediction, Row};
 use crate::grave_columns::{grave_place_name, grave_value};
+use crate::outsider_columns::{is_outsider_given, outsider_value};
 use crate::piece_columns::{is_piece_start, piece_value};
 use crate::projectile_columns::projectile_value;
 use crate::trap_columns::trap_value;
@@ -86,6 +87,7 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
             let of_others = projectile_value(&world, flown_projectile.as_ref(), column);
             let of_others = of_others.or_else(|| trap_value(&world, column));
             let of_others = of_others.or_else(|| piece_value(&world, &flown_pieces, column));
+            let of_others = of_others.or_else(|| outsider_value(&world, column));
             of_others.or_else(|| grave_value(&world, column)).or_else(|| {
                 let (number, column) = case.owner(column)?;
                 if column == "hit_close" {
@@ -153,7 +155,7 @@ fn given_name<'a>(case: &Case, column: &'a str) -> Option<&'a str> {
     if let Some(place) = grave_place_name(column) {
         return Some(place);
     }
-    if is_piece_start(column) {
+    if is_piece_start(column) || is_outsider_given(column) {
         return Some(column);
     }
     let plain_name = case.owner(column).map_or(column, |(_, name)| name);
@@ -215,6 +217,7 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
         });
     }
     world.frame = whole_row.number("frame")?;
+    world.outsiders = whole_row.outsiders()?;
     if let Some(random) = whole_row.random()? {
         world.random = random;
     }
@@ -227,7 +230,11 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
     let known_traps: Vec<Trap> = world.bodies.traps().cloned().collect();
     let traps = whole_row.traps(&known_traps, world.frame)?;
     let known_pieces: Vec<Projectile> = world.projectiles().cloned().collect();
-    let mut projectiles: Vec<Projectile> = whole_row.projectile()?.into_iter().collect();
+    // The columns name a weapon, and the game's settings tell which of its records that is.
+    let as_set =
+        |body: Projectile| Projectile { record: body.record.as_set_in(&case.rules), ..body };
+    let mut projectiles: Vec<Projectile> =
+        whole_row.projectile()?.into_iter().map(as_set).collect();
     projectiles.extend(whole_row.pieces(&known_pieces)?);
     let pieces_made = world.bodies.pieces_made();
     let arrow = whole_row.arrow(shooter(case, values)?)?;

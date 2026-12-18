@@ -5,6 +5,7 @@ use crate::rope_columns::rope_value;
 use loam::aim::GroundAim;
 use loam::character::FULL_HEALTH;
 use loam::digger::Digging;
+use loam::looks::{standing_look, Look, Looks};
 use loam::other_weapon::AimPauses;
 use loam::session::arsenal;
 use loam::thruster::Thruster;
@@ -222,7 +223,36 @@ impl<'a> Row<'a> {
             sick_dose: self.number_or("sick_dose", 0)?,
             weapon_in_use: self.weapon_in_use()?,
             rope: self.rope_gear()?,
+            looks: self.looks()?,
         })
+    }
+
+    /// What the character shows and waits for, in the cases that follow every random number.
+    pub fn looks(&self) -> Result<Option<Looks>, String> {
+        if !self.has("look") {
+            return Ok(None);
+        }
+        let look = |column| {
+            let word = self.text(column)?;
+            Look::named(word).ok_or_else(|| format!("unknown look {word:?}"))
+        };
+        let health = self.number_or("health", FULL_HEALTH)?;
+        let standing = standing_look(health, self.number_or("sick_dose", 0)?);
+        let (current, next) = (look("look")?, look("look_next")?);
+        // Only the first of the looks to come is told. After an idle look the standing one follows.
+        let queue = match next {
+            Look::Other => Vec::new(),
+            Look::Standing | Look::StandingWeak | Look::StandingSick => vec![next],
+            _ => vec![next, standing],
+        };
+        Ok(Some(Looks {
+            look: current,
+            phase: self.number("look_phase")?,
+            queue,
+            wait: self.number("look_wait")?,
+            hurt: self.number("look_hurt")?,
+            sound_wait: self.number_or("sound_wait", 0)?,
+        }))
     }
 
     /// The place that the character's tool goes by, as the game has corrected it. 0 stands for none.
@@ -516,8 +546,12 @@ impl Prediction<'_> {
 
     fn value_if_present(&self, column: &str) -> Option<String> {
         let Prediction { character, after_flight, rope_run, present } = self;
+        if let Some(value) = looks_value(character, column) {
+            return Some(value);
+        }
         let number = match column {
             "present" => (*present).into(),
+            "sick_dose" => character.sick_dose,
             "state" => return Some(character.state.name().to_string()),
             "mid_state" => return Some(after_flight.state.name().to_string()),
             "clock_kind" => return Some(shown_clock(character).0.to_string()),
@@ -567,6 +601,28 @@ impl Prediction<'_> {
         };
         Some(number.to_string())
     }
+}
+
+/// The columns of what a character shows, for one whose looks are followed.
+/// Somebody who has left the world has none, but still has the columns.
+pub fn looks_value(character: &Character, column: &str) -> Option<String> {
+    match &character.looks {
+        Some(looks) => looks_of(looks, column),
+        None => looks_of(&Looks::standing(Look::Other), column),
+    }
+}
+
+pub fn looks_of(looks: &Looks, column: &str) -> Option<String> {
+    let number = match column {
+        "look" => return Some(looks.look.name()),
+        "look_next" => return Some(looks.queue.first().map_or(Look::Other, |&look| look).name()),
+        "look_phase" => looks.phase,
+        "look_wait" => looks.wait,
+        "look_hurt" => looks.hurt,
+        "sound_wait" => looks.sound_wait,
+        _ => return None,
+    };
+    Some(number.to_string())
 }
 
 fn shown_clock(character: &Character) -> (&'static str, i32) {

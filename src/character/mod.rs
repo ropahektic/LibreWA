@@ -13,6 +13,7 @@ use crate::angle::Angle;
 use crate::controls::Weapon;
 use crate::digger::Digging;
 use crate::fixed::Fixed;
+use crate::looks::{standing_look, Look, Looks};
 use crate::other_weapon::{AimPauses, OtherWeapon};
 use crate::rope::RopeGear;
 use crate::thruster::Thruster;
@@ -151,6 +152,9 @@ pub struct Character {
     /// Busy with a weapon: not idle, and free neither to aim nor to shoot the rope from the ground.
     pub weapon_in_use: bool,
     pub rope: RopeGear,
+    /// What it shows while it stands about, and what it waits for before it sounds a contact. `None`
+    /// where nobody follows that: then it draws no random numbers for it either.
+    pub looks: Option<Looks>,
 }
 
 impl Character {
@@ -202,7 +206,13 @@ impl Character {
             sick_dose: 0,
             weapon_in_use: false,
             rope: RopeGear::default(),
+            looks: None,
         }
+    }
+
+    /// The standing look that suits it now.
+    pub fn standing_look(&self) -> Look {
+        standing_look(self.health, self.sick_dose)
     }
 
     /// Whether the character counts as moving. A character held in mid-air by a bump on the head

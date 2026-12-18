@@ -15,6 +15,7 @@ mod diggers;
 mod fire;
 mod frame;
 mod laid;
+mod looks;
 mod settling;
 mod thrown;
 mod walkers;
@@ -40,6 +41,16 @@ fn frames_in(state: State, mut world: World) -> (usize, World) {
         frames += 1;
     }
     (frames, world)
+}
+
+/// How many random numbers were drawn in one frame.
+fn draws(before: &World, after: &World) -> Option<usize> {
+    let mut random = before.random;
+    (0..300).find(|_| {
+        let is_there = random == after.random;
+        random.draw(before.frame);
+        is_there
+    })
 }
 
 fn vector(x: i32, y: i32) -> Vector {

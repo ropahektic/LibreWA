@@ -7,6 +7,7 @@ use crate::aim::GroundAim;
 use crate::fixed::Fixed;
 use crate::flame::{self, FlameRecord};
 use crate::pieces::{self, Pieces};
+use crate::rules::Rules;
 use crate::seeker::{self, Seeking};
 use crate::walker::{self, WalkRecord};
 
@@ -52,6 +53,10 @@ pub struct WeaponRecord {
     pub fire_key: FireKey,
     /// What it turns into instead of going off.
     pub becomes: Option<&'static WeaponRecord>,
+    /// It makes a sound once when its fuse gets short, which takes a random number.
+    pub warns: bool,
+    /// It passes through characters on a rope and ignores them, as long as they hang there.
+    pub passes_hanging: bool,
 }
 
 /// What a press of the thrower's fire key does to a body that is out.
@@ -153,6 +158,8 @@ pub const LAUNCHER: &WeaponRecord = &WeaponRecord {
     walking: None,
     fire_key: FireKey::Nothing,
     becomes: None,
+    warns: false,
+    passes_hanging: false,
 };
 
 pub const BOUNCER: &WeaponRecord = &WeaponRecord {
@@ -177,6 +184,8 @@ pub const BOUNCER: &WeaponRecord = &WeaponRecord {
     walking: None,
     fire_key: FireKey::Nothing,
     becomes: None,
+    warns: true,
+    passes_hanging: true,
 };
 
 pub const SPLITTER_5: &WeaponRecord = &WeaponRecord {
@@ -188,14 +197,18 @@ pub const SPLITTER_5: &WeaponRecord = &WeaponRecord {
     ..*BOUNCER
 };
 
+/// The stronger of its two records, which games have unless they say otherwise.
 pub const SMALL_SPLITTER: &WeaponRecord = &WeaponRecord {
     name: "small_splitter",
-    damage: 18,
+    damage: 20,
     strength: 0,
     height_offset: 0,
     pieces: Some(pieces::OF_SMALL_SPLITTER),
     ..*BOUNCER
 };
+
+pub const WEAK_SMALL_SPLITTER: &WeaponRecord =
+    &WeaponRecord { damage: 18, pieces: Some(pieces::OF_WEAK_SMALL_SPLITTER), ..*SMALL_SPLITTER };
 
 pub const BIG_BOUNCER: &WeaponRecord = &WeaponRecord {
     name: "big_bouncer",
@@ -271,6 +284,8 @@ pub const WALKER: &WeaponRecord = &WeaponRecord {
     fuse: Fuse::Always(20000),
     walking: Some(walker::WALKER),
     fire_key: FireKey::SetsOff,
+    warns: false,
+    passes_hanging: false,
     ..*DROPPED_CHARGE
 };
 
@@ -328,6 +343,8 @@ pub const FIRE_BOTTLE: &WeaponRecord = &WeaponRecord {
     strength: 75,
     height_offset: 0,
     flame: Some(flame::OF_FIRE_BOTTLE),
+    warns: false,
+    passes_hanging: false,
     ..*BOUNCER
 };
 
@@ -433,6 +450,15 @@ impl WeaponRecord {
     /// The thrown weapon of this name.
     pub fn named(name: &str) -> Option<&'static WeaponRecord> {
         THROWN_WEAPONS.into_iter().find(|record| record.name == name)
+    }
+
+    /// The record that the game's settings give this weapon.
+    pub fn as_set_in(&'static self, rules: &Rules) -> &'static WeaponRecord {
+        if self == SMALL_SPLITTER && !rules.strong_splitter {
+            WEAK_SMALL_SPLITTER
+        } else {
+            self
+        }
     }
 
     /// The milliseconds on the fuse when it is thrown.
@@ -547,6 +573,37 @@ mod tests {
             ("launched_walker", 0),
         ];
         assert_eq!(depths, expected);
+    }
+
+    #[test]
+    fn the_small_splitter_is_weaker_in_some_games() {
+        let weak_games = Rules { strong_splitter: false, ..Rules::default() };
+        assert_eq!(SMALL_SPLITTER.as_set_in(&Rules::default()), SMALL_SPLITTER);
+        assert_eq!(BOUNCER.as_set_in(&weak_games), BOUNCER);
+        let weak = SMALL_SPLITTER.as_set_in(&weak_games);
+        let pieces = weak.pieces.unwrap();
+        assert_eq!((weak.name, weak.damage, weak.strength), ("small_splitter", 18, 0));
+        assert_eq!(
+            (pieces.count, pieces.speed, pieces.angle_spread, pieces.record.damage),
+            (4, 27, 40, 18)
+        );
+        assert_eq!((SMALL_SPLITTER.damage, SMALL_SPLITTER.pieces.unwrap().record.damage), (20, 20));
+    }
+
+    #[test]
+    fn only_the_bouncing_bodies_of_blocks_b_and_p_warn_and_pass_whoever_hangs() {
+        let bouncing = [BOUNCER, SPLITTER_5, SMALL_SPLITTER, BIG_BOUNCER, DROPPED_CHARGE, URN];
+        for record in THROWN_WEAPONS {
+            let expected = bouncing.contains(&record);
+            assert_eq!(
+                (record.warns, record.passes_hanging),
+                (expected, expected),
+                "{}",
+                record.name
+            );
+        }
+        let piece = SMALL_SPLITTER.pieces.unwrap().record;
+        assert!(!piece.warns && !piece.passes_hanging);
     }
 
     #[test]

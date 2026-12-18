@@ -53,6 +53,8 @@ impl<'a> Settings<'a> {
             thruster: self.thruster_rules()?,
             glider_wind_share: self.number_or("glider_wind_share", standard.glider_wind_share)?,
             bodies_start_unsettled: self.number_or("body_rest_start", 0)? < 0,
+            hit_draw_share: self.number_or("hit_draw_share", standard.hit_draw_share)?,
+            strong_splitter: self.number_or("strong_splitter", 1)? != 0,
             ..standard
         })
     }

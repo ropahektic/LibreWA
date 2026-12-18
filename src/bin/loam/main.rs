@@ -8,6 +8,7 @@ mod columns;
 mod flow;
 mod flow_columns;
 mod grave_columns;
+mod outsider_columns;
 mod page;
 mod piece_columns;
 mod predict;

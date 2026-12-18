@@ -17,7 +17,9 @@ use crate::flame::{Flame, FlameStart};
 use crate::flight;
 use crate::land::Land;
 use crate::launcher::{unit_vector, Shot};
+use crate::looks::{cries_in_dying_step, Bearing, Outsider};
 use crate::picture::carve;
+use crate::pieces::Pieces;
 use crate::projectile::{Fate, Projectile};
 use crate::random::Random;
 use crate::rules::Rules;
@@ -25,14 +27,16 @@ use crate::strike::Plane;
 use crate::tools;
 use crate::trap::{MapTrapSettings, Trap};
 use crate::twin_gun::{self, first_in_line, GunRecord, Impact};
-use crate::unrecorded::{leave_arrow_in_land, FRAME_OF_DEATH_DRAW};
+use crate::unrecorded::leave_arrow_in_land;
 use crate::vector::Vector;
+use crate::weapon_record::Throw;
 
 /// What using a weapon, a shot that leaves somebody on the ground, and a blast draw from the random numbers.
 /// Nothing in the game depends on these: they only move on what comes later.
 const DRAWS_OF_PRESS: i32 = 1;
 const DRAWS_OF_SHOT: i32 = 1;
 const DRAWS_OF_BLAST: i32 = 1;
+const DRAWS_OF_FUSE_WARNING: i32 = 1;
 
 /// Where a weapon goes off that leaves a flame, the flame starts falling at 4 pixels a frame.
 const FLAME_FROM_BLAST: Vector = Vector::new(Fixed::ZERO, Fixed::from_pixels(4));
@@ -85,6 +89,8 @@ pub struct World {
     pub pickups: Vec<Pickup>,
     /// In the order they were made.
     pub clouds: Vec<Cloud>,
+    /// Characters of the map that take no part in what is played, but still idle and draw for it.
+    pub outsiders: Vec<Outsider>,
 }
 
 /// Health that a character has lost at one time, through a single hit or fall.
@@ -132,6 +138,7 @@ impl World {
             boxes: Vec::new(),
             pickups: Vec::new(),
             clouds: Vec::new(),
+            outsiders: Vec::new(),
         }
     }
 
@@ -207,8 +214,9 @@ impl World {
         let mut index = 0;
         while index < self.bodies.order.len() {
             // A projectile runs into characters where their own move of this frame left them.
-            let obstacles = match self.bodies.order[index] {
-                Body::Projectile(_) | Body::Trap(_) => self.bodies.character_positions(),
+            let obstacles = match &self.bodies.order[index] {
+                Body::Projectile(projectile) => self.bodies.positions_met_by(projectile.record),
+                Body::Trap(_) => self.bodies.character_positions(),
                 _ => Vec::new(),
             };
             let characters = match self.bodies.order[index] {
@@ -228,7 +236,7 @@ impl World {
                     let is_dying = self.bodies.characters[number].state == State::Dying;
                     if !std::mem::replace(&mut has_moved[number], true) && !is_dying {
                         let flown = flight::fly(&mut self.bodies, number, orders, &scene);
-                        self.random.skip(flown.knocks, self.frame);
+                        self.random.skip(flown.knocks + flown.sounds, self.frame);
                         self.take_boxes(number, &flown.boxes);
                         self.note_losses(number);
                     }
@@ -265,14 +273,21 @@ impl World {
             self.obey(number, &mut orders[number]);
         }
         self.run_projectiles();
+        let mut have_acted = 0;
         for team in self.bodies.teams() {
             for number in self.bodies.acting() {
                 if self.bodies.characters[number].team == team {
+                    self.let_outsiders_idle(have_acted);
+                    let state_before = self.bodies.characters[number].state;
+                    self.show_looks(number, &orders[number]);
                     self.act(number, &orders[number]);
+                    self.end_step_looks(number, state_before);
+                    have_acted += 1;
                 }
             }
             self.look_after_graves(team);
         }
+        self.let_outsiders_idle(have_acted);
         self
     }
 
@@ -281,11 +296,47 @@ impl World {
         for number in self.bodies.acting() {
             let character = &mut self.bodies.characters[number];
             behaviour::react_to_turn(character, &orders[number].situation, &self.rules);
+            if let Some(looks) = &mut character.looks {
+                looks.follow_state(character.state);
+            }
             self.bodies.regroup(number);
         }
         self.bodies.close_gaps();
         self.frame = self.frame.wrapping_add(1);
         self
+    }
+
+    /// The characters outside the play that take their behaviour steps after so many of those in it.
+    fn let_outsiders_idle(&mut self, have_acted: usize) {
+        for outsider in self.outsiders.iter_mut().filter(|outsider| outsider.before == have_acted) {
+            outsider.looks.step(outsider.bearing(), &mut self.random, self.frame);
+        }
+    }
+
+    /// The first part of a character's behaviour step, before it does anything else. It goes by the state
+    /// that flight, keys and blasts have left.
+    fn show_looks(&mut self, number: usize, orders: &Orders) {
+        let character = &mut self.bodies.characters[number];
+        let (state, standing_look) = (character.state, character.standing_look());
+        let Some(looks) = &mut character.looks else {
+            return;
+        };
+        let has_turn = orders.situation.has_turn;
+        looks.step(Bearing { state, has_turn, standing_look }, &mut self.random, self.frame);
+    }
+
+    /// What the behaviour step has made of the character shows at once: a state without standing looks
+    /// has another look, and a walk that has ended shows the standing look in the same frame.
+    fn end_step_looks(&mut self, number: usize, state_before: State) {
+        let character = &mut self.bodies.characters[number];
+        let (state, standing_look) = (character.state, character.standing_look());
+        let Some(looks) = &mut character.looks else {
+            return;
+        };
+        looks.follow_state(state);
+        if state_before == State::Walking && matches!(state, State::Standing | State::StopPause) {
+            looks.end_walk(standing_look);
+        }
     }
 
     /// One character does what its pressed keys ask for.
@@ -297,9 +348,14 @@ impl World {
         let fired = controls::obey(character, orders, &self.rules);
         let uses_weapon =
             fired.used_weapon || !was_using_weapon && character.state.is_using_weapon();
-        let is_shot =
-            matches!(orders.situation.weapon, Weapon::Thrown(_) | Weapon::Arrow | Weapon::Trap);
-        if uses_weapon && is_shot {
+        // A throw that the press makes at once, from the rope or in a jump, draws nothing for it (10, Block P,
+        // "The draws of starting a body").
+        let draws_at_press = match orders.situation.weapon {
+            Weapon::Thrown(record) => record.throw != Throw::Dropped && fired.shot.is_none(),
+            Weapon::Arrow | Weapon::Trap => true,
+            _ => false,
+        };
+        if uses_weapon && draws_at_press {
             self.random.skip(DRAWS_OF_PRESS, self.frame);
         }
         self.bodies.regroup(number);
@@ -349,7 +405,7 @@ impl World {
         let bystanders = self.bodies.bystanders(number);
         let character = &mut self.bodies.characters[number];
         let deed = behaviour::act(character, orders, &bystanders, &scene);
-        if character.state == State::Dying && character.frames_dying == FRAME_OF_DEATH_DRAW {
+        if character.state == State::Dying && cries_in_dying_step(character.frames_dying) {
             self.random.skip(1, self.frame);
         }
         // Whoever has just sunk out of the world is nothing to wait for any more.
@@ -361,7 +417,12 @@ impl World {
         self.take_near_boxes(number, orders.situation.has_turn);
         match deed {
             Some(Deed::Shoots(shot)) => {
-                if matches!(shot, Shot::Body(_) | Shot::Trap { .. }) {
+                let draws_at_making = match &shot {
+                    Shot::Body(body) => body.record.throw != Throw::Dropped,
+                    Shot::Trap { .. } => true,
+                    _ => false,
+                };
+                if draws_at_making {
                     self.random.skip(DRAWS_OF_SHOT, self.frame);
                 }
                 self.let_loose(number, shot);
@@ -389,6 +450,7 @@ impl World {
                 self.start_herd(shooter, projectile.record);
                 let unsettled = self.rules.bodies_start_unsettled;
                 self.bodies.add_projectile(Projectile {
+                    record: projectile.record.as_set_in(&self.rules),
                     owner: Some(shooter),
                     unsettled,
                     ..projectile
@@ -417,10 +479,14 @@ impl World {
                 continue;
             };
             self.hit_close.push(number);
-            self.random.skip(draws_of_hit(damage), self.frame);
+            self.skip_hit_draws(damage);
             self.note_losses(number);
             self.bodies.regroup(number);
         }
+    }
+
+    fn skip_hit_draws(&mut self, damage: i32) {
+        self.random.skip(draws_of_hit(damage, self.rules.hit_draw_share), self.frame);
     }
 
     /// A shot of a gun: a hole where it ends, and then whoever is near is hurt.
@@ -448,7 +514,7 @@ impl World {
                 continue;
             };
             self.struck.push(number);
-            self.random.skip(draws_of_hit(damage), self.frame);
+            self.skip_hit_draws(damage);
             self.note_losses(number);
             self.bodies.regroup(number);
         }
@@ -536,7 +602,12 @@ impl World {
         };
         self.unrest = stirred(self.unrest);
         projectile.sway(&mut self.random, self.frame);
-        match projectile.act(&self.land, &self.rules) {
+        let fuse_before = projectile.fuse;
+        let fate = projectile.act(&self.land, &self.rules);
+        if projectile.has_just_warned(fuse_before) {
+            self.random.skip(DRAWS_OF_FUSE_WARNING, self.frame);
+        }
+        match fate {
             Fate::FliesOn => {}
             Fate::Sinks => self.bodies.order[index] = Body::Empty,
             Fate::GoesOff(blast) => {
@@ -549,18 +620,26 @@ impl World {
                 }
                 self.set_off(blast);
                 if let Some(pieces) = record.pieces {
-                    let characters = self.bodies.character_positions();
-                    for piece in pieces.scatter(position, velocity, &mut self.random, self.frame) {
-                        // Its behaviour step in this frame is still to come, and then it goes off.
-                        let spent = piece.touches_at_start(&characters, &self.land);
-                        let unsettled = self.rules.bodies_start_unsettled;
-                        self.bodies.add_piece(Projectile { spent, unsettled, ..piece });
-                    }
+                    (0..pieces.count).for_each(|_| self.make_piece(pieces, position, velocity));
                 }
                 if let Some(flame) = record.flame {
                     self.light(FlameStart::new(flame, blast.center, FLAME_FROM_BLAST), None);
                 }
             }
+        }
+    }
+
+    /// A piece that has room where it starts becomes a body at the back of the movement order, which acts
+    /// later in this frame. One that has none goes off there at once.
+    fn make_piece(&mut self, pieces: &Pieces, position: Vector, velocity: Vector) {
+        let piece = pieces.one(position, velocity, &mut self.random, self.frame);
+        let characters = self.bodies.positions_met_by(piece.record);
+        if piece.touches_at_start(&characters, &self.land) {
+            self.bodies.count_unplaced_piece();
+            self.set_off(Blast::of_weapon(piece.record, piece.position));
+        } else {
+            let unsettled = self.rules.bodies_start_unsettled;
+            self.bodies.add_piece(Projectile { unsettled, ..piece });
         }
     }
 
@@ -641,8 +720,12 @@ impl World {
         blast.dig(&mut self.land);
         self.random.skip(DRAWS_OF_BLAST, self.frame);
         for number in self.bodies.acting() {
-            let damage = blast.hit(&mut self.bodies.characters[number], &self.rules);
-            self.random.skip(draws_of_hit(damage), self.frame);
+            let character = &mut self.bodies.characters[number];
+            let damage = blast.hit(character, &self.rules);
+            if let Some(looks) = &mut character.looks {
+                looks.take_hurt(damage);
+            }
+            self.skip_hit_draws(damage);
             self.note_losses(number);
             self.bodies.regroup(number);
         }
@@ -678,10 +761,10 @@ fn stirred(unrest: i32) -> i32 {
     }
 }
 
-/// What a blast draws for a character that takes this much damage from it.
-fn draws_of_hit(damage: i32) -> i32 {
+/// What a blast draws for a character that takes this much damage from it, with the game's share.
+fn draws_of_hit(damage: i32, share: i32) -> i32 {
     if damage > 2 {
-        5 * (2 * (25 * damage / 500) + 1)
+        5 * (2 * (share * damage / 500) + 1)
     } else {
         0
     }

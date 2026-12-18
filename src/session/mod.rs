@@ -13,6 +13,7 @@ pub use shapes::BEAM_COUNT;
 use crate::character::{Character, Facing};
 use crate::controls::{Controls, Orders, Selection, Situation, Weapon};
 use crate::fixed::Fixed;
+use crate::looks::Looks;
 use crate::maps::{Map, MapKind, MAP_HEIGHT, MAP_WIDTH};
 use crate::rules::{RopeRules, Rules};
 use crate::vector::Vector;
@@ -82,6 +83,10 @@ impl Session {
         let mut characters = vec![Character::standing_at(start.position, start.facing)];
         characters
             .extend(map.targets.iter().map(|&place| Character::standing_at(place, Facing::Left)));
+        // In a game everybody idles and is heard, which draws random numbers.
+        for character in &mut characters {
+            character.looks = Some(Looks::standing(character.standing_look()));
+        }
         let world = World::new(rules, map.land, characters);
         Session {
             start,

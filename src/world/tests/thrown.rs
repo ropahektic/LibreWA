@@ -194,22 +194,13 @@ fn a_piece_goes_off_on_its_first_contact_without_wind_and_without_pieces_of_its_
         world_with_body(piece, Vector::ZERO.offset_pixels(500, ON_FLOOR - 5), vector(0, 65536));
     world.rules.wind = Fixed::from_units(9000);
     let (_, after) = until_blast(world);
-    assert_eq!((after.blasts[0].damage, after.blasts[0].strength), (18, 100));
+    assert_eq!((after.blasts[0].damage, after.blasts[0].strength), (20, 100));
     assert_eq!(after.blasts[0].center.x, Fixed::from_pixels(500));
     assert_eq!(after.projectiles().count(), 0);
 }
 
 #[test]
 fn a_shot_moves_the_random_numbers_on() {
-    /// How many numbers were drawn in one frame.
-    fn draws(before: &World, after: &World) -> Option<usize> {
-        let mut random = before.random;
-        (0..100).find(|_| {
-            let is_there = random == after.random;
-            random.draw(before.frame);
-            is_there
-        })
-    }
     let mut world = on_floor(Facing::Right);
     let mut drawn = Vec::new();
     for controls in [FIRE, Controls { fire_release: true, ..Controls::NONE }]
@@ -239,7 +230,65 @@ fn a_shot_moves_the_random_numbers_on() {
 }
 
 #[test]
+fn a_drop_from_the_ground_draws_nothing_until_its_body_moves() {
+    let mut world = on_floor(Facing::Right);
+    let mut drawn = Vec::new();
+    for controls in [FIRE, Controls::NONE, Controls::NONE] {
+        let next = world.clone().advance(&armed_with(DROPPED_CHARGE, controls));
+        drawn.push(draws(&world, &next).unwrap());
+        world = next;
+    }
+    // The press, the frame that makes the body, and its first step.
+    assert_eq!(drawn, [0, 0, 2]);
+}
+
+#[test]
+fn a_body_sounds_its_short_fuse_once() {
+    let place = Vector::ZERO.offset_pixels(500, ON_FLOOR);
+    let drawn_with_fuse = |record, fuse| {
+        let mut world = world_with_body(record, place, Vector::ZERO);
+        if let Some(Body::Projectile(body)) = world.bodies.order.last_mut() {
+            body.fuse = fuse;
+        }
+        draws(&world, &world.clone().advance(&press(Controls::NONE)))
+    };
+    // From 800 to 780: the warning. Before and after that, a body lying still draws nothing.
+    assert_eq!(drawn_with_fuse(SMALL_SPLITTER, 800), Some(1));
+    assert_eq!(drawn_with_fuse(SMALL_SPLITTER, 820), Some(0));
+    assert_eq!(drawn_with_fuse(SMALL_SPLITTER, 780), Some(0));
+    assert_eq!(drawn_with_fuse(BIG_BOUNCER, 800), Some(1));
+}
+
+#[test]
+fn pieces_without_room_go_off_at_once_and_still_take_their_numbers() {
+    // A small splitter at somebody's feet: every piece would start inside the character, which reaches
+    // 10 pixels up and down from its middle.
+    let mut world = world_with(Land::empty(1000, 400), standing_at(500));
+    let place = world.character(0).position.offset_pixels(0, 12);
+    let mut splitter = Projectile::launch(SMALL_SPLITTER, SETTINGS, place, Vector::ZERO);
+    splitter.fuse = 0;
+    world.bodies.add_projectile(splitter);
+    let after = world.advance(&press(Controls::NONE));
+    assert_eq!((after.blasts.len(), after.projectiles().count()), (6, 0));
+    assert_eq!(after.bodies.pieces_made(), 5);
+    assert!(after.blasts[1..].iter().all(|blast| blast.damage == 20));
+}
+
+#[test]
+fn a_game_may_have_the_weaker_small_splitter() {
+    let mut world = on_floor(Facing::Right);
+    world.rules.strong_splitter = false;
+    for controls in [FIRE, Controls { fire_release: true, ..Controls::NONE }, Controls::NONE] {
+        world = world.advance(&armed_with(SMALL_SPLITTER, controls));
+    }
+    let body = world.projectiles().next().unwrap();
+    assert_eq!((body.record.damage, body.record.pieces.unwrap().count), (18, 4));
+}
+
+#[test]
 fn a_blast_draws_more_for_whoever_it_hurts() {
-    // 5 * (2n + 1) with n = 25 * H / 500, for more than 2 points of damage.
-    assert_eq!([0, 2, 3, 19, 20, 46, 100].map(draws_of_hit), [0, 0, 5, 5, 15, 25, 55]);
+    // 5 * (2n + 1) with n = k * H / 500, for more than 2 points of damage.
+    let draws = |share| [0, 2, 3, 19, 20, 46, 100].map(|damage| draws_of_hit(damage, share));
+    assert_eq!(draws(25), [0, 0, 5, 5, 15, 25, 55]);
+    assert_eq!(draws(100), [0, 0, 5, 35, 45, 95, 205]);
 }

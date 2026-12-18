@@ -4,7 +4,7 @@
 //! Rules: specs/08-bodies-after-the-shot.md.
 
 use crate::arrow::Arrow;
-use crate::character::{Character, Group};
+use crate::character::{Character, Group, State};
 use crate::grave::Grave;
 use crate::keg::Keg;
 use crate::obstacles::Bystander;
@@ -12,6 +12,7 @@ use crate::outline::{Outline, CHARACTER, GRAVE, KEG, PIXEL, PROJECTILE, TRAP};
 use crate::projectile::Projectile;
 use crate::trap::Trap;
 use crate::vector::Vector;
+use crate::weapon_record::WeaponRecord;
 
 /// One place in the order in which bodies move.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -359,6 +360,11 @@ impl Bodies {
         self.pieces_made += 1;
     }
 
+    /// A piece that goes off where it is made never becomes a body, but it still takes its number.
+    pub(crate) fn count_unplaced_piece(&mut self) {
+        self.pieces_made += 1;
+    }
+
     /// How many pieces there have been, with those that are gone.
     pub fn pieces_made(&self) -> usize {
         self.pieces_made
@@ -433,6 +439,20 @@ impl Bodies {
     pub(crate) fn character_positions(&self) -> Vec<Vector> {
         let place_of = |body: &Body| match body {
             Body::Character(number) => Some(self.characters[*number].position),
+            _ => None,
+        };
+        self.order.iter().filter_map(place_of).collect()
+    }
+
+    /// Where the characters are that a body with this record runs into (10, Block P, "Which characters
+    /// a body meets").
+    pub(crate) fn positions_met_by(&self, record: &WeaponRecord) -> Vec<Vector> {
+        let place_of = |body: &Body| match body {
+            Body::Character(number) => {
+                let Character { state, position, .. } = self.characters[*number];
+                let hangs = matches!(state, State::Rope | State::RopeFall | State::SpringRope);
+                (!(hangs && record.passes_hanging)).then_some(position)
+            }
             _ => None,
         };
         self.order.iter().filter_map(place_of).collect()
@@ -542,6 +562,19 @@ mod tests {
         assert_eq!((place(&bodies), bodies.characters[1].place_in_order), (5, 6));
         bodies.close_gaps();
         assert_eq!(place(&bodies), 4);
+    }
+
+    #[test]
+    fn bouncing_bodies_pass_through_whoever_hangs_on_a_rope() {
+        use crate::weapon_record::{BOUNCER, DROPPED_CHARGE, LAUNCHER, LOBBER, SMALL_SPLITTER};
+        let mut bodies = Bodies::new([1, 2, 3, 4].map(in_place).to_vec());
+        bodies.characters[1].state = State::Rope;
+        bodies.characters[2].state = State::RopeFall;
+        bodies.characters[3].state = State::SpringRope;
+        let met = |record| bodies.positions_met_by(record).len();
+        assert_eq!([met(DROPPED_CHARGE), met(BOUNCER)], [1, 1]);
+        let piece = SMALL_SPLITTER.pieces.unwrap().record;
+        assert_eq!([met(LAUNCHER), met(LOBBER), met(piece)], [4, 4, 4]);
     }
 
     #[test]

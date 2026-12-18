@@ -75,10 +75,6 @@ pub(crate) const HERD_SIZE_AT_START: i32 = 1;
 /// says what it is that moves for so long.
 pub(crate) const ACTIVE_FRAMES_AFTER_DISPLAY: i32 = 72;
 
-/// The frame of dying in which a random number is drawn for a sound. The spec says: about a quarter of the
-/// way through.
-pub(crate) const FRAME_OF_DEATH_DRAW: i32 = 21;
-
 /// Whether the panel with the health of the teams is in view in a game that is taken up between two turns.
 /// Mostly it is not, as it leaves soon after the first key of a turn.
 pub(crate) const PANEL_IS_IN_VIEW_MIDWAY: bool = false;

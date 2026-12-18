@@ -66,6 +66,11 @@ pub struct Rules {
     /// New bodies start unsettled: not resting, and pulled down even where they lie, until they first
     /// come to rest (10, Block P, "The resting mark at the start: -1").
     pub bodies_start_unsettled: bool,
+    /// How many random draws a blast makes for each character it hurts, in 500ths of the damage (07,
+    /// "Random draws"). Nothing depends on them but what comes later.
+    pub hit_draw_share: i32,
+    /// Which of its two records the small splitter has (10, Block P): the stronger one with five pieces.
+    pub strong_splitter: bool,
 }
 
 /// The settings of the rope.
@@ -149,6 +154,8 @@ impl Default for Rules {
             fire: FireRules::default(),
             seek_scale: 0,
             bodies_start_unsettled: false,
+            hit_draw_share: 25,
+            strong_splitter: true,
         }
     }
 }

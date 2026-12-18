@@ -48,14 +48,21 @@ pub const OF_SPLITTER_5: &Pieces = &Pieces {
     record: &WeaponRecord { damage: 75, ..PIECE },
 };
 
-/// In the settings of the cases. Another setting, which no case names yet, makes 4 pieces with the speed
-/// 27 and the angle spread 40.
 pub const OF_SMALL_SPLITTER: &Pieces = &Pieces {
     count: 5,
     speed: 30,
     speed_spread: 30,
     direction: PieceDirection::Up,
     angle_spread: 45,
+    record: &WeaponRecord { damage: 20, ..PIECE },
+};
+
+pub const OF_WEAK_SMALL_SPLITTER: &Pieces = &Pieces {
+    count: 4,
+    speed: 27,
+    speed_spread: 30,
+    direction: PieceDirection::Up,
+    angle_spread: 40,
     record: &WeaponRecord { damage: 18, ..PIECE },
 };
 
@@ -90,24 +97,33 @@ pub const OF_SPLITTING_WALKER: &Pieces = &Pieces {
 const PIECE: WeaponRecord = WeaponRecord { name: "piece", wind_share: 0, ..*LAUNCHER };
 
 impl Pieces {
-    /// The pieces of a body that goes off where it is, at this speed. Each takes two random numbers.
-    pub fn scatter(
+    /// The next piece of a body that goes off where it is, at this speed. It takes two random numbers.
+    pub fn one(
+        &self,
+        position: Vector,
+        velocity: Vector,
+        random: &mut Random,
+        frame: i32,
+    ) -> Projectile {
+        let speed = self.speed_by_chance(random.draw(frame));
+        let angle = self.angle_by_chance(velocity, random.draw(frame));
+        // An angle of 0 points up here, and a quarter turn to the right.
+        let (across, up) = (angle.sin(), angle.cos());
+        let start = Vector::new(across.times(START_ACROSS), -up.times(START_UP));
+        let going = Vector::new(across.scaled_by(speed), -up.scaled_by(speed));
+        Projectile::launch(self.record, NO_CHOICE, position + start, going.times(FULL_SPEED))
+    }
+
+    /// All its pieces, one after the other, as if each had room.
+    #[cfg(test)]
+    pub(crate) fn scatter(
         &self,
         position: Vector,
         velocity: Vector,
         random: &mut Random,
         frame: i32,
     ) -> Vec<Projectile> {
-        let one_piece = |_| {
-            let speed = self.speed_by_chance(random.draw(frame));
-            let angle = self.angle_by_chance(velocity, random.draw(frame));
-            // An angle of 0 points up here, and a quarter turn to the right.
-            let (across, up) = (angle.sin(), angle.cos());
-            let start = Vector::new(across.times(START_ACROSS), -up.times(START_UP));
-            let going = Vector::new(across.scaled_by(speed), -up.scaled_by(speed));
-            Projectile::launch(self.record, NO_CHOICE, position + start, going.times(FULL_SPEED))
-        };
-        (0..self.count).map(one_piece).collect()
+        (0..self.count).map(|_| self.one(position, velocity, random, frame)).collect()
     }
 
     fn speed_by_chance(&self, drawn: u32) -> Fixed {
