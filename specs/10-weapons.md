@@ -553,8 +553,17 @@ step. They do not end the turn by themselves.
      65536); the fuel goes down by (side + up) / 10 (rounded down); then each counter goes down by
      6553 (at least 0). Fuel below 1 ends the thruster: standing. ("1" is one unit of the 16.16
      value, not 1.0: the thruster runs until the fuel is 0 or less.)
-- **Ends.** The fire key: state falling, vx = 0, vy kept. The turn's or the retreat's end: state
-  falling, speeds kept. A blast: as 07.
+- **Ends.** The jump key (not the fire key; corrected 2026-12-18): vx = 0, vy kept, and the
+  state becomes standing. (This holds with the setting every recorded game has; with the other
+  value it would be falling while the character moves, standing otherwise: not recorded.) The rest
+  of that frame then runs from standing as 03 says: a character in the air finds no floor and
+  falls; with left or right held it walks, and a walk that finds no floor is a walk-off (03), where
+  the spring rope can attach in that same frame ("The spring rope", "Attaching"). The turn's or the
+  retreat's end: state falling, speeds kept. A blast: as 07.
+- **The fire key** while thrusting uses the selected weapon from the thruster (open, as below); it
+  does not end the thruster.
+- Recorded: the jump-key end in 5 runs (four in the air, then falling with vx 0; one at rest,
+  standing), and one thruster end followed by a walk-off onto the spring rope in the same frame.
 - **Kicking a resting character.** Moving into a resting character from more than 8 px below it
   and more steeply than 45 degrees (abs(dx) < dy): that character gets vy = the thruster's vy,
   vx = 0, state tumbling, and the thruster passes on without a contact. Other contacts with a
@@ -564,10 +573,20 @@ step. They do not end the turn by themselves.
 
 ### The glider
 
-- **Opening.** The fire key with the glider selected, from jumping, rope_fall or falling. Or by
-  itself: at the end of a frame in which a character with the turn, holding the glider, is
-  jumping, falling, tumbling or sliding with vy > 524287 (8 px). Opening selects the weapon held
-  before the glider (it must be selected again to open it again).
+- **Opening by the fire key.** The fire key with the glider selected and weapons on, in crouch,
+  jumping, landing, falling or stop_pause (the states where the fire key uses a weapon in the
+  air). Not in rope_fall: there the fire key shoots the rope again (04). Recorded: one opening
+  from landing.
+- **Opening by itself.** It happens at 03's fall check (the step that turns a fast jumper into
+  tumbling), before that check's own change. The check applies to a character in uppercut,
+  jumping, falling or sliding whose vy at the frame's start is at least 524288 (8 px). If that
+  character has the turn and the glider selected, the glider opens there instead of the tumble.
+  The angle is not reset (it goes on as it was), and the rest of the frame runs in the state
+  `glider`: the glider keys of the behaviour step already act in the opening frame. Otherwise the
+  tumble of 03 happens as before. Recorded: 9 runs show the angle going on and the keys acting in
+  the opening frame (corrected 2026-12-18).
+- Either opening selects the weapon held before the glider (it must be selected again to open it
+  again).
 - **Each frame (state `glider`):** 02's pass with these changes in step 3 (the gravity step):
   after vy = vy + gravity, the wind: if the outline is free one pixel downwind (to the right for
   a wind > 0, else to the left), vx = vx + wind (the full wind: the record's wind share 100 %);
@@ -576,9 +595,15 @@ step. They do not end the turn by themselves.
   not rising faster than 1 px a frame), with the 1 px step over an edge kept.
 - **Keys**, after the frame's move (in the behaviour step): vx += (right - left) * G, vy +=
   (down - up) * G, G = gravity / 2 (7864). Opposite keys cancel.
-- **Ends.** Not moving: standing (or the landing of 03). The turn's end: standing. The fire key:
-  falling (closed).
-- Recorded: 16 flights, 948 frames exact (one wind value).
+- **Ends.**
+  - Not moving: standing (or the landing of 03).
+  - A landing straight from the glider is always `land_gentle`, at any speed. The short or long
+    choice of 03 by speed does not apply to it.
+  - The turn's end: standing.
+  - The jump key (not the fire key; corrected 2026-12-18): falling (closed) while the character
+    moves, standing otherwise; speeds kept.
+- Recorded: 16 flights, 948 frames exact (one wind value); every landing from the glider in the
+  cases (10 runs) is `land_gentle`; 2 runs end it with the jump key.
 
 ### The spring rope
 
@@ -589,30 +614,39 @@ step. They do not end the turn by themselves.
      reaches the water line (then the bottom is the water line) or the character's outline (01) at
      (x, y') touches land; in that case step back up 1 px at a time, at most 5 times, stopping at
      the first place where the outline is free: the bottom is the last y' reached. drop = bottom - y.
-  2. The fall-hurt height h: start with h = 0 and v = 0; repeat h = h + v, v = v + gravity, until v
-     is at least 8 px (524288) minus the gravity. (For the standard gravity: the height a body
-     falls from rest before its speed reaches 8 px a frame.)
+  2. The fall-hurt height h: start with h = 0 and v = the character's vy at that moment (0 after
+     a plain walk-off); repeat h = h + v, v = v + gravity, until v is at least 8 px (524288) minus
+     the gravity. (For the standard gravity and a walk-off: the height a body falls from rest
+     before its speed reaches 8 px a frame.)
   3. It attaches when drop >= h - 6 px; otherwise the character walks off as usual.
   4. On attaching: the fixed end (the anchor) is the walk-off point (x, y) itself; the character is
-     put 12 px straight below it, at (x, y + 12 px), with vx = vy = 0; the rope's length is 12 px,
-     straight down. The rest length is floor(drop * 57344 / 65536) - 50 px (whole 16.16 values).
+     put 12 px straight below it, at (x, y + 12 px), with its speeds left as they are (both 0 after
+     a plain walk-off); the rope's length is 12 px, straight down. The rest length is floor(drop * 57344 / 65536) - 50 px (whole 16.16 values).
      The swing then comes from the keys and the spring alone; it starts straight below the anchor.
   The cases still give `spring_rest` on every row.
 - **Each frame (state `spring_rope`):** the rope physics of 04 ("The physics pass on the rope"),
   with damping 65208 and ascent gate 30146. Before it, in the behaviour step:
-  1. left or right: vx += -3276 or +3276; up or down: the spring speed v -= 3276 or += 3276;
+  1. the push flag (04) is cleared; left or right (opposite keys cancel): vx += -3276 or +3276,
+     and the push flag is set; up or down: the spring speed v -= 3276 or += 3276;
   2. v += (rest - length) / 300, clamped to plus or minus 4 px;
   3. the length becomes length + v when that is allowed (04, "Setting the length to L'"); if not,
      v = v * -3 / 5;
   4. v = mul(v, 65208).
   In the attach frame only the spring step runs, from the spring speed the last use left.
-- **Ends.** The fire key: vy += v, then the character flies on as falling.
-- Recorded: one whole race on it, every frame exact; 37 attaches and 37 releases exact.
+- The push flag acts in 04's physics pass as on the rope (the doubled speed after a hit; built,
+  hardly tested: not seen on recordings). Recorded: `push` 1 with left or right held, 3 runs.
+- **Ends.** The jump key (not the fire key; corrected 2026-12-18): vy += v, and the state becomes
+  rope_fall (04), the character flying on from there.
+- **The attach from the thruster.** When the thruster ends with the jump key while left or right
+  is held and the spring rope is selected, the walk in that same frame can walk off and attach:
+  the ordinary walk-off rule of "Attaching", nothing else. Recorded: one run.
+- Recorded: one whole race on it, every frame exact; 37 attaches and 37 releases exact; the
+  jump-key end and rope_fall in 4 runs.
 
 ### Open (not chased)
 
-- The thruster's end on the ground by itself; thrusting into a moving character; weapons used
-  from these states (04's rule for the launcher, Block B for the bouncer).
+- The thruster's end on the ground by itself; thrusting into a moving character; the fire key on
+  these tools (weapons used from them: 04's rule for the launcher, Block B for the bouncer).
 - The glider with a wind to the left (only one wind recorded); the spring rope's contacts while
   stretched.
 

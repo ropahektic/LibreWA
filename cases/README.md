@@ -35,7 +35,9 @@ group are numbered without gaps.
 - `4h-close/` (`h001` to `h028`) the swing, the chop and the uppercut: from the fire press until
   every character is still (10, Block H).
 - `4k-seekers/` (`s001` to `s006`) the seeking shot and the flying seeker (10, Block S).
-- `4j-burst-guns/` (`g001` to `g008`) the quick gun and the rapid gun (10, Block K).
+- `4i-strikes-flames/` (`i001` to `i006`) a bomb strike and fire bottles (10, Block F).
+- `4j-burst-guns/` (`g001` to `g011`) the quick gun, the rapid gun and the small gun (10, Block K).
+- `4l-walkers/` (`q001` to `q010`) the walker, the flying walker and the herd (10, Block W).
 - `4m-diggers/` (`d001` to `d009`) the cutter and the borer (10, Block X).
 - `4n-boxes-sickness/` (`c001` to `c005`) weapon boxes picked up (10, Block C).
 - `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a to 4n) the land
@@ -75,7 +77,8 @@ before.
 ## Columns
 
 Column prefixes for bodies: `c<k>_` a character, `g<k>_` a grave, `p_` the thrown or launched
-body, `q<k>_` a piece (Block P), `m<k>_` a trap (Block D), `k<k>_` a box (Block C). Each is compared as a body (a box's `holds` is given).
+body, `q<k>_` a piece (Block P), `m<k>_` a trap (Block D), `k<k>_` a box (Block C), `d<i>_` a strike's drop and `f<i>_` a
+flame (Block F), `w<i>_` a walker (Block W). Each is compared as a body (a box's `holds` is given).
 
 - **Inputs** (`in_*`): events of this frame, counts (above 0 = happened / held). `in_left`,
   `in_right`, `in_up`, `in_down`, `in_face_left`, `in_face_right`, `in_jump`, `in_backjump`,
@@ -369,7 +372,34 @@ and blast columns, plus the columns of 10, Block K, "Columns the cases need": pe
 `burst_shots` (carried), `rng` (compared). `shot`, `shot_met`, `shot_x`, `shot_y` as in
 `4b-twin-gun/`. `weapon` takes the words `quick_gun` and `rapid_gun`.
 
-- The quick gun: `g001`, `g003`, `g008` (10 shots each). The rapid gun: `g002`, `g004` to `g007`
-  (20 shots each). No small gun runs yet.
+- The quick gun: `g001`, `g003`, `g008`, `g009` (10 shots each). The rapid gun: `g002`, `g004` to
+  `g007` (20 shots each). The small gun: `g010`, `g011` (1 shot each).
 - The holes the shots make are a rule (10, Block G), so they are not given: make them; the land
   after the last row is compared.
+
+## Strikes and flames (`4i-strikes-flames/`)
+
+Columns as `2a-launcher/`, plus the columns of 10, Block F, "Columns the cases need": per
+character `in_target_x`, `in_target_y`, `in_strike_dir` (input) and `target_x`, `target_y`; per
+drop `d<i>_...` (as the launcher's projectile); per flame `f<i>_on`, `f<i>_x`, `f<i>_y`, `f<i>_vx`,
+`f<i>_vy`, `f<i>_s`, `f<i>_t`, `f<i>_c`, `f<i>_k`, `f<i>_side`, `f<i>_moving`, `f<i>_landed`,
+`f<i>_b` (given when made); `rng` (compared); header keys `fire_cap`, `fire_hit_cost`,
+`fire_turn_cost`. `weapon` takes the words `bomb_strike` and `fire_bottle`.
+
+- `i001`: a bomb strike; `i002` to `i006`: fire bottles. No fire strike runs yet.
+- Flames are numbered in the order they are made.
+- The blasts' holes are a rule (07), so they are not given; the land after the last row is
+  compared. No flame burns land in these runs, so none has a `# land_change` line; burns, where
+  a later run has them, are given.
+
+## Walkers (`4l-walkers/`)
+
+Columns as `2a-launcher/`, plus the columns of 10, Block W, "Columns the cases need": the input
+`in_herd`; per walker `w<i>_on`, `w<i>_x`, `w<i>_y`, `w<i>_vx`, `w<i>_vy`, `w<i>_dir`, `w<i>_fuse`,
+`w<i>_resting`, `w<i>_flying`, `w<i>_heading` (carried); `rng` (compared). `weapon` takes the words
+`walker`, `flying_walker` and `herd_walker`.
+
+- The walker: `q001` to `q004`, `q006`. The flying walker: `q005`, `q007` to `q009`. The herd:
+  `q010` (three blasts).
+- Every run ends with the walker's blast; the blasts' holes are a rule (07), so they are not
+  given, and the land after the last row is compared.
