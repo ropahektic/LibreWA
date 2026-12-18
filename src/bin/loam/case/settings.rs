@@ -27,6 +27,11 @@ impl<'a> Settings<'a> {
         parse_number(self.text(key)?)
     }
 
+    /// Every key, in the order of the lines.
+    pub fn keys(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.0.iter().map(|(key, _)| *key)
+    }
+
     pub fn rules(&self) -> Result<Rules, String> {
         let standard = Rules::default();
         let speed_cap = self.number("speed_cap")?;

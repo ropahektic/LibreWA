@@ -43,6 +43,15 @@ impl Arsenal {
         Arsenal(weapons)
     }
 
+    /// Adds a weapon by its word, or says anew whether it is held up.
+    fn hold(&mut self, name: &str, weapon: Weapon, raised_when_idle: bool) {
+        let selection = Selection { weapon, raised_when_idle, aim: None };
+        match self.0.iter_mut().find(|(known, _)| known == name) {
+            Some((_, known)) => *known = selection,
+            None => self.0.push((name.to_string(), selection)),
+        }
+    }
+
     /// The weapon with this name, as columns and keys write it: `other 3` and `o3` are the same. `None` if
     /// it is none. Of an `other` weapon that the case does not describe nothing is known.
     pub fn named(&self, name: &str) -> Result<Option<Selection>, String> {
@@ -58,6 +67,11 @@ impl Arsenal {
         let selection = Selection { weapon, raised_when_idle: false, aim: None };
         Ok((weapon != Weapon::None).then_some(selection))
     }
+}
+
+/// `o3` and the like: an `other` weapon, which has keys of its own.
+fn is_described_number(name: &str) -> bool {
+    name.strip_prefix('o').is_some_and(|number| number.parse::<usize>().is_ok())
 }
 
 impl Settings<'_> {
@@ -85,7 +99,15 @@ impl Settings<'_> {
     fn arsenal(&self, weapons: &[OtherWeapon]) -> Result<Arsenal, String> {
         let is_raised = |weapon: &OtherWeapon| self.number(&format!("o{}_raised", weapon.number));
         let others = weapons.iter().map(|weapon| Ok((*weapon, is_raised(weapon)? != 0)));
-        Ok(Arsenal::with_others(others.collect::<Result<Vec<_>, String>>()?))
+        let mut arsenal = Arsenal::with_others(others.collect::<Result<Vec<_>, String>>()?);
+        // Every weapon that 10 describes has a key of its own word.
+        let named = self.keys().filter_map(|key| key.strip_suffix("_raised"));
+        for name in named.filter(|name| !is_described_number(name)) {
+            let weapon =
+                weapon_named(name).ok_or_else(|| format!("there is no weapon {name:?}"))?;
+            arsenal.hold(name, weapon, self.number(&format!("{name}_raised"))? != 0);
+        }
+        Ok(arsenal)
     }
 
     /// The keys `g0_place`, `g1_place` and so on, as far as there are any.
@@ -235,6 +257,16 @@ mod tests {
         let lines: Vec<&str> = top.lines().collect();
         let settings = Settings::parse(&lines);
         settings.turns(2, &settings.other_weapons()?)
+    }
+
+    #[test]
+    fn a_weapon_of_10_is_held_up_as_its_own_key_says() {
+        let top = format!("{TOP}\n# bouncer_raised 1\n# glider_raised 0\n# launcher_raised 0");
+        let weapons = turns(&top).unwrap().unwrap().weapons;
+        let raised = |name| weapons.named(name).unwrap().unwrap().raised_when_idle;
+        assert_eq!([raised("bouncer"), raised("glider"), raised("launcher")], [true, false, false]);
+        // Without a key nothing is known of it, and it is not held up.
+        assert!(!raised("trap"));
     }
 
     #[test]
