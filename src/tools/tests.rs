@@ -20,7 +20,7 @@ fn point_at(column: i32, row: i32) -> Controls {
 fn world_on(land: Land) -> World {
     let character = |column| Character::standing_at(pixels(column, 170), Facing::Right);
     let flat = [false, true, true, true, true, true, true, true, true, true];
-    let beam_pictures = vec![BeamPicture::new(5, flat.into()), BeamPicture::new(1, vec![true; 3])];
+    let beam_pictures = vec![Picture::new(5, flat.into()), Picture::new(1, vec![true; 3])];
     let rules = Rules { beam_pictures, kill_row: 390, water_row: 380, ..Rules::default() };
     World::new(rules, land, vec![character(500), character(600)])
 }

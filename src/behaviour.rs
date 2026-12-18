@@ -4,6 +4,7 @@
 
 use crate::aim::GroundAim;
 use crate::character::{Character, State};
+use crate::close_hit::{self, CloseHit};
 use crate::contact::direction_of_motion;
 use crate::controls::{receive_weapon, Orders, Situation, TurnStart, Vertical, Weapon};
 use crate::fixed::Fixed;
@@ -11,13 +12,17 @@ use crate::glider;
 use crate::jumping::take_off;
 use crate::launcher::{self, Shot};
 use crate::obstacles::Bystander;
+use crate::picture::Cut;
 use crate::rope::keys::{fall_off, lose_hold, pull, stop_beside_map};
 use crate::rope::shot::fly_shot;
 use crate::rope::spring;
 use crate::rules::{Rules, TurnEndHold};
 use crate::thruster;
 use crate::tools;
-use crate::unrecorded::{leave_spring_rope_after_turn, rope_outlasts_pause, rope_outlasts_turn};
+use crate::unrecorded::{
+    leave_spring_rope_after_turn, rope_outlasts_pause, rope_outlasts_turn, UPPERCUT_WAIT_AT_REST,
+};
+use crate::vector::Vector;
 use crate::walking::walk;
 use crate::world::Scene;
 
@@ -35,6 +40,12 @@ const HARD_LANDING_IS_OVER: Fixed = Fixed::from_units(44136);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Deed {
     Shoots(Shot),
+    /// It hits whoever is beside it and cuts the land.
+    Digs {
+        hit: CloseHit,
+        cut: Cut,
+        place: Vector,
+    },
     /// It lays the beam that it has in hand.
     LaysBeam,
     /// Its glider opens without any key.
@@ -106,6 +117,11 @@ fn take_time(character: &mut Character, scene: &Scene) -> Option<Deed> {
             tools::jump_on(character);
             None
         }
+        State::Uppercut if character.velocity.y < Fixed::ZERO => Some(Deed::Digs {
+            hit: CloseHit::uppercut(character),
+            cut: Cut::Uppercut,
+            place: close_hit::uppercut_cut_place(character),
+        }),
         State::AfterShot => {
             if character.wait_after_shot > 0 {
                 character.wait_after_shot -= 1;
@@ -144,6 +160,11 @@ fn finish_firing(character: &mut Character, scene: &Scene) -> Option<Deed> {
         Weapon::Thruster if character.wait_before_shot == 0 => {
             thruster::start(character, scene.rules);
             None
+        }
+        // The chop hits halfway through firing.
+        Weapon::Chop if character.wait_before_shot == close_hit::CHOP_FIRING_LEFT_AT_HIT => {
+            character.wait_before_shot -= 1;
+            Some(Deed::Shoots(Shot::Close(CloseHit::chop(character))))
         }
         _ => launcher::fire(character).map(Deed::Shoots),
     }
@@ -336,6 +357,10 @@ fn react_to_moving_or_stopping(character: &mut Character) {
     use State::*;
     let moving = character.is_moving();
     match character.state {
+        Uppercut if !moving => {
+            character.enter(AfterShot);
+            character.wait_after_shot = UPPERCUT_WAIT_AT_REST;
+        }
         Jumping | Falling | Tumbling | Blown | Skimmed | RopeFall | Gliding if !moving => {
             character.stand();
             if !character.rope.shot_flying {

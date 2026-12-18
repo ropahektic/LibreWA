@@ -7,10 +7,12 @@ use crate::behaviour::{self, Deed};
 use crate::blast::{Blast, LaidFate};
 use crate::bodies::{Bodies, Body};
 use crate::character::{Character, State};
+use crate::close_hit::CloseHit;
 use crate::controls::{self, Orders, Weapon};
 use crate::flight;
 use crate::land::Land;
 use crate::launcher::Shot;
+use crate::picture::carve;
 use crate::projectile::{Fate, Projectile};
 use crate::random::Random;
 use crate::rules::Rules;
@@ -49,6 +51,8 @@ pub struct World {
     pub line_shots: Vec<Option<Impact>>,
     /// Whom a line or an arrow has hit in the latest frame. Nobody is hit twice.
     pub struck: Vec<usize>,
+    /// Whom a close hit has hit in the latest frame, for those who watch.
+    pub hit_close: Vec<usize>,
     /// Who used a weapon in the latest frame without any shot states, from the rope or a jump. This
     /// too is only for those who watch.
     pub used_at_once: Vec<usize>,
@@ -90,6 +94,7 @@ impl World {
             blasts: Vec::new(),
             line_shots: Vec::new(),
             struck: Vec::new(),
+            hit_close: Vec::new(),
             used_at_once: Vec::new(),
             gliders_opened: Vec::new(),
             losses: Vec::new(),
@@ -307,6 +312,10 @@ impl World {
                 }
                 self.let_loose(number, shot);
             }
+            Some(Deed::Digs { hit, cut, place }) => {
+                self.strike_close(number, hit);
+                carve(cut, place, &self.rules.cut_pictures, &mut self.land);
+            }
             Some(Deed::LaysBeam) => {
                 let character = &mut self.bodies.characters[number];
                 tools::lay_beam(character, &mut self.land, &self.rules);
@@ -326,6 +335,23 @@ impl World {
             }
             Shot::Line(direction) => self.shoot_line(shooter, direction),
             Shot::Arrow(direction) => self.shoot_arrow(shooter, direction),
+            Shot::Close(hit) => self.strike_close(shooter, hit),
+        }
+    }
+
+    /// Everybody inside the box is hit in the same frame, but never whoever hits.
+    fn strike_close(&mut self, hitter: usize, hit: CloseHit) {
+        for number in self.bodies.moving_characters().collect::<Vec<_>>() {
+            if number == hitter {
+                continue;
+            }
+            let Some(damage) = hit.strike(&mut self.bodies.characters[number], &self.rules) else {
+                continue;
+            };
+            self.hit_close.push(number);
+            self.random.skip(draws_of_hit(damage), self.frame);
+            self.note_losses(number);
+            self.bodies.regroup(number);
         }
     }
 
@@ -414,6 +440,7 @@ impl World {
         self.blasts.clear();
         self.line_shots.clear();
         self.struck.clear();
+        self.hit_close.clear();
         for index in 0..self.bodies.order.len() {
             match self.bodies.order[index] {
                 Body::Projectile(_) => self.run_projectile(index),

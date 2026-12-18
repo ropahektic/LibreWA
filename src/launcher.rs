@@ -6,6 +6,7 @@
 
 use crate::angle::Angle;
 use crate::character::{Character, Facing, State};
+use crate::close_hit::{self, CloseHit};
 use crate::controls::{Controls, Situation, Weapon};
 use crate::fixed::Fixed;
 use crate::projectile::Projectile;
@@ -42,6 +43,8 @@ pub enum Shot {
     Line(Vector),
     /// An arrow, which flies in this direction. Its length is 1.
     Arrow(Vector),
+    /// A hit of whoever is right beside the character.
+    Close(CloseHit),
 }
 
 /// The fire key goes down. On the ground that begins a shot, on the rope it is one already.
@@ -89,6 +92,7 @@ fn can_begin(character: &Character, weapon: Weapon) -> bool {
     let has_shot = match weapon {
         Weapon::Thrown(_) | Weapon::Trap | Weapon::Described(_) => true,
         Weapon::PickCharacter | Weapon::JumpTo | Weapon::Beam | Weapon::Thruster => true,
+        Weapon::Swing | Weapon::Uppercut | Weapon::Chop => true,
         Weapon::Glider | Weapon::SpringRope => false,
         Weapon::TwinGun | Weapon::Arrow => character.shots_left > 0,
         Weapon::None | Weapon::Rope | Weapon::JumpWeapon | Weapon::Other => false,
@@ -114,6 +118,8 @@ fn begin_shot(character: &mut Character, weapon: Weapon) {
         Weapon::TwinGun => character.wait_before_shot = twin_gun::WAIT_BEFORE_SHOT,
         Weapon::JumpTo => character.wait_before_shot = tools::WAIT_BEFORE_JUMP,
         Weapon::Thruster => character.wait_before_shot = thruster::WAIT_BEFORE_START,
+        Weapon::Uppercut => character.wait_before_shot = close_hit::FRAMES_TO_UPPERCUT,
+        Weapon::Chop => character.wait_before_shot = close_hit::FRAMES_OF_CHOP_FIRING,
         _ => {}
     }
 }
@@ -176,8 +182,16 @@ pub fn fire(character: &mut Character) -> Option<Shot> {
             character.wait_after_shot = (weapon.rows_after_shot - 1).max(0);
             None
         }
-        Weapon::PickCharacter | Weapon::Beam => {
+        Weapon::PickCharacter | Weapon::Beam | Weapon::Chop => {
             character.wait_after_shot = 0;
+            None
+        }
+        Weapon::Swing => {
+            character.wait_after_shot = close_hit::SWING_WAIT_AFTER_SHOT;
+            Some(Shot::Close(CloseHit::swing(character)))
+        }
+        Weapon::Uppercut => {
+            close_hit::take_off(character);
             None
         }
         Weapon::None

@@ -9,6 +9,7 @@ pub(crate) use select::receive_weapon;
 use crate::aim::GroundAim;
 use crate::arrow;
 use crate::character::{Character, Facing, JumpKind, State};
+use crate::close_hit;
 use crate::glider;
 use crate::launcher::{press_trigger, release_trigger, Shot};
 use crate::other_weapon::OtherWeapon;
@@ -111,6 +112,10 @@ pub enum Weapon {
     Glider,
     /// A rope that catches whoever walks off a high edge with it in hand.
     SpringRope,
+    /// Close hits, through a box in front of the character.
+    Swing,
+    Uppercut,
+    Chop,
     /// The one that can be used in a jump. Only what that does to the jump is known so far.
     JumpWeapon,
     /// Any other weapon, as far as somebody describes it.
@@ -129,6 +134,9 @@ impl Weapon {
             Weapon::Thrown(record) => Some((GroundAim::STRAIGHT_DOWN, record.highest_aim)),
             Weapon::TwinGun => Some((GroundAim::STRAIGHT_DOWN, GroundAim::STRAIGHT_UP)),
             Weapon::Arrow => Some((arrow::LOWEST_AIM, arrow::HIGHEST_AIM)),
+            Weapon::Swing => {
+                Some((GroundAim::LEVEL, GroundAim::from_units(close_hit::SWING_HIGHEST_AIM)))
+            }
             _ => None,
         }
     }

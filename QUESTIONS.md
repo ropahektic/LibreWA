@@ -117,6 +117,18 @@ is answered:
      trigger all the same, as "Traps on the map" says. The drop of a trap draws as that of other bodies does.
      (d) The values of a keg's body: none falls, and no blast moves one. A sinking one keeps 52428 of its speed.
      (e) For a character, a keg is like land: a hard fall onto it hurts.
+147. **Block H, the close hits**:
+     (a) The uppercut: "when it comes to rest it stands and the use ends", but the table of waits says that its after_shot lasts
+     as long as its pictures, and the use ends 70 frames after the take-off. Its fall back takes 50 frames on flat ground, so
+     the code shows after_shot for 19 rows once it is still, then shot_done for one. Which is it, and is it 19 elsewhere too?
+     (b) The uppercut in the air meets land as a jumper does, but does not land: it bounces as a jumper would, without the
+     step over an edge, and is still once both speeds are 0. A roof stops its rise.
+     (c) Draws: each character hit draws as for a blast's damage (07). None is drawn at the press or at the hit itself.
+     (d) "Moving" is meant as in 00 (a speed, the water, or gravity that pulled). A character at rest on the rope is hit.
+     (e) The chop under doubled damage: the code doubles the smaller half, so the character loses all its health.
+     (f) The group of the uppercut state in the movement order: one of its own, as for the movement tools.
+     (g) The hole of the uppercut: the code cuts a picture that whoever runs the game gives, with its middle at the place
+     the spec names. Without one it cuts nothing. The same will do for the cutter and the borer.
 
 143. **The twin gun's cases** (4b):
      (a) y003, the second shot (row 15652): it met a character at (115194310, 35827565). That is on the line of the code,

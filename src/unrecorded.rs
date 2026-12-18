@@ -106,6 +106,11 @@ pub(crate) fn leave_spring_rope_after_turn(character: &mut Character, rules: &Ru
     character.enter(State::Falling);
 }
 
+/// How many frames more than one the uppercut stays in after_shot once it is still. The spec says that
+/// this lasts as long as its pictures, which it does not give. On flat ground the use ends 70 frames after
+/// the take-off, and the fall back takes 50 of them; so after_shot shows for 19 rows, and shot_done for one.
+pub(crate) const UPPERCUT_WAIT_AT_REST: i32 = 18;
+
 /// How much speed a sinking keg keeps in each frame. The spec gives none of the values of its body, so it
 /// sinks as most things do.
 pub(crate) const KEG_WATER_DAMPING: Fixed = Fixed::ratio(8, 10);

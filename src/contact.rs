@@ -147,7 +147,9 @@ fn rebound(character: &mut Character, face: Face, around: &mut Around) {
     if !face.is_side() {
         character.velocity =
             Vector::new(x.scaled_by(rules.full_friction()), -y.scaled_by(rules.floor_bounce));
-    } else if character.state == State::Jumping || !step_over_edge(character, face, around) {
+    } else if matches!(character.state, State::Jumping | State::Uppercut)
+        || !step_over_edge(character, face, around)
+    {
         character.velocity =
             Vector::new(-x.scaled_by(rules.wall_bounce), y.scaled_by(rules.full_friction()));
     }

@@ -9,6 +9,7 @@ use crate::character::{Character, State};
 use crate::controls::Weapon;
 use crate::fixed::Fixed;
 use crate::land::Land;
+use crate::picture::Picture;
 use crate::rules::Rules;
 use crate::unrecorded::free_place_near;
 use crate::vector::Vector;
@@ -20,44 +21,15 @@ pub(crate) const WAIT_BEFORE_JUMP: i32 = 21;
 const JUMP_STEP: Fixed = Fixed::from_units(655);
 const HALFWAY: Fixed = Fixed::ratio(1, 2);
 
-/// The shape of a beam, lying at one of its angles.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BeamPicture {
-    width: i32,
-    height: i32,
-    /// Row by row from the top left.
-    solid: Vec<bool>,
-}
-
-impl BeamPicture {
-    /// `solid` has to hold whole rows of `width` pixels.
-    pub fn new(width: i32, solid: Vec<bool>) -> BeamPicture {
-        let height = if width == 0 { 0 } else { solid.len() as i32 / width };
-        BeamPicture { width, height, solid }
-    }
-
-    fn top_at(&self, center: Vector) -> i32 {
-        center.y.pixel() - self.height / 2
-    }
-
-    /// The columns and rows of its pixels on the map.
-    fn pixels(&self, center: Vector) -> impl Iterator<Item = (i32, i32)> + '_ {
-        let (left, top) = (center.x.pixel() - self.width / 2, self.top_at(center));
-        let solid = self.solid.iter().enumerate().filter(|(_, is_solid)| **is_solid);
-        solid.map(move |(index, _)| {
-            let index = index as i32;
-            (left + index % self.width, top + index / self.width)
-        })
-    }
-
-    fn fits(&self, center: Vector, bodies: &Bodies, land: &Land, rules: &Rules) -> bool {
-        let is_free = |(column, row)| {
-            land.is_on_map(column, row)
-                && !land.is_solid(column, row)
-                && !bodies.cover(Vector::ZERO.offset_pixels(column, row))
-        };
-        self.top_at(center) + self.height - 1 <= rules.water_row && self.pixels(center).all(is_free)
-    }
+/// Whether a beam of this shape fits here: on the map, above the water, and in nothing.
+fn fits(picture: &Picture, center: Vector, bodies: &Bodies, land: &Land, rules: &Rules) -> bool {
+    let is_free = |(column, row)| {
+        land.is_on_map(column, row)
+            && !land.is_solid(column, row)
+            && !bodies.cover(Vector::ZERO.offset_pixels(column, row))
+    };
+    let bottom = picture.top_at(center) + picture.height() - 1;
+    bottom <= rules.water_row && picture.pixels(center).all(is_free)
 }
 
 /// Where the point that the player has put down really is. `None` if this weapon has no use for it or it is
@@ -95,7 +67,7 @@ pub(crate) fn accepts_target(
         Weapon::Beam => is_good(&|center| {
             let picture = rules.beam_pictures.get(character.beam_picture);
             is_in_beam_range(character.position, center, rules)
-                && picture.is_some_and(|picture| picture.fits(center, bodies, land, rules))
+                && picture.is_some_and(|picture| fits(picture, center, bodies, land, rules))
         }),
         _ => true,
     }

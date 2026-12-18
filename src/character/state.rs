@@ -42,6 +42,8 @@ pub enum State {
     AfterShot,
     /// The frame after that, before the character is free again.
     ShotDone,
+    /// Rising with the uppercut, and falling back after it.
+    Uppercut,
     /// On the way to a place that the player has put down.
     JumpingTo,
     /// In the air with a running thruster.
@@ -63,7 +65,7 @@ pub enum State {
 }
 
 impl State {
-    const NAMES: [(State, &'static str); 28] = [
+    const NAMES: [(State, &'static str); 29] = [
         (State::Standing, "standing"),
         (State::Waiting, "waiting"),
         (State::Aiming, "aiming"),
@@ -83,6 +85,7 @@ impl State {
         (State::Firing, "firing"),
         (State::AfterShot, "after_shot"),
         (State::ShotDone, "shot_done"),
+        (State::Uppercut, "uppercut"),
         (State::JumpingTo, "jumping_to"),
         (State::Thrusting, "thruster"),
         (State::Gliding, "glider"),
@@ -120,7 +123,7 @@ impl State {
             Jumping => Group::Jumping,
             Rope | RopeFall => Group::Roping,
             // The specs say that these may have one of their own.
-            Thrusting | Gliding | SpringRope | Other => Group::Other,
+            Thrusting | Gliding | SpringRope | Uppercut | Other => Group::Other,
         }
     }
 
@@ -137,7 +140,7 @@ impl State {
     /// Standing still for a shot, from the key that begins it until it is over.
     pub(crate) fn is_shooting(self) -> bool {
         use State::*;
-        matches!(self, RopeShot | Charging | Firing | AfterShot | ShotDone | JumpingTo)
+        matches!(self, RopeShot | Charging | Firing | AfterShot | ShotDone | JumpingTo | Uppercut)
     }
 }
 

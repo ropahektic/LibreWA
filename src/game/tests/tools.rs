@@ -117,7 +117,7 @@ fn the_retreat_begins_in_the_frame_in_which_the_beam_becomes_land() {
     let target = Some(Vector::ZERO.offset_pixels(150, 100));
     let place = keys(Controls { target, ..Controls::NONE });
     let mut game = in_turn(&[0, 1]);
-    game.world.rules.beam_pictures = vec![crate::tools::BeamPicture::new(1, vec![true])];
+    game.world.rules.beam_pictures = vec![crate::picture::Picture::new(1, vec![true])];
     let game = game.advance(&select(Weapon::Beam)).advance(&place).advance(&keys(FIRE));
     let game = play(game, NOTHING, 2);
     assert_eq!(game.phase(), Phase::Running);

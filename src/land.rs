@@ -104,6 +104,11 @@ impl Land {
         }
     }
 
+    /// Empties one pixel, if it can be removed.
+    pub fn remove_pixel(&mut self, column: i32, row: i32) {
+        self.remove_from_row(row, column..column + 1);
+    }
+
     fn remove_from_row(&mut self, row: i32, columns: Range<i32>) {
         if !self.carvable_rows.contains(&row) {
             return;

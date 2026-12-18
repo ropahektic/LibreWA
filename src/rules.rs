@@ -4,8 +4,8 @@
 
 use crate::aim::GroundAim;
 use crate::fixed::Fixed;
+use crate::picture::{Cut, Picture};
 use crate::thruster::ThrusterRules;
-use crate::tools::BeamPicture;
 
 /// The settings that shape movement. [`Rules::default`] is an endless map with the standard
 /// settings: its sides and its water are far away.
@@ -48,7 +48,9 @@ pub struct Rules {
     /// How much of the wind a glider gets, in percent.
     pub glider_wind_share: i32,
     /// The shapes of all beams, by their numbers.
-    pub beam_pictures: Vec<BeamPicture>,
+    pub beam_pictures: Vec<Picture>,
+    /// What the tools that dig cut out of the land. No spec gives these shapes.
+    pub cut_pictures: Vec<(Cut, Picture)>,
     /// The sides of the map. Only the rope cares about them.
     pub map_left: Fixed,
     pub map_right: Fixed,
@@ -127,6 +129,7 @@ impl Default for Rules {
             thruster: ThrusterRules::default(),
             glider_wind_share: 100,
             beam_pictures: Vec::new(),
+            cut_pictures: Vec::new(),
             map_left: Fixed::from_pixels(-16384),
             map_right: Fixed::from_pixels(16384),
             rope: RopeRules::default(),

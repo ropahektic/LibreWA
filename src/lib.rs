@@ -24,6 +24,8 @@
 //! - [`random`]: the random numbers of a game, which are the same whenever it is played again.
 //! - [`twin_gun`]: a line that is at its end at once, and what it does there.
 //! - [`arrow`]: what flies straight and stays where it hits.
+//! - [`close_hit`]: the swing, the uppercut and the chop, which reach only what is beside the character.
+//! - [`picture`]: shapes that whoever runs the game gives: beams, and what tools cut out of the land.
 //! - [`tools`]: jumping to another place, and laying a beam.
 //! - [`thruster`], [`glider`]: flying with a tool. The spring rope is with the [`rope`].
 //! - [`other_weapon`]: how all other weapons are aimed and used, as far as a case describes them.
@@ -42,6 +44,7 @@ pub mod behaviour;
 pub mod blast;
 pub mod bodies;
 pub mod character;
+pub mod close_hit;
 pub mod contact;
 pub mod controls;
 pub mod fixed;
@@ -57,6 +60,7 @@ pub mod maps;
 pub mod obstacles;
 pub mod other_weapon;
 pub mod outline;
+pub mod picture;
 pub mod pieces;
 pub mod projectile;
 pub mod random;
