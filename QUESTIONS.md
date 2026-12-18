@@ -274,12 +274,7 @@ is answered:
      (a) **The fuse setting.** The 4f files have no `c<k>_fuse_setting` and no `c<k>_bounce_high`, which the README
      says come as in 4a. The small splitter takes its fuse from the setting: z009 starts with 2000, z011 to z013 with
      3000; without the column the code takes 1000. Can the files carry the two columns?
-     (b) **`p_resting` -1.** z006, z007, z008 (big bouncers) and z011 (a small splitter) show -1 from the body's
-     first row until it comes to rest (then 1). The other runs show 0 there, and 10 lists the column as 0/1. What
-     does -1 say?
-     (c) **Which small splitter.** 10's table gives 5 / 30 / 30 / 0 / 45 "in the settings of the cases" and
-     4 / 27 / 30 / 0 / 40 "in another setting", without a key. The code now takes the first (z009 has 5 pieces;
-     the message called it a splitter-4 with 4). Which header key chooses?
+     (b), (c): answered, see below.
      (d) **The small splitter's damage.** z009, frame 12744: c1 stands 8 px beside the lying splitter (D 18, S 0)
      and loses 16; the code takes 14. The pieces go nowhere near it.
      (e) **Pieces that go off at once** (z011 to z013, the last frame). The code now makes them go off there, as
@@ -292,6 +287,12 @@ is answered:
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
+
+By 10, as corrected on 2026-12-18 (message 2026-12-18-05):
+
+- 158b, **`p_resting` -1**: the resting mark at the start when `body_rest_start` is -1. Such a body gets gravity
+  even where it lies, until it first comes to rest. Built; 4f step goes from 5337 to 5373 exact frames.
+- 158c, **which small splitter**: the cases' one, 5 / 30 / 30 / 0 / 45, named `small_splitter`.
 
 By 10, Block M, as corrected on 2026-12-18 (message 2026-12-18-04):
 
