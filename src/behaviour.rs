@@ -119,6 +119,7 @@ fn take_time(character: &mut Character, scene: &Scene) -> Option<Deed> {
             None
         }
         State::Firing => finish_firing(character, scene),
+        State::Chopping => chop(character),
         State::JumpingTo => {
             tools::jump_on(character);
             None
@@ -181,13 +182,14 @@ fn finish_firing(character: &mut Character, scene: &Scene) -> Option<Deed> {
             digger::start_borer(character);
             Some(Deed::Bores)
         }
-        // The chop hits halfway through firing.
-        Weapon::Chop if character.wait_before_shot == close_hit::CHOP_FIRING_LEFT_AT_HIT => {
-            character.wait_before_shot -= 1;
-            Some(Deed::Shoots(Shot::Close(CloseHit::chop(character))))
-        }
+        // Firing shows only in the frame of the press; then the chop has a state of its own.
+        Weapon::Chop => chop(character),
         _ => launcher::fire(character).map(Deed::Shoots),
     }
+}
+
+fn chop(character: &mut Character) -> Option<Deed> {
+    close_hit::chop_on(character).map(|hit| Deed::Shoots(Shot::Close(hit)))
 }
 
 /// What the game around the character has in store for it at the end of the frame.
@@ -389,7 +391,7 @@ fn react_to_moving_or_stopping(character: &mut Character) {
             }
         }
         Crouch | Landing | GettingUp | RopeShot | Charging | Firing | AfterShot | ShotDone
-        | JumpingTo
+        | JumpingTo | Chopping
             if moving =>
         {
             character.enter(Falling)

@@ -172,7 +172,30 @@ fn the_chop_hits_51_frames_after_the_press_and_takes_the_smaller_half() {
     let world = play(world, Weapon::Chop, Controls::NONE, 1);
     assert_eq!([world.character(1).health, world.character(2).health], [43, 0]);
     assert_eq!(world.character(1).velocity, vector(0, 655360));
-    assert_eq!(world.character(0).state, State::Firing);
+    assert_eq!(world.character(0).state, State::Chopping);
+}
+
+#[test]
+fn the_chopper_fires_in_the_frame_of_the_press_and_chops_until_it_stands() {
+    let state_after =
+        |frames| after_press(world_with(&[]), Weapon::Chop, frames).character(0).state;
+    assert_eq!(state_after(0), State::Firing);
+    assert_eq!([state_after(1), state_after(93)], [State::Chopping; 2]);
+    assert_eq!(state_after(94), State::Standing);
+}
+
+#[test]
+fn the_swing_and_the_uppercut_make_a_landing_hurt_and_the_chop_does_not() {
+    let fall_hurt_of_struck = |weapon, frames| {
+        let world = after_press(world_with(&[506]), weapon, frames);
+        let struck = world.character(1);
+        assert!(struck.health < 100, "{weapon:?} has hit");
+        struck.fall_hurt
+    };
+    let fall_damage = Rules::default().fall_damage;
+    assert_eq!(fall_hurt_of_struck(Weapon::Swing, 1), fall_damage);
+    assert_eq!(fall_hurt_of_struck(Weapon::Uppercut, 20), fall_damage);
+    assert_eq!(fall_hurt_of_struck(Weapon::Chop, 51), 0);
 }
 
 #[test]

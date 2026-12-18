@@ -44,6 +44,8 @@ pub enum State {
     ShotDone,
     /// Rising with the uppercut, and falling back after it.
     Uppercut,
+    /// Raising the chop and bringing it down, from the frame after the press to the end of the use.
+    Chopping,
     /// Carving its way forward with the cutter.
     Cutting,
     /// Sinking into the land with the borer.
@@ -69,7 +71,7 @@ pub enum State {
 }
 
 impl State {
-    const NAMES: [(State, &'static str); 31] = [
+    const NAMES: [(State, &'static str); 32] = [
         (State::Standing, "standing"),
         (State::Waiting, "waiting"),
         (State::Aiming, "aiming"),
@@ -90,6 +92,7 @@ impl State {
         (State::AfterShot, "after_shot"),
         (State::ShotDone, "shot_done"),
         (State::Uppercut, "uppercut"),
+        (State::Chopping, "chopping"),
         (State::Cutting, "cutter"),
         (State::Boring, "borer"),
         (State::JumpingTo, "jumping_to"),
@@ -125,7 +128,10 @@ impl State {
             Standing | Waiting | Aiming | Walking | StopPause | Crouch | Landing => Group::Solid,
             Falling | Sliding | Tumbling | Blown | Skimmed => Group::Flying,
             GettingUp | Dying | Drowning => Group::Flying,
-            RopeShot | Charging | Firing | AfterShot | ShotDone | JumpingTo => Group::Flying,
+            // A chop changes its place in the order no more than the firing before it (4h, h023).
+            RopeShot | Charging | Firing | AfterShot | ShotDone | JumpingTo | Chopping => {
+                Group::Flying
+            }
             Jumping => Group::Jumping,
             Rope | RopeFall => Group::Roping,
             // The specs say that these may have one of their own.
@@ -154,6 +160,7 @@ impl State {
                 | AfterShot
                 | ShotDone
                 | JumpingTo
+                | Chopping
                 | Uppercut
                 | Cutting
                 | Boring

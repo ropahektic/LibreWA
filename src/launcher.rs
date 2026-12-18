@@ -132,7 +132,7 @@ fn begin_shot(character: &mut Character, weapon: Weapon) {
         Weapon::JumpTo => character.wait_before_shot = tools::WAIT_BEFORE_JUMP,
         Weapon::Thruster => character.wait_before_shot = thruster::WAIT_BEFORE_START,
         Weapon::Uppercut => character.wait_before_shot = close_hit::FRAMES_TO_UPPERCUT,
-        Weapon::Chop => character.wait_before_shot = close_hit::FRAMES_OF_CHOP_FIRING,
+        Weapon::Chop => character.wait_before_shot = close_hit::FRAMES_OF_CHOP,
         _ => {}
     }
 }

@@ -13,12 +13,25 @@ use crate::vector::Vector;
 /// From the press, the uppercut leaves the ground in this frame, and the chop hits in that one.
 pub(crate) const FRAMES_TO_UPPERCUT: i32 = 19;
 const FRAMES_TO_CHOP: i32 = 51;
-/// The chop's use ends this many frames after the press. Its wait in after_shot is 0, so firing lasts
-/// until two frames before that.
-const FRAMES_OF_CHOP: i32 = 94;
-pub(crate) const FRAMES_OF_CHOP_FIRING: i32 = FRAMES_OF_CHOP - 2;
-/// What is left of firing in the frame in which the chop hits, before that frame counts.
-pub(crate) const CHOP_FIRING_LEFT_AT_HIT: i32 = FRAMES_OF_CHOP_FIRING - FRAMES_TO_CHOP;
+/// The chop's use ends this many frames after the press: the character is chopping until then, with no
+/// after_shot or shot_done.
+pub(crate) const FRAMES_OF_CHOP: i32 = 94;
+/// What is left of the chop in the frame in which it hits, before that frame counts.
+pub(crate) const CHOP_LEFT_AT_HIT: i32 = FRAMES_OF_CHOP - FRAMES_TO_CHOP;
+
+/// One frame of the chop, which the press has started: firing in the frame of the press, then chopping.
+/// Returns the hit in its frame.
+pub(crate) fn chop_on(character: &mut Character) -> Option<CloseHit> {
+    if character.wait_before_shot < FRAMES_OF_CHOP {
+        character.enter(State::Chopping);
+    }
+    if character.wait_before_shot <= 0 {
+        character.stand();
+        return None;
+    }
+    character.wait_before_shot -= 1;
+    (character.wait_before_shot + 1 == CHOP_LEFT_AT_HIT).then(|| CloseHit::chop(character))
+}
 
 /// Six pixels a frame up.
 const UPPERCUT_TAKE_OFF: Fixed = Fixed::from_pixels(-6);
@@ -49,6 +62,8 @@ pub struct CloseHit {
     pub reach: Vector,
     pub damage: Damage,
     pub push: Vector,
+    /// Whoever it hits gets hurt by its next hard landing, as after a fall (08, "Every kind of hit, and k").
+    pub hurts_landing: bool,
 }
 
 impl CloseHit {
@@ -61,7 +76,11 @@ impl CloseHit {
         push: Vector,
     ) -> Self {
         let reach = Vector::new(Fixed::from_pixels(across), Fixed::from_pixels(down));
-        CloseHit { center, reach, damage, push }
+        CloseHit { center, reach, damage, push, hurts_landing: false }
+    }
+
+    fn hurting_landing(self) -> CloseHit {
+        CloseHit { hurts_landing: true, ..self }
     }
 
     /// The swing, along the aim.
@@ -73,6 +92,7 @@ impl CloseHit {
         );
         let ahead = Vector::new(character.facing.toward(Fixed::from_pixels(26)), Fixed::ZERO);
         CloseHit::new(character.position + ahead, 26, 30, Damage::Points(30), push)
+            .hurting_landing()
     }
 
     /// One frame of the uppercut while it rises.
@@ -83,6 +103,7 @@ impl CloseHit {
         );
         let ahead = Vector::new(character.facing.toward(Fixed::from_pixels(8)), Fixed::ZERO);
         CloseHit::new(character.position + ahead, 16, 30, Damage::Points(30), push)
+            .hurting_landing()
     }
 
     pub fn chop(character: &Character) -> CloseHit {
@@ -112,6 +133,9 @@ impl CloseHit {
             lose_hold(character, rules);
         }
         character.tumble();
+        if self.hurts_landing {
+            character.fall_hurt = rules.fall_damage;
+        }
         character.lose_health(damage * rules.damage_factor);
         Some(damage)
     }

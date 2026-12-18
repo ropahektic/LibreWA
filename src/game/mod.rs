@@ -519,8 +519,10 @@ impl Flow {
         }
         if character.state.is_using_weapon() {
             let shot = self.shot.get_or_insert(Shot { weapon, has_left: false });
-            shot.has_left |=
-                matches!(character.state, State::AfterShot | State::ShotDone | State::JumpingTo);
+            shot.has_left |= matches!(
+                character.state,
+                State::AfterShot | State::ShotDone | State::JumpingTo | State::Chopping
+            );
         }
         if character.weapon_in_use {
             return None;
