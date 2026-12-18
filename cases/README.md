@@ -287,6 +287,8 @@ start columns. `weapon` and `p_kind` take the words of Block P.
   appear (beside a character), so no piece is ever on a row and these runs have no `q<i>_`
   columns. Splitter-5 and lobber runs come if any are found.
 - Every run starts on the row of the fire press.
+- `z006`, `z007`, `z008` and `z011` have the header key `body_rest_start -1` (10, Block P, "The
+  resting mark at the start: -1"); the others have 0, the default.
 
 ## Close hits (`4h-close/`)
 

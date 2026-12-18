@@ -763,6 +763,53 @@ bouncer (it makes its 5 pieces as above); a later press sets off the pieces. Its
 S 100, offset 0): a contact never sets it off; its fuse or a press does. Pieces never make pieces of their own. Not checked on
 recordings. A friction share of 0 makes the friction 0: a top or bottom contact stops vx at once.
 
+### The draws of starting a body (all bodies of 06, Block B and this block; corrected 2026-12-18)
+
+Each way of starting a body makes these draws of the main generator, before the body's own draws
+(two in each behaviour step while it moves and is not in the water, one more at each bottom-face
+contact of a Block B body; the blast's as 07):
+
+| start | at the fire press | in the frame the body is made |
+|---|---|---|
+| charged throw or launch, from the ground (launcher, bouncer, splitters, big bouncer) | 1, in the press frame | 1; the body takes no behaviour step in that frame (its own draws start in the next frame) |
+| launch from the rope or another hanging state (06) | as 06 | none; the body takes its first behaviour step in that same frame (its 2 draws while moving) |
+| drop from the ground (dropped charge, urn: "Using a dropped weapon") | none | none; no behaviour step in that frame |
+| drop from the rope | none | none; the body takes its first behaviour step in that same frame (its 2 draws while moving) |
+| fixed-power launch (lobber) | as a charged throw: 1 at the press, 1 at the making (built, hardly tested: not checked on recordings) | |
+| piece | (none: no press) | 2 per piece at its making ("Pieces"); a piece takes its first behaviour step in that same frame (the first-frame rule of "Pieces"), with its own draws (built, hardly tested) |
+
+Recorded: drops from the ground (2 runs: 0 draws in the press frame and in the making frame, then 2
+a frame) and from the rope (2 runs: 2 draws in the drop frame); charged throws of the small
+splitter (1 at the press, 1 at the making).
+
+### Which characters a body meets (corrected 2026-12-18)
+
+There is no rule about the character that used the weapon: a body meets or ignores characters by
+the state they are in, the same for every character.
+- A character in `rope`, `rope_fall` or `spring_rope` is never met by the bouncer, the splitters,
+  the big bouncer or the dropped charge: their sweeps pass through it and their outline tests
+  ignore it, for as long as it is in one of these states.
+- The launcher's projectile does meet such a character (as 06).
+- Characters in every other state are met by all of them.
+- The rule of 06 still holds on top: a character that already overlaps the body's outline at the
+  start of a sweep is ignored for that sweep.
+- Recorded: a dropped charge starting 3.5 px from the character on the rope that dropped it flew on
+  through it untouched (1 run). The other weapons of this block (urn, lobber, split-on-key bouncer)
+  are not checked: open, and the cases will say when they come.
+
+### The resting mark at the start: -1 (corrected 2026-12-18)
+
+A setting (header key `body_rest_start`, -1 or 0; 0 when the key is absent) gives the resting mark
+a new body starts with. With -1, every body of 06, Block B and this block (pieces too) starts with
+resting -1 instead of 0:
+- -1 is not resting: the resting skip of 02 needs a mark above 0.
+- While the mark is -1 the rule "both speeds 0 and the outline blocked one pixel lower: no gravity"
+  of the gravity step does not apply: the gravity is added even then, and the move's contact deals
+  with it.
+- The mark stays -1 until a physics pass ends with the body not moving, which sets it to 1 as
+  usual. From then on the body follows 02 as before (a cleared mark is 0, not -1).
+- Recorded: three big bouncer runs show -1 from the making on; the games with 0 show 0.
+
 ### Open (not chased)
 
 - Pieces made inside land (their start blocked); pieces in the water at once; a body that goes off
