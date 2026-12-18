@@ -246,11 +246,15 @@ is answered:
      body is made from the ground. In the runs a drop draws neither. From the ground (z003, z004) the press frame and
      the frame the body is made have 0 draws, then 2 in each frame it moves. From the rope (z001, z002) the drop frame
      has 2 (the body's first behaviour step), where the code has 3. Blocks B and P do not say. Is it "no draw at the
-     press or at the making, for dropped weapons", or for every Block B body?
+     press or at the making, for dropped weapons", or for every Block B body? The thrown big bouncer has the
+     same (z005, frame 34495: 2 draws, the code 3), which points to every Block B body.
      (b) **A dropped body and the character that dropped it from the rope.** z001, frame 8380: the charge starts 3.5 px
      from its dropper on the rope. The dropper is earlier in the movement order, swings away, and the charge's sweep
      then meets it where it now is (06: "the character at the position it has at that moment"). The code bounces off
      its left face; the run flies on untouched. Is the dropper not tested by its own new body, or for how long?
+     The trap has the same point (4g, v005, frame 19895): dropped from the rope, it meets its dropper in its first
+     step and bounces back down; the run flies on. Later in the same runs traps do meet characters, so 10's "it
+     meets land and characters" holds otherwise.
 
 157. **The close-hit cases** (4h, message 2026-12-17-19). The hits themselves are right in every run (`hit_close`,
      push, damage, state).
@@ -269,6 +273,25 @@ is answered:
      count there?
      (e) **Water damping.** The 4h cases carry no `c<k>_water_damping`, so the code takes 52428 (53). The drownings show
      another value (h004: 719341 to 560854, 51097 / 65536). Can the cases carry the key, as 2b does?
+
+158. **More Block P cases** (4f again, message 2026-12-17-20).
+     (a) **The fuse setting.** The 4f files have no `c<k>_fuse_setting` and no `c<k>_bounce_high`, which the README
+     says come as in 4a. The small splitter takes its fuse from the setting: z009 starts with 2000, z011 to z013 with
+     3000; without the column the code takes 1000. Can the files carry the two columns?
+     (b) **`p_resting` -1.** z006, z007, z008 (big bouncers) and z011 (a small splitter) show -1 from the body's
+     first row until it comes to rest (then 1). The other runs show 0 there, and 10 lists the column as 0/1. What
+     does -1 say?
+     (c) **Which small splitter.** 10's table gives 5 / 30 / 30 / 0 / 45 "in the settings of the cases" and
+     4 / 27 / 30 / 0 / 40 "in another setting", without a key. The code now takes the first (z009 has 5 pieces;
+     the message called it a splitter-4 with 4). Which header key chooses?
+     (d) **The small splitter's damage.** z009, frame 12744: c1 stands 8 px beside the lying splitter (D 18, S 0)
+     and loses 16; the code takes 14. The pieces go nowhere near it.
+     (e) **Pieces that go off at once** (z011 to z013, the last frame). The code now makes them go off there, as
+     10 says, but the damage and the push differ (z011: c0 loses 73, the code 86). These runs have no `q<i>_`
+     columns, so the pieces' starts are drawn; the draw count of a body lying still is the open point of 10. In
+     z009 and z010 (both bodies lying still) the generator after the blast frame is exact with the blast's 3 draws
+     and 2 per piece in its first behaviour step. So 3 draws seems right; can a run like z011 carry where its
+     pieces start, or the pieces' blasts?
 
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
