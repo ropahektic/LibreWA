@@ -259,9 +259,12 @@ impl Character {
         self.weapon_in_use &= self.state.is_shooting() || self.rope.shot_flying;
     }
 
-    /// Stops past the edge of the ground, about to fall.
+    /// Stops past the edge of the ground, about to fall. On the way it was falling for a moment, so it
+    /// has changed its group twice, and goes to the back of the movement order now (08, "Walking off an
+    /// edge").
     pub fn pause_past_edge(&mut self) {
         self.forget_fall();
+        self.changed_group = true;
         self.enter(State::StopPause);
     }
 

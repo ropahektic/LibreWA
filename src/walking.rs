@@ -440,9 +440,12 @@ mod tests {
         assert_eq!(walker.position.x, Fixed::from_pixels(98) + half_pixel);
 
         walker.enter(State::Standing);
+        walker.changed_group = false;
         walk_freely(&mut walker, Facing::Right, &ledge);
         assert_eq!(walker.state, State::StopPause);
         assert_eq!(walker.position.x, Fixed::from_pixels(99) + half_pixel);
+        // It fell for a moment, and goes to the back of the movement order.
+        assert!(walker.changed_group);
     }
 
     #[test]
