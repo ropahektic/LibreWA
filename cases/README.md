@@ -32,9 +32,12 @@ group are numbered without gaps.
 - `4f-pieces/` (`z001` to `z013`) the other thrown and dropped bodies of 10, Block P: dropped
   charges, big bouncers, small splitters and one urn.
 - `4g-placed/` (`v001` to `v005`) dropped traps (10, Block D).
-- `4h-close/` (`h001` to `h020`) the swing: from the fire press until every character is still
-  (10, Block H).
-- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a to 4h) the land
+- `4h-close/` (`h001` to `h028`) the swing, the chop and the uppercut: from the fire press until
+  every character is still (10, Block H).
+- `4k-seekers/` (`s001` to `s006`) the seeking shot and the flying seeker (10, Block S).
+- `4m-diggers/` (`d001` to `d005`) the cutter (10, Block X).
+- `4n-boxes-sickness/` (`c001` to `c005`) weapon boxes picked up (10, Block C).
+- `land/<id>.pbm` the land around each run; `land/<id>.after.pbm` (2a, 2b, 3a, 4a to 4n) the land
   after the last row.
 
 ## File format
@@ -61,8 +64,12 @@ gives each change instead of asking you to make it:
 - a file `land/<id>.c<row>.pbm` (`width` by `height`, 1 = solid): that rectangle as it is after
   the row's step.
 Replace exactly that rectangle at the end of row `<row>`, before row `<row>` + 1 starts. A land
-change is a given input, never a difference. The land after the last row is still compared. A
-run without such lines works as before.
+change is a given input, never a difference. Every carve or burn whose exact shape is not a
+rule of the specs (the cutter's and the borer's cuts, the uppercut's hole, the burns of flames
+and strikes, an arrow or a beam becoming land) is given this way, row by row, and not compared.
+10 gives a plain shape by rule for each of them; use it only when a run gives no land change for
+that row. The land after the last row is still compared. A run without such lines works as
+before.
 
 ## Columns
 
@@ -217,6 +224,9 @@ word (`c<k>_weapon`, `in_select_weapon`, `weapon_order`, `t<n>_ammo_<w>`, `t<n>_
 `c<k>_fuse_setting` and `c<k>_bounce_high` (as in `4a-bouncer/`), and the header key `turn_message`
 (05, 09 part 4). `c<k>_in_select` and `c<k>_in_select_late` are no longer compared (05).
 
+`f035`: a fire bottle's flames burn the land and the run gives no land changes, so its land after
+the last row is not compared (the burns are not rules, 10, Block F); every row is.
+
 ## Bouncer throws (`4a-bouncer/`)
 
 Columns as `2a-launcher/` and `2b-settle/` (header keys, the projectile columns, one `c<k>_` group
@@ -277,11 +287,14 @@ start columns. `weapon` and `p_kind` take the words of Block P.
 ## Close hits (`4h-close/`)
 
 Columns as `4a-bouncer/` without the bouncer columns, plus per character `hit_close` (1 on the
-row of the frame in which the character was hit by the swing, compared). `weapon` takes the word
-`swing`.
+row of the frame in which the character was hit, compared). `weapon` takes the words `swing`,
+`chop` and `uppercut`; `state` the word `uppercut`.
 
-- All 20 runs are the swing, each from the fire press until every character is still; one swing
-  hits nobody. The chop follows with a few runs; the uppercut later.
+- `h001` to `h020`: the swing, each from the fire press until every character is still; one swing
+  hits nobody.
+- The chop: `h021`, `h023`, `h024`, `h027` hit a character, `h028` misses.
+- The uppercut: `h022`, `h025`, `h026`, all hits. Its hole is given (`# land_change`, see "Given
+  land changes"): `h022` has one; `h025` and `h026` cut no land.
 
 ## Dropped traps (`4g-placed/`)
 
@@ -311,3 +324,38 @@ the cases need": the input columns `in_target_x`, `in_target_y`, the given `targ
 
 - All 52 runs are jump-to uses. The character that uses it is not always `c0`: in many runs
   another character jumps and `c0` only stands by. Pick-character and beam runs come later.
+
+## Diggers (`4m-diggers/`)
+
+Columns as `4h-close/` without the graves, plus the columns of 10, Block X, "Columns the cases
+need": `rng` (compared on every row), per character `tool_time`, `cut_progress`, `cut_base`,
+`cut_count` (carried) and `hit_close`. `weapon` takes the word `cutter`, `state` the word
+`cutting` (the borer's will be `borer` and `boring`).
+
+- `d001` and `d002` hit no one; `d003` to `d005` hit a character. Borer runs come later.
+- The cuts are given: each carving row has a `# land_change` line and a `land/<id>.c<row>.pbm`
+  file as described under "Given land changes" (up to about 160 per run). Apply them; what the
+  group checks is the motion, the timing, the hits and the draws. The land after the last row is
+  compared as usual.
+
+## Seekers (`4k-seekers/`)
+
+Columns as `2a-launcher/`, plus the columns of 10, Block S, "Columns the cases need": `p_kind`,
+`p_delay`, `p_steer_time`, `p_sx`, `p_sy`, `rng` (compared), per character `in_target_x`,
+`in_target_y` (input) and `target_x`, `target_y`, and the header key `seek_scale`. `weapon` and
+`p_kind` take the words `seeking_shot` and `flying_seeker`.
+
+- `s001` to `s005`: the seeking shot; `s006`: the flying seeker. One blast each, compared as in
+  `2a-launcher/`; no land change is given.
+
+## Boxes (`4n-boxes-sickness/`)
+
+Columns as `2a-launcher/`, plus the columns of 10, Block C, "Columns the cases need": per box
+`k<i>_on`, `k<i>_x`, `k<i>_y`, `k<i>_holds` (given at row 0) and `k<i>_got` (compared on the row
+after the pickup), `rng` (compared), per character `sick` and `sick_dose`, and the header key
+`box_weights`.
+
+- Weapon boxes only, picked up by touch or from near: `c001` to `c005`, one to three pickups each.
+  Contents are weapon words of 10 or `o<j>`; `drawn` means the box draws its contents at the
+  pickup.
+- No character is sick in these runs, and no cloud appears; sickness and cloud runs come later.

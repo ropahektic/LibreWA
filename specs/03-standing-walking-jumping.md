@@ -136,7 +136,7 @@ are a rope taking hold, the end of after-shot rows, and a jump turning into anot
     them. The cases of the question fit this (which key was pressed is not checked on
     recordings): f002 rows 512 and 513 (a select, then a key in the next frame), f007 row 1740,
     f018 row 1150 and f048 row 2260 (no select). Proposed: a column
-    `in_setting` (1 in the frame of such a key) in the next export.
+    `in_setting` (1 in the frame of such a key) in a later export; no case has it yet.
   - `weapons_on`: every recorded select (1,584 rows) came with `weapons_on` 1, so whether a select
     with `weapons_on` 0 still raises the weapon (standing to aiming) is not known; raise it, as
     below, until a case shows otherwise.

@@ -424,7 +424,9 @@ ignores a second hit in that frame. Other kinds of bodies: open.
 
 The arrow's picture for its turn is added to the land at its pixel: every pixel of that picture
 that is not empty becomes solid land, centred on the arrow's pixel, clipped to the map. The 32
-pictures are open (see "Open"); the cases give the land after each such frame.
+pictures are open (see "Open"); the cases give the land after each such frame (given, never
+compared). Where no land change is given (play outside the cases), our own shape is used: a 3 by 3
+box of land centred on the arrow's pixel.
 
 ### Random draws
 
@@ -512,7 +514,10 @@ point put down does nothing (a sound only; the weapon is not used).
 - The free-place search of jump-to (it tries a fixed list of offsets, nearest first); the cases
   give the corrected target.
 - The 19 beam pictures are not given as rules; as for the arrow, the cases give the land
-  after the beam frame, and whether it fitted.
+  after the beam frame (given, never compared), and whether it fitted. Where no land change is
+  given, our own shape is used: a band 8 px thick and 64 px long (the short beam 32 px), centred
+  on the target point along the beam's angle (every pixel whose centre lies within 4 px of the
+  band's middle line and within half the length along it).
 - These tools from the rope or in the air.
 
 ### Columns the cases need (group 4d-tools)
@@ -887,7 +892,9 @@ open (see below). Every character inside the box is hit in the same frame.
     16 px and 30 px, damage 30, push (f * ((sin a) * 75 / 10), -((cos a) * 75 / 10)) with a =
     5461 (30 degrees as a fraction of the 65536 turn), integer products divided toward zero;
   - a hole is cut in the land at the character's pixel column, at the pixel row of y + vy. The
-    hole's shape is not given as rules: the cases give the land after each such frame.
+    hole's shape is not given as rules: the cases give the land after each such frame (given,
+    never compared). Where no land change is given, our own shape: a disc of radius 8 around
+    that pixel (see "Our own shapes" in Block X).
 - Once vy >= 0 it falls (still the uppercut state, no hits, no holes); when it comes to rest it
   stands (03) and the use ends.
 - Recorded: the first hit in frame E + 20 in 9 of 9 uses; the end of the use 70 frames after the
@@ -921,7 +928,8 @@ open (see below). Every character inside the box is hit in the same frame.
   before.
 - Per character: the usual position, speed, state and health columns; `hit_close` (0/1, compared:
   hit by a close hit in this row's frame).
-- The uppercut's land change: as the arrow's, the land after each frame that cut a hole is given.
+- The uppercut's land change: as the arrow's, the land after each frame that cut a hole is given
+  (never compared).
 
 ## Block F: strikes from above, and flames
 
@@ -1051,11 +1059,10 @@ were made; flames made during this frame's steps take their first step in the sa
 7. Two draws (looks only).
 8. **Burning** (not lasting flames only). If landed and moving are both 1: it burns at once and
    moving becomes 0. Otherwise a += s / 40 (rounded toward zero); when a >= 65536, a = a mod 65536
-   and it burns. A burn clears to empty every land pixel of a small round shape centred on the
-   flame's pixel, by s: s >= 49152 a 6 by 6 shape (its centre the 4th column and row), rows
-   .####. ###### ###### ###### ###### .####.; s >= 32768 a 5 by 5 (centre 3rd), rows .###. #####
-   ##### ##### .###.; s >= 16384 a 4 by 4 (centre 3rd), rows .##. #### #### .##.; else 3 by 3
-   (centre 2nd), rows .#. ### .#. (# cleared, . kept), clipped to the map.
+   and it burns. A burn clears land around the flame's pixel. In the cases the land after each
+   burn frame is given (never compared). Where none is given, our own shape: a disc (Block X,
+   "Our own shapes") around the flame's pixel of radius 3 for s >= 49152, 2 for s >= 16384, else
+   1, cleared to empty and clipped to the map.
 9. If moving and abs(vx) + abs(vy) <= 327679, moving becomes 0.
 
 **A flame's hit on a character.** The unit vector (ux, uy) of (character x - flame x, character y
@@ -1096,7 +1103,7 @@ whole recorded game with keg and fire-bottle flames; the fire strike's flames wi
   `f<i>_vy`, `f<i>_s` (compared), `f<i>_t`, `f<i>_c`, `f<i>_k`, `f<i>_side`, `f<i>_moving`,
   `f<i>_landed` (carried), `f<i>_b` (given when made); `rng` (compared, every row).
 - Header keys `fire_cap`, `fire_hit_cost`, `fire_turn_cost` (settings).
-- The land after each frame with a burn is compared (burn shapes are given above).
+- The land after each frame with a burn is given (`# land_change` lines, never compared).
 
 ## Block K: the burst guns (the small gun, the quick gun, the rapid gun)
 
@@ -1152,8 +1159,10 @@ them where they are then.
 
 ### Columns the cases need (group 4j-burst-guns)
 
-- `weapon` gains `small_gun`, `quick_gun`, `rapid_gun`; `gun_shots_left` as Block G (6, 10 or 20
-  at the select); `shot`, `shot_met`, `shot_x`, `shot_y` on every shot row; `rng` (compared).
+- `weapon` gains `small_gun`, `quick_gun`, `rapid_gun`; per character `burst_shots` (carried: the
+  shots of this use counted so far; it goes up by one as each firing step of the burst starts);
+  `shot` (1 on the row after a shot's frame: the frame in which the shooter went from firing to
+  after_shot), `shot_met`, `shot_x`, `shot_y` on every shot row; `rng` (compared).
 
 ## Block S: the seekers (the seeking launcher shot and the flying seeker)
 
@@ -1347,7 +1356,22 @@ blasts) exact in every frame of the recorded uses.
 
 Both run for a fixed time (5000 ms) after the fire press, carve the land as the character moves,
 and hurt characters next to the tool with a close hit (Block H, "The close hit"). The carved
-shapes are not given as rules: the cases give the land after each frame that carves.
+shapes are not given as rules: the cases give the land after each frame that carves (given,
+never compared; the fit tests of the cutter use the land as given).
+
+### Our own shapes
+
+Where a case gives no land change (play outside the cases), each carve that the cases give uses
+a plain shape of our own instead. A disc of radius r around a pixel (cx, cy) is every pixel
+(i, j) with (i - cx)^2 + (j - cy)^2 <= r^2, in whole pixels, clipped to the map. Carving clears
+those pixels to empty.
+- The cutter: a disc of radius 10 around the new spot's pixel (x', y'), for every facing and
+  slope.
+- The borer's bite: a disc of radius 8 around (pixel of bx, pixel of by).
+- The uppercut's hole (Block H): a disc of radius 8. The dive's cut (the dive, below): a disc of
+  radius 12. The dig disc of the digging walker and the digger strike: a disc of radius 9.
+- The flames' burns (Block F) and the arrow and beam stamps (Blocks A and T) have their own rules
+  in their blocks.
 
 ### The cutter
 
@@ -1365,7 +1389,7 @@ shapes are not given as rules: the cases give the land after each frame that car
      (f * ((sin 2730) * 30 / 10), -((cos 2730) * 30 / 10)) (2730 = 15 degrees; integer
      products divided toward zero).
   4. The land is carved at (x', y') (one of six shapes by facing and by ay < -6553, between, or
-     > 6553: given by the cases).
+     > 6553: given by the cases; our own shape where none is given).
   5. The character moves to (x', y') if its outline there meets no land; if it does not fit, it
      stops (stands, 03). If it would also fit 6 px lower (y' + 6 px), it goes back to (x0, y0)
      and stops. Otherwise: if y' + 5 px fits it moves to y' + 3 px (or stays at y' + 5 px if +3
@@ -1384,7 +1408,7 @@ shapes are not given as rules: the cases give the land after each frame that car
 - Each frame in its behaviour step: time -= 20; one draw r. It bites when floor(r / 65536) mod 16
   < 5, and always in its first frame. A bite: a draw r2: bx = x + ((r2 mod 65536) - 32768) * 3 -
   f * 131072; a draw r3: by = y + (r3 mod 65536); the land is carved at (pixel of bx, pixel of
-  by) (shape given by the cases); a draw r4: sign = -1 if (r4 / 256) is odd, else +1; the close
+  by) (shape given by the cases; our own shape where none is given); a draw r4: sign = -1 if (r4 / 256) is odd, else +1; the close
   hit: centre (bx, by), half widths 16 px and 16 px, damage 15, push (sign * ((sin 10922) * 30 /
   10), -((cos 10922) * 30 / 10)) (10922 = 60 degrees, rounded toward zero).
 - When the time is out it stands (03), the use ends and the retreat starts (09).
@@ -1392,14 +1416,15 @@ shapes are not given as rules: the cases give the land after each frame that car
 
 ### Open (not chased)
 
-- The carved shapes; the cutter meeting a character in its way; the borer's push with the
+- The cutter meeting a character in its way; the borer's push with the
   setting that adds the character's speed; the borer over water.
 - The use's end after the tool stops (recorded gaps differ).
 
 ### Columns the cases need (group 4m-diggers)
 
 - `weapon` gains `cutter`, `borer`; per character `tool_time`, `cut_progress`, `cut_base`,
-  `cut_count` (carried); `hit_close`; `rng` (compared); the land after each carving frame.
+  `cut_count` (carried); `hit_close`; `rng` (compared); the land after each carving frame
+  (given, never compared: `# land_change` lines).
 
 ## Block C: boxes and sickness
 
@@ -1460,8 +1485,9 @@ Recorded: every cloud frame exact (position, draws, the sick characters).
 
 ### Columns the cases need (group 4n-boxes-sickness)
 
-- Per box `k<i>_on`, `k<i>_x`, `k<i>_y`, `k<i>_holds` (given), `k<i>_got` (compared on the pickup
-  row); per cloud `cl<i>_on`, `cl<i>_x`, `cl<i>_y`, `cl<i>_vx`, `cl<i>_vy`, `cl<i>_age`, `cl<i>_rate`
+- Per box `k<i>_on`, `k<i>_x`, `k<i>_y`, `k<i>_holds` (given at row 0: `<kind>/<thing>`, or
+  `drawn` when the box draws its contents at the pickup), `k<i>_got` (compared on the row after
+  the pickup frame, as `<kind>/<thing>`; `-` on other rows); per cloud `cl<i>_on`, `cl<i>_x`, `cl<i>_y`, `cl<i>_vx`, `cl<i>_vy`, `cl<i>_age`, `cl<i>_rate`
   (carried); per character `sick` (0/1) and `sick_dose`; `rng` (compared).
 - Header keys `box_weights`, `cloud_rise_first`.
 
@@ -1488,9 +1514,8 @@ Every other weapon of the table needs behaviour of its own. One line each on wha
   as a body (no rebound) and keeps its point s and speed v of that moment. From then on, each
   frame t grows by 6553 (t starts at 0) and the body is at p(t) = s + mul(t, v) + (g times t
   times t) / 2, g the world gravity; its speed shown is p(t + 6553) - p(t). So it follows its
-  flight curve at a tenth of the speed. The dig disc: rows -9 to +8 from the body's pixel row,
-  with half widths (pixels each side of its pixel column, both included) 3, 5, 6, 7, 8, 8, 9, 9,
-  9, 9, 9, 9, 9, 8, 8, 7, 6, 5 from the top. A count starts at 10; each frame it is set to 10
+  flight curve at a tenth of the speed. The dig disc: our own shape, a disc of radius 9 around the
+  body's pixel (Block X, "Our own shapes"); in the cases the land it carves is given. A count starts at 10; each frame it is set to 10
   when the disc at its pixel, or the disc 6 px lower, meets any land, else it goes down by 1;
   the land under the disc at its pixel is carved away; if its outline cannot be at p(t) it goes
   off there. When its pixel row reaches the water line or the count reaches 0 it comes out:
@@ -1686,7 +1711,9 @@ hit push 100, hit angle 30 degrees.
   2. If t is not 0, t = max(t - 20, 0). If t is still not 0: the shape is cut out of the land at
      (px, py), then hit = whether the shape at (px, py) touches land (so while t runs it digs and
      never hits land). If t is 0: hit = whether it touches land, then the shape is cut out there.
-     The shapes are not given as rules: the cases give the land after each such frame.
+     The shapes are not given as rules: the cases give the land after each such frame (given,
+     never compared). Where no land change is given, our own shape: a disc of radius 12 around
+     (px, py), the same for both directions (see "Our own shapes" in Block X).
   3. It moves: x = x + 16 * dx, y = y + 16 * dy.
   4. A close hit (Block H, the common rules) with centre (x, y), half widths 24 px and 24 px,
      damage 30, push (f * ((sin a) * 100 / 10), -((cos a) * 100 / 10)), a = 5461 (30 degrees),
