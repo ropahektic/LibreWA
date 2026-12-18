@@ -31,7 +31,7 @@ const FIRING_WORDS: [(FiringPart, &str); 2] =
     [(FiringPart::Wait, "gun_wait"), (FiringPart::Fire, "gun_fire")];
 
 /// Thrown weapons have their names in their records.
-const WEAPON_WORDS: [(Weapon, &str); 7] = [
+const WEAPON_WORDS: [(Weapon, &str); 10] = [
     (Weapon::None, "none"),
     (Weapon::Rope, "rope"),
     (Weapon::JumpWeapon, "jump_weapon"),
@@ -39,6 +39,9 @@ const WEAPON_WORDS: [(Weapon, &str); 7] = [
     (Weapon::Thruster, "thruster"),
     (Weapon::Glider, "glider"),
     (Weapon::SpringRope, "spring_rope"),
+    (Weapon::Swing, "swing"),
+    (Weapon::Chop, "chop"),
+    (Weapon::Uppercut, "uppercut"),
 ];
 
 /// The columns of a character that a case gives, by their plain names: its input, and what the turn

@@ -29,7 +29,7 @@ pub struct Predicted {
 /// Rows do not hold the land. So in both modes the holes in it are those of the program's blasts.
 pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
     let mut world = World::new(case.rules.clone(), case.land.clone(), Vec::new());
-    let mut rows = Vec::with_capacity(case.rows.len());
+    let mut rows: Vec<Vec<String>> = Vec::with_capacity(case.rows.len());
     for (index, next_row) in case.rows.iter().enumerate().skip(1) {
         let start = &case.rows[index - 1];
         if mode == Mode::Step || index == 1 {
@@ -62,6 +62,9 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         let flown: Vec<Character> = after_flight.characters().cloned().collect();
         let flown_projectile = after_flight.projectiles().next().cloned();
         world = after_flight.after_orders(&orders);
+        if let Some(row_of_this_frame) = rows.last_mut() {
+            mark_close_hits(case, row_of_this_frame, &world);
+        }
         if !case.describes_projectiles() {
             // The run ends before any blast could matter, and does not tell the wind. A shot that
             // flew on here would go elsewhere, and could come down on the character.
@@ -75,6 +78,10 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
             let of_others = projectile_value(&world, flown_projectile.as_ref(), column);
             of_others.or_else(|| grave_value(&world, column)).or_else(|| {
                 let (number, column) = case.owner(column)?;
+                if column == "hit_close" {
+                    // That belongs to the next frame, which has not run yet. It is put in then.
+                    return Some("0".to_string());
+                }
                 let (character, after_flight) = (world.character(number), &flown[number]);
                 let rope_run = case.describes_rope();
                 let present = world.bodies.is_present(number);
@@ -89,6 +96,16 @@ pub fn predict(case: &Case, mode: Mode) -> Result<Predicted, String> {
         rows.push(case.columns.iter().zip(next_row).map(value_or_given).collect::<Result<_, _>>()?);
     }
     Ok(Predicted { rows, land: world.land })
+}
+
+/// Unlike the other columns, `hit_close` tells what happens in the row's own frame, as the inputs do.
+/// So the row learns it only once that frame has run.
+fn mark_close_hits(case: &Case, row: &mut [String], world: &World) {
+    for (value, column) in row.iter_mut().zip(&case.columns) {
+        if let Some((number, "hit_close")) = case.owner(column) {
+            *value = u8::from(world.hit_close.contains(&number)).to_string();
+        }
+    }
 }
 
 /// The columns that a prediction takes over from the case, by their plain names.

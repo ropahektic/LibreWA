@@ -111,6 +111,30 @@ fn after_rows_with(
 }
 
 #[test]
+fn a_row_learns_who_was_hit_close_once_its_own_frame_has_run() {
+    let columns: Vec<String> =
+        ["frame", "c0_hit_close", "c1_hit_close", "c1_x"].map(str::to_string).into();
+    let case = Case {
+        columns: columns.clone(),
+        prefixes: vec!["c0_".to_string(), "c1_".to_string()],
+        water_dampings: vec![Character::USUAL_WATER_DAMPING; 2],
+        teams: vec![0, 0],
+        grave_teams: Vec::new(),
+        other_weapons: Vec::new(),
+        rows: Vec::new(),
+        rules: Rules::default(),
+        land: Land::empty(10, 10),
+        turns: None,
+        land_after: None,
+    };
+    let mut world = World::new(Rules::default(), Land::empty(10, 10), Vec::new());
+    world.hit_close = vec![1];
+    let mut row: Vec<String> = ["7", "0", "0", "100"].map(str::to_string).into();
+    mark_close_hits(&case, &mut row, &world);
+    assert_eq!(row, ["7", "0", "1", "100"]);
+}
+
+#[test]
 fn a_weapon_used_in_a_jump_is_named_by_the_row_before() {
     let jumping = "state jumping y 3276800 rest_counter 0 in_right 0 weapon jump_weapon";
     let after = |changes: &[&str], mode| {
