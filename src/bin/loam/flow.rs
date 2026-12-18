@@ -126,7 +126,11 @@ fn game_at_start(case: &Case, turns: &Turns) -> Result<Game, String> {
     world.bodies =
         Bodies::among_unknown(characters, |number| present[number], graves, turns.last_other_place);
     let clock = whole_row.number("turn_clock")? / MILLISECONDS_PER_FRAME;
-    let interlude = Interlude { clock, ..turns.interlude.clone() };
+    let mut interlude = Interlude { clock, ..turns.interlude.clone() };
+    // The shown health may still be on its way from the turn before.
+    for (past, row) in interlude.characters.iter_mut().zip(character_rows(case, values)) {
+        past.displayed_health = Some(row.fixed("shown_health")?);
+    }
     Ok(Game::take_up(world, turns.rules.clone(), interlude))
 }
 

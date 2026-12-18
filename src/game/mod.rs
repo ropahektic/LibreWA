@@ -283,6 +283,12 @@ impl Game {
         self.flow.accounts.shown_health(number)
     }
 
+    /// The health that the panel shows of a character at this moment. It moves toward
+    /// [`Game::shown_health`] a little in every frame.
+    pub fn displayed_health(&self, number: usize) -> Fixed {
+        self.flow.accounts.displayed_health(number)
+    }
+
     /// The teams of each side in the order in which their bars are shown, from the top.
     pub fn bars(&self) -> &[Vec<usize>] {
         self.flow.accounts.bars()

@@ -23,6 +23,7 @@ fn interlude_of(game: &Game) -> Interlude {
         is_as_at_start: career.starting_state.is_some(),
         sick_dose: game.world.character(number).sick_dose,
         open_damage: game.shown_health(number) - health(number),
+        displayed_health: Some(game.displayed_health(number)),
     };
     Interlude {
         clock: game.clock(),

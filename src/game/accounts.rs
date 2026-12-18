@@ -8,6 +8,7 @@ use super::lines::Lines;
 use super::panel::HealthPanel;
 use super::{Interlude, TurnRules};
 use crate::character::State;
+use crate::fixed::Fixed;
 use crate::unrecorded::{is_first_display, ACTIVE_FRAMES_AFTER_DISPLAY};
 use crate::world::{Loss, World};
 
@@ -42,6 +43,9 @@ pub struct Accounts {
     pub panel: HealthPanel,
     /// By the number of the character. It is more than the true health by the damage not shown yet.
     shown_health: Vec<i32>,
+    /// What the panel shows of each one's health, by the number of the character. It follows
+    /// `shown_health` a tenth of the way at a time.
+    displayed: Vec<Fixed>,
     /// The true health when last looked at.
     seen_health: Vec<i32>,
     /// The largest single loss of health since the latest turn began.
@@ -72,6 +76,7 @@ impl Accounts {
         let nobody_is_out = vec![false; teams];
         Accounts {
             panel: HealthPanel::default(),
+            displayed: health.iter().map(|&points| Fixed::from_pixels(points)).collect(),
             shown_health: health.clone(),
             seen_health: health,
             worst_loss: None,
@@ -92,9 +97,17 @@ impl Accounts {
         let health = health_of_all(world);
         let open_damage = interlude.characters.iter().map(|character| character.open_damage);
         let places: Vec<_> = interlude.teams.iter().map(|team| team.bar_place).collect();
+        let shown_health: Vec<i32> =
+            health.iter().zip(open_damage).map(|(now, open)| now + open).collect();
+        let displayed = interlude
+            .characters
+            .iter()
+            .zip(&shown_health)
+            .map(|(past, &points)| past.displayed_health.unwrap_or(Fixed::from_pixels(points)));
         Accounts {
             panel: HealthPanel::midway(),
-            shown_health: health.iter().zip(open_damage).map(|(now, open)| now + open).collect(),
+            displayed: displayed.collect(),
+            shown_health,
             seen_health: health,
             worst_loss: interlude.worst_loss,
             is_sickness: false,
@@ -115,6 +128,10 @@ impl Accounts {
 
     pub fn shown_health(&self, number: usize) -> i32 {
         self.shown_health[number]
+    }
+
+    pub fn displayed_health(&self, number: usize) -> Fixed {
+        self.displayed[number]
     }
 
     pub fn bars(&self) -> &[Vec<usize>] {
@@ -145,6 +162,9 @@ impl Accounts {
 
     /// Follows in every frame what happens to everybody's health. Only damage waits to be shown.
     pub fn watch(&mut self, world: &World) {
+        for (displayed, &points) in self.displayed.iter_mut().zip(&self.shown_health) {
+            *displayed = moved_toward(*displayed, Fixed::from_pixels(points));
+        }
         let health = health_of_all(world);
         for (number, (&now, &before)) in health.iter().zip(&self.seen_health).enumerate() {
             self.shown_health[number] += (now - before).max(0);
@@ -248,6 +268,18 @@ impl Accounts {
             || is_first_display(self.has_displayed)
             || hurt.iter().any(|character| character.state == State::Drowning)
             || team_hurt_most.is_some_and(has_health)
+    }
+}
+
+/// One frame of the shown health on its way to the goal: a tenth of the way, nearly, and the last bit
+/// of less than a point at once (09, part 4, question 130).
+fn moved_toward(displayed: Fixed, goal: Fixed) -> Fixed {
+    let part = |value: Fixed, share: i64| (i64::from(value.units()) * share).div_euclid(65536);
+    let moved = part(goal, 6553) + part(displayed, 58982);
+    if (moved - i64::from(goal.units())).abs() < 65536 {
+        goal
+    } else {
+        Fixed::from_units(moved as i32)
     }
 }
 

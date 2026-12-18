@@ -51,6 +51,8 @@ pub struct CharacterPast {
     pub is_as_at_start: bool,
     /// Health that it has lost and the game has not shown yet.
     pub open_damage: i32,
+    /// What the panel shows of its health, which may still be on its way. `None`: all that is shown.
+    pub displayed_health: Option<Fixed>,
     /// The health that a sickness takes from it before each turn.
     pub sick_dose: i32,
 }

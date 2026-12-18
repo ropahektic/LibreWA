@@ -84,6 +84,26 @@ fn damage_to_a_bystander_pauses_the_turn_until_it_has_been_shown_for_100_frames(
 }
 
 #[test]
+fn the_shown_health_moves_a_tenth_of_the_way_from_the_frame_after_the_display() {
+    let mut game = in_turn(&[0, 1]);
+    hurt(&mut game, 1, 25);
+    let shown = frames_until(game, |game| game.shown_health(1) == 75).1;
+    assert_eq!(shown.displayed_health(1).units(), 6553600);
+    let mut settled = frames_until(shown, |game| game.displayed_health(1).units() == 4915200).1;
+    // The recorded steps of 09, part 4, from 75 points to 50.
+    hurt(&mut settled, 1, 25);
+    let mut moving = frames_until(settled, |game| game.shown_health(1) == 50).1;
+    assert_eq!(moving.displayed_health(1).units(), 4915200);
+    let mut steps = Vec::new();
+    while moving.displayed_health(1) != Fixed::from_pixels(50) {
+        moving = moving.advance(&NOTHING);
+        steps.push(moving.displayed_health(1).units());
+    }
+    assert_eq!(&steps[..3], [4751300, 4603791, 4471033]);
+    assert_eq!((steps.len(), steps[29]), (31, 3345756));
+}
+
+#[test]
 fn after_the_turn_comes_the_damage_then_one_death_after_the_other_and_then_the_next_turn() {
     let mut game = in_later_turn(&[0, 1, 1, 1]);
     hurt(&mut game, 1, 100);

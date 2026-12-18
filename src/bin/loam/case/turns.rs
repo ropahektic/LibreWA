@@ -175,6 +175,8 @@ impl Settings<'_> {
             is_as_at_start: self.number(&key("start_state"))? > 0,
             open_damage: open_damage.pixel(),
             sick_dose: self.number(&key("sick_dose"))?,
+            // Row 0 tells that: see the flow.
+            displayed_health: None,
         })
     }
 

@@ -9,7 +9,7 @@ use crate::columns::{word_for_weapon, Prediction, Row};
 use crate::grave_columns::grave_value;
 use crate::projectile_columns::projectile_value;
 use loam::game::Stroke;
-use loam::{Bodies, Fixed, Game, Orders, Phase, Projectile, TeamInput, Weapon};
+use loam::{Bodies, Game, Orders, Phase, Projectile, TeamInput, Weapon};
 
 pub const MILLISECONDS_PER_FRAME: i32 = 20;
 
@@ -189,7 +189,7 @@ impl Start<'_> {
             "list_index" => character.place_in_order,
             // Nothing in the rules of the turn locks a character.
             "input_lock" => 0,
-            "shown_health" => Fixed::from_pixels(game.shown_health(number)).units(),
+            "shown_health" => game.displayed_health(number).units(),
             _ => return None,
         };
         Some(number.to_string())
