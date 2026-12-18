@@ -40,10 +40,39 @@ pub enum Sequel {
     Retreat { at_least: i32 },
 }
 
+/// Whether the use of a weapon ends the attack, as 10 lists it ("Which weapons end the attack"). The
+/// tools that move the character and the pick leave the turn as it is; the jump-to ends it at once;
+/// everything that hurts ends it after a retreat, a weapon with several shots after the last one.
+/// `None` for a weapon that the list does not name.
+fn listed_sequel(weapon: Weapon) -> Option<Sequel> {
+    use Weapon as W;
+    let sequel = match weapon {
+        W::None | W::Rope | W::SpringRope | W::Glider | W::Thruster | W::PickCharacter => {
+            Sequel::TurnGoesOn
+        }
+        W::JumpTo => Sequel::TurnEnds,
+        W::Thrown(_)
+        | W::Trap
+        | W::TwinGun
+        | W::Burst(_)
+        | W::Arrow
+        | W::Swing
+        | W::Uppercut
+        | W::Chop
+        | W::Cutter
+        | W::Borer
+        | W::Beam
+        | W::Strike(_) => Sequel::Retreat { at_least: 0 },
+        W::JumpWeapon | W::Described(_) | W::Other => return None,
+    };
+    Some(sequel)
+}
+
 impl TurnRules {
+    /// The settings' own entry first, then 10's list.
     pub(super) fn sequel_of(&self, weapon: Weapon) -> Sequel {
-        let entry = self.sequels.iter().find(|(of, _)| *of == weapon);
-        entry.map_or_else(|| usual_sequel(weapon), |&(_, sequel)| sequel)
+        let entry = self.sequels.iter().find(|(of, _)| *of == weapon).map(|&(_, sequel)| sequel);
+        entry.or_else(|| listed_sequel(weapon)).unwrap_or_else(|| usual_sequel(weapon))
     }
 
     /// The length of the retreat after a use. `None` if the turn simply goes on.
@@ -63,5 +92,35 @@ impl TurnRules {
     /// The number of the side a team plays on.
     pub(super) fn side_of(&self, team: usize) -> usize {
         self.sides.get(team).copied().unwrap_or(team)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::weapon_record::BIG_BOUNCER;
+
+    #[test]
+    fn the_tools_that_move_a_character_leave_the_turn_as_it_is() {
+        let rules = TurnRules {
+            turn_time: 0,
+            retreat_time: 0,
+            rope_retreat_time: 0,
+            start_wait: 0,
+            use_freezes_clock: false,
+            hurt_keeps_turn: false,
+            sequels: vec![(Weapon::Glider, Sequel::TurnEnds)],
+            sides: Vec::new(),
+        };
+        for tool in [Weapon::SpringRope, Weapon::Thruster, Weapon::PickCharacter] {
+            assert_eq!(rules.sequel_of(tool), Sequel::TurnGoesOn);
+        }
+        assert_eq!(rules.sequel_of(Weapon::JumpTo), Sequel::TurnEnds);
+        let retreat = Sequel::Retreat { at_least: 0 };
+        for weapon in [Weapon::Thrown(BIG_BOUNCER), Weapon::Beam, Weapon::Swing, Weapon::Other] {
+            assert_eq!(rules.sequel_of(weapon), retreat);
+        }
+        // The settings come first.
+        assert_eq!(rules.sequel_of(Weapon::Glider), Sequel::TurnEnds);
     }
 }

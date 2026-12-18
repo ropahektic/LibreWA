@@ -39,15 +39,11 @@ pub(crate) fn is_key(controls: &Controls, selection: Option<&Selection>) -> bool
         || Controls { fire_release: false, setting: false, ..*controls } != Controls::NONE
 }
 
-/// What follows the use of a weapon for which the settings say nothing. All weapons that do damage end
-/// the attack part of the turn. Nobody says which of the described ones do none, nor how long a retreat
-/// any weapon has of its own.
-pub(crate) fn usual_sequel(weapon: Weapon) -> Sequel {
-    match weapon {
-        Weapon::None | Weapon::Rope | Weapon::PickCharacter => Sequel::TurnGoesOn,
-        Weapon::JumpTo => Sequel::TurnEnds,
-        _ => Sequel::Retreat { at_least: 0 },
-    }
+/// What follows the use of a weapon that neither the settings nor 10's list ("Which weapons end the
+/// attack") name: an `other` weapon, or the one used in a jump. Taken to end the attack, as nearly every
+/// weapon does. Nor does anybody say how long a retreat any weapon has of its own.
+pub(crate) fn usual_sequel(_weapon: Weapon) -> Sequel {
+    Sequel::Retreat { at_least: 0 }
 }
 
 /// How long the retreat after a use from the rope is. Whether the setting for that is the least length or
