@@ -230,11 +230,25 @@ fn put_in_place(world: &mut World, case: &Case, values: &[String]) -> Result<(),
     let mut projectiles: Vec<Projectile> = whole_row.projectile()?.into_iter().collect();
     projectiles.extend(whole_row.pieces(&known_pieces)?);
     let pieces_made = world.bodies.pieces_made();
+    let arrow = whole_row.arrow(shooter(case, values)?)?;
     world.bodies = Bodies::with_places(characters, |number| standings[number], projectiles)
         .with_graves(graves, made)
         .with_traps(traps)
         .with_pieces_made(pieces_made);
+    if let Some(arrow) = arrow {
+        world.bodies = std::mem::take(&mut world.bodies).with_arrow(arrow);
+    }
     Ok(())
+}
+
+/// No column names who has shot what flies. It is the one with the turn, which the shot has not ended yet.
+fn shooter(case: &Case, values: &[String]) -> Result<usize, String> {
+    for (number, row) in character_rows(case, values).enumerate() {
+        if row.number_or("has_turn", 0)? > 0 {
+            return Ok(number);
+        }
+    }
+    Ok(0)
 }
 
 #[cfg(test)]

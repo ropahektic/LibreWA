@@ -135,6 +135,22 @@ fn a_row_learns_who_was_hit_close_once_its_own_frame_has_run() {
 }
 
 #[test]
+fn a_jump_to_goes_to_the_target_as_the_next_row_has_corrected_it() {
+    let aiming = "state aiming weapon jump_to weapon_raised 1 in_right 0 in_target_x 0 \
+        in_target_y 0 target_x 0 target_y 0 jump_progress 0";
+    let put_down = "in_target_x 50 in_target_y 100 in_fire 1";
+    let corrected = "target_x 3932160 target_y 6553600";
+    let mut changes = vec![put_down];
+    changes.extend([corrected; 80]);
+    let rows = after_rows(&[STANDING, aiming], &changes, "state x jump_progress", Mode::Free);
+    let rows = rows.unwrap();
+    assert_eq!(rows[0], "firing 6553600 0");
+    // 21 frames of firing and the frame of entering the jump, then the move in the 51st of the jump.
+    assert_eq!(rows[22 + 49], "jumping_to 6553600 32750");
+    assert_eq!(rows[22 + 50], "jumping_to 3932160 33405");
+}
+
+#[test]
 fn a_weapon_used_in_a_jump_is_named_by_the_row_before() {
     let jumping = "state jumping y 3276800 rest_counter 0 in_right 0 weapon jump_weapon";
     let after = |changes: &[&str], mode| {

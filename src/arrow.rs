@@ -32,7 +32,7 @@ const PART_OF_PUSH: i32 = 4;
 /// So many pixels beside the map or above it, it begins to fall, and twice as fast as others.
 const ASTRAY_BESIDE_MAP: i32 = 64;
 const ASTRAY_ABOVE_MAP: i32 = 2048;
-const GRAVITY_WHEN_ASTRAY: i32 = 2;
+pub const GRAVITY_WHEN_ASTRAY: i32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arrow {

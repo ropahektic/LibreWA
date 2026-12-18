@@ -133,6 +133,23 @@ impl Bodies {
         self
     }
 
+    /// The same bodies and this arrow, in the first place that no character or grave takes.
+    pub fn with_arrow(mut self, arrow: Arrow) -> Bodies {
+        let place_in_order = (1..).find(|&place| !self.is_place_taken(place)).unwrap_or(1);
+        let index = (place_in_order - 1).clamp(0, self.order.len() as i32) as usize;
+        self.order.insert(index, Body::Arrow(Arrow { place_in_order, ..arrow }));
+        self
+    }
+
+    fn is_place_taken(&self, place: i32) -> bool {
+        self.order.iter().any(|body| match body {
+            Body::Character(number) => self.characters[*number].place_in_order == place,
+            Body::Grave(grave) => grave.place_in_order == place,
+            Body::Trap(trap) => trap.place_in_order == place,
+            _ => false,
+        })
+    }
+
     /// Puts the characters in order after they have been given other places. Each of them stays on
     /// its side of everything else.
     pub fn sort_by_place(&mut self) {

@@ -36,6 +36,48 @@ fn a_row_tells_the_rest_clock_of_a_big_bouncer() {
     assert_eq!(read_and_shown(row), Ok(row.to_string()));
 }
 
+/// What a row with these columns says about its arrow, shot by character 3, written back.
+fn arrow_read_and_shown(row: &str, struck: Vec<usize>) -> Result<(Arrow, String), String> {
+    let words = |nth: usize| -> Vec<String> {
+        row.split_whitespace().skip(nth).step_by(2).map(str::to_string).collect()
+    };
+    let (columns, values) = (words(0), words(1));
+    let row = Row { columns: &columns, values: &values, prefix: "" };
+    assert_eq!(row.projectile()?, None);
+    let arrow = row.arrow(3)?.expect("an arrow");
+    let mut world = World::new(Rules::default(), Land::empty(100, 100), Vec::new());
+    world.bodies = Bodies::default().with_arrow(arrow.clone());
+    world.struck = struck;
+    let shown = columns
+        .iter()
+        .map(|column| format!("{column} {}", projectile_value(&world, None, column).unwrap()));
+    Ok((arrow, shown.collect::<Vec<_>>().join(" ")))
+}
+
+#[test]
+fn a_row_tells_all_about_an_arrow_but_the_turn_of_its_outline() {
+    let row = "p_on 1 p_x 100 p_y 200 p_vx 1310320 p_vy 32160 p_in_water 0 p_fuse 0 p_mid_x 0 \
+        p_mid_y 0 p_kind arrow p_gravity 0 p_spent 0 hit_body 0";
+    let (arrow, shown) = arrow_read_and_shown(row, Vec::new()).unwrap();
+    assert_eq!(shown, row);
+    assert_eq!((arrow.shooter, arrow.is_astray), (3, false));
+}
+
+#[test]
+fn an_astray_arrow_falls_twice_as_fast_and_the_first_one_hit_is_shown() {
+    let row = "p_on 1 p_x 100 p_y 200 p_vx 0 p_vy 0 p_in_water 0 p_kind arrow p_gravity 31456";
+    let (arrow, _) = arrow_read_and_shown(row, Vec::new()).unwrap();
+    assert!(arrow.is_astray);
+    let gravity = Rules::default().gravity.times(2).units().to_string();
+    let (_, shown) = arrow_read_and_shown(
+        "p_on 1 p_kind arrow p_x 0 p_y 0 p_vx 0 p_vy 0 \
+        p_in_water 0 p_gravity 1 hit_body 0",
+        vec![2, 0],
+    )
+    .unwrap();
+    assert!(shown.ends_with(&format!("p_gravity {gravity} hit_body 3")), "{shown}");
+}
+
 #[test]
 fn the_generator_is_a_whole_32_bit_number() {
     let random = |value: &str| {

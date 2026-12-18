@@ -2,15 +2,18 @@
 //! nothing flies for.
 
 use crate::columns::Row;
+use loam::arrow::{Arrow, GRAVITY_WHEN_ASTRAY};
 use loam::random::Random;
 use loam::twin_gun::{Impact, Met};
 use loam::weapon_record::LAUNCHER;
 use loam::{Fixed, Projectile, Vector, WeaponRecord, World};
 
+const ARROW_WORD: &str = "arrow";
+
 impl Row<'_> {
     /// The projectile at the start of the row's frame, if there is one.
     pub fn projectile(&self) -> Result<Option<Projectile>, String> {
-        if !self.has("p_on") || !self.flag("p_on")? {
+        if !self.has("p_on") || !self.flag("p_on")? || self.has_arrow()? {
             return Ok(None);
         }
         let record = self.projectile_record()?;
@@ -33,6 +36,29 @@ impl Row<'_> {
             walk: None,
             owner: None,
             piece_number: None,
+        }))
+    }
+
+    /// Whether the row's projectile is an arrow, which is a body of its own kind.
+    fn has_arrow(&self) -> Result<bool, String> {
+        Ok(self.has("p_kind") && self.text("p_kind")? == ARROW_WORD && self.flag("p_on")?)
+    }
+
+    /// The arrow at the start of the row's frame, if there is one. `shooter` is the character that the
+    /// case has shot it: no column names it.
+    pub fn arrow(&self, shooter: usize) -> Result<Option<Arrow>, String> {
+        if !self.has_arrow()? {
+            return Ok(None);
+        }
+        Ok(Some(Arrow {
+            shooter,
+            position: Vector::new(self.fixed("p_x")?, self.fixed("p_y")?),
+            velocity: Vector::new(self.fixed("p_vx")?, self.fixed("p_vy")?),
+            in_water: self.flag("p_in_water")?,
+            is_astray: self.number_or("p_gravity", 0)? != 0,
+            // A spent arrow does not live to see the next row.
+            touched: None,
+            place_in_order: 0,
         }))
     }
 
@@ -66,6 +92,9 @@ impl Row<'_> {
 /// The value of a column of what is shot, or `None` if `column` is not one. `flown` is the projectile as it
 /// was when its flight of this frame ended, also if it then went off.
 pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str) -> Option<String> {
+    if let Some(value) = arrow_value(world, column) {
+        return Some(value);
+    }
     let projectile = world.projectiles().find(|projectile| projectile.piece_number.is_none());
     let shown = |value: fn(&Projectile) -> i32| projectile.map_or(0, value);
     // At most one shot leaves in a frame.
@@ -98,6 +127,36 @@ pub fn projectile_value(world: &World, flown: Option<&Projectile>, column: &str)
         "shot_x" => shown_impact(|impact| impact.place.x.units()),
         "shot_y" => shown_impact(|impact| impact.place.y.units()),
         _ => return None,
+    };
+    Some(number.to_string())
+}
+
+/// The value of a column of the arrow, or `None` if the column is not one of its own and no arrow is there
+/// to show. An arrow has no fuse and no middle of its flight to show.
+fn arrow_value(world: &World, column: &str) -> Option<String> {
+    let number = match column {
+        "hit_body" => world.struck.first().map_or(0, |&number| number as i32 + 1),
+        "p_gravity" | "p_spent" => match world.bodies.arrows().next() {
+            Some(arrow) if column == "p_gravity" && arrow.is_astray => {
+                world.rules.gravity.times(GRAVITY_WHEN_ASTRAY).units()
+            }
+            Some(arrow) if column == "p_spent" => arrow.touched.is_some().into(),
+            _ => 0,
+        },
+        _ => {
+            let arrow = world.bodies.arrows().next()?;
+            match column {
+                "p_kind" => return Some(ARROW_WORD.to_string()),
+                "p_on" => 1,
+                "p_x" => arrow.position.x.units(),
+                "p_y" => arrow.position.y.units(),
+                "p_vx" => arrow.velocity.x.units(),
+                "p_vy" => arrow.velocity.y.units(),
+                "p_in_water" => arrow.in_water.into(),
+                "p_fuse" | "p_mid_x" | "p_mid_y" => 0,
+                _ => return None,
+            }
+        }
     };
     Some(number.to_string())
 }

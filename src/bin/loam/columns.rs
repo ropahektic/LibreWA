@@ -49,7 +49,7 @@ const WEAPON_WORDS: [(Weapon, &str); 12] = [
 
 /// The columns of a character that a case gives, by their plain names: its input, and what the turn
 /// around it has decided. The simulation goes by them and does not predict them.
-const GIVEN: [&str; 34] = [
+const GIVEN: [&str; 40] = [
     "spring_rest",
     "list_index",
     "weapon",
@@ -80,11 +80,19 @@ const GIVEN: [&str; 34] = [
     "in_idle_restart",
     "fuse_setting",
     "bounce_high",
+    "in_target_x",
+    "in_target_y",
+    "beam_shape",
+    // Where the target point really is: how the game finds a free place for it is open (10, Block T).
+    "target_x",
+    "target_y",
     // These belong to nobody. Only a case with whole turns in it has what the two clocks go by.
     "wind",
     "gravity_now",
     "turn_clock",
     "retreat_clock",
+    // The arrow's turned outline: the outlines and the arithmetic of the turn are open (10, Block A).
+    "p_turn",
 ];
 
 /// Whether a case gives this column, called by its plain name. Only runs with the columns of a rope have
@@ -199,11 +207,11 @@ impl<'a> Row<'a> {
             wait_before_shot: frames_to_shot.unwrap_or(0),
             shots_left: self.number_or("gun_shots_left", 0)?,
             wait_after_shot: 0,
-            target: None,
+            target: self.target()?,
             beam_picture: 0,
             strike_direction: Facing::Right,
             herd_size: 1,
-            jump_progress: Fixed::ZERO,
+            jump_progress: Fixed::from_units(self.number_or("jump_progress", 0)?),
             thruster: Thruster {
                 fuel: Fixed::from_units(self.number_or("thrust_fuel", 0)?),
                 side: Fixed::from_units(self.number_or("thrust_side", 0)?),
@@ -215,6 +223,22 @@ impl<'a> Row<'a> {
             weapon_in_use: self.weapon_in_use()?,
             rope: self.rope_gear()?,
         })
+    }
+
+    /// The place that the character's tool goes by, as the game has corrected it. 0 stands for none.
+    fn target(&self) -> Result<Option<Vector>, String> {
+        let (x, y) = (self.number_or("target_x", 0)?, self.number_or("target_y", 0)?);
+        Ok((x != 0 || y != 0).then(|| Vector::new(Fixed::from_units(x), Fixed::from_units(y))))
+    }
+
+    /// The point that the player puts down in this row's frame, in whole pixels. How the game moves it to a
+    /// free place is open (10, Block T), so where the next row tells the corrected point, that is the one.
+    fn put_down_target(&self, next_row: &Row) -> Result<Option<Vector>, String> {
+        let (x, y) = (self.number_or("in_target_x", 0)?, self.number_or("in_target_y", 0)?);
+        if x == 0 && y == 0 {
+            return Ok(None);
+        }
+        Ok(Some(next_row.target()?.unwrap_or(Vector::ZERO.offset_pixels(x, y))))
     }
 
     /// What a digging tool has done so far. These columns are carried over from the case.
@@ -407,7 +431,7 @@ impl<'a> Row<'a> {
     ) -> Result<Orders, String> {
         let rope_run = self.describes_rope();
         let armed_row = self.armed_row(row_before, others)?;
-        let controls = self.controls()?;
+        let controls = Controls { target: self.put_down_target(next_row)?, ..self.controls()? };
         let turn_starts = self.turn_start(next_row, &controls)?;
         let (armed_row, raising_row) =
             if self.game_selects(turn_starts)? { (next_row, next_row) } else { (armed_row, self) };
@@ -499,6 +523,7 @@ impl Prediction<'_> {
             "clock_kind" => return Some(shown_clock(character).0.to_string()),
             "clock" => shown_clock(character).1,
             "gun_shots_left" => character.shots_left,
+            "jump_progress" => character.jump_progress.units(),
             "thrust_fuel" => character.thruster.fuel.units(),
             "thrust_side" => character.thruster.side.units(),
             "thrust_up" => character.thruster.up.units(),
