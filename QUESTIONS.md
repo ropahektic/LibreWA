@@ -2,7 +2,7 @@
 
 Nothing listed here is patched around in the code. All cases of 1a, 1b, 1c, 1e, 1g, 2a, 2b-settle and
 4a-bouncer are exact. Those of 4b-twin-gun are exact but for y003 (143). Those of 3a-flow are not
-(121 to 133, 145, 146 and 159 to 161).
+(121 to 133, 145, 146 and 159 to 161). Those of 4c-arrow and 4d-tools neither (162, 163, 139 and 140b).
 
 ## Open
 
@@ -69,6 +69,15 @@ No rule yet. The code does what is written here:
      target. Do the target keys come in the export, as `in_setting` will?
 160. **A display two frames late**: f012 shows its display at row 37; the code at row 35 (see 132). The later order of
      dying (row 136) follows from it.
+162. **The arrow's two shots** (4c). 10 says `gun_shots_left` counts them. In every 4c row it is 0, also before the
+     press, and the code then refuses the press: none of the 13 runs fires. Yet five runs keep the arrow after the shot
+     (j003, j006, j007, j009, j012: aiming, weapon `arrow`), as with a shot left, and the eight others put it away.
+     Can the column carry the count? With it filled in by hand (2 or 1 before the press, from the weapon after the
+     shot; in a copy only), 4 of 13 are exact, and the rest is 163 and 139.
+163. **When an arrow's hit shows.** In j002, j003, j005, j006, j007 and j012 the hit character shows the push and
+     `blown` already in its `mid_` columns, which 05 and 07 take before every behaviour step. 10 has the hit in the
+     arrow's behaviour step (step 5 or 6), which is where the code has it. Does a contact with a character in the
+     arrow's physics pass hit it there and then?
 161. **A body that throws another when its fuse ends**: f031 row 2034 and f033 row 2729. A body of an `other` weapon lies
      still until its fuse is 0, and in the next frame it flies off with the fuse 8980. The code ends it. Which weapon is
      it, and what is the rule?
@@ -86,11 +95,18 @@ is answered:
 138. **Block G, the twin gun**: selecting the gun again between the shots loads it with 2 shots. In the corners of the
      doubled box the damage would be below 0; it is 0.
 139. **Block A, the arrow**: the 32 outlines and the 32 pictures are missing. The code has a single pixel for both. A
-     contact with a character in the physics pass hits that character.
+     contact with a character in the physics pass hits that character. The 4c runs show what the pixel misses: in j004,
+     j009 and j011 the arrow hits one frame before the code's, from 7.5 px in front of the character (j004 frame 13726).
+     `p_turn` gives the index of the outline, but not its shape.
 140. **Block T, the tools**:
      (a) The search for a free place for jump-to: only the point itself will do. "Free" looks at land, not at other characters.
      (b) "The landing check of 03 runs there": which rule is that? Here the next physics pass holds the character or lets it
-     fall, and a fall ends the use as it ends a shot.
+     fall, and a fall ends the use as it ends a shot. The 4d runs (2026-12-18-03) show something else, in all 52: from the
+     move on, `rest_counter` is 0 and the character does not move at all until it stands in the 101st frame; the fall
+     into the air comes only in the frame after that (u006 rows 74 to 125). The code differs exactly there: 37 runs
+     show `rest_counter` 1 on the ground, 12 fall at once. With no physics pass in `jumping_to` all 52 are exact, in
+     step and free. Is that the rule? It is not in the code until you say so.
+     (e) Every target of 4d stays where it was put down (52 of 52), as the code has it.
      (c) The 19 pictures of the beam. Whoever runs the game has to give them; without them no beam fits.
      (d) Putting down a target counts as a key that ends the start wait. The target stays when another weapon is selected.
 141. **Block M, the movement tools**:
@@ -250,22 +266,18 @@ is answered:
      meets land and characters" holds otherwise.
 
 157. **The close-hit cases** (4h, message 2026-12-17-19). The hits themselves are right in every run (`hit_close`,
-     push, damage, state).
-     (a) **The fall-hurt value after a close hit.** On the row after the hit every struck character has
-     `fall_hurt_gate` 50 (all 20 swing hits and the three uppercut runs: h002 to h013, h015 to h020, h022, h025, h026).
-     08, "The fall-hurt value after a standing start", lists what sets it, and a close hit is not there ("a blast
-     does not set it, a knock does not"). Does a close hit set it to the settings' value?
-     (b) **The state while chopping.** From the row after the press the chopper's `state` is `other` (h021, h023, h024,
-     h027, h028); the code shows firing, as for the launcher. Which word, and does it change before the hit?
-     (c) **Up or down in the frame of a swing's press.** h014, frame 1393: up and fire in the same frame; the aim stays
-     51200, the code moves it to 51712 as the launcher does in its charging (06; question 33). Does a press that fires
-     at once ignore the aim keys of its frame?
+     push, damage, state). (a), (b) and (e) are answered by the specs of 2026-12-18; 24 of 28 runs are exact now.
+     (c) **Up or down in the frame of a swing's press.** 10 now says that they do not move the aim, "the same for every
+     weapon that fires at once from the press". But the twin gun's runs do move it in the press frame (4b, y019 frame
+     1858 and y020 frame 11426: aim 25600 to 25088 and to 26112, exact now), and in h014 the swing's aim stays also in
+     the frame after the press (frame 1394, firing, up still held), where the code moves it. Which weapons, and which
+     frames? The code still moves the aim, so 4b stays exact.
+     (f) **The uppercut's own user.** h022, h025 and h026: the character that uses the uppercut shows `fall_hurt_gate` 50
+     from its take-off frame (h025 frame 1104). 08's list names only the struck characters. Does the take-off set it?
      (d) **`hit_close` where no close hit can be.** h019, frame 2595: c2, standing, is marked hit while nobody swings (the
      swinger is in after_shot; c0, hit before, tumbles nearby; c2 does not move). h025, frame 1163: c1, sliding and 120
      px away from the uppercut, is marked hit in the frame its fall check makes it tumbling. What does the column
      count there?
-     (e) **Water damping.** The 4h cases carry no `c<k>_water_damping`, so the code takes 52428 (53). The drownings show
-     another value (h004: 719341 to 560854, 51097 / 65536). Can the cases carry the key, as 2b does?
 
 158. **More Block P cases** (4f again, message 2026-12-17-20).
      (a) **The fuse setting.** The 4f files have no `c<k>_fuse_setting` and no `c<k>_bounce_high`, which the README
@@ -289,6 +301,14 @@ is answered:
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
+
+By the specs of 2026-12-18 (08 and 10, with message 2026-12-18-03):
+
+- 157a, **the fall-hurt value after a close hit**: 08, "Every kind of hit, and k". The swing and the uppercut set it,
+  the chop does not.
+- 157b, **the state while chopping**: 10, "The chop": `chopping`. The runs show firing in the press frame and chopping
+  from the next one, which the code now does with the same frames as before.
+- 157e, **water damping in 4h**: the cases carry `c<k>_water_damping`.
 
 By message 2026-12-18-01 (the specs 03, 08, 09 and 10):
 
