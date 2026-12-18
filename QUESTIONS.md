@@ -214,6 +214,12 @@ is answered:
      takes the 36 frames more?
      (c) The code pauses in the same way after the first arrow. Nothing recorded shows that yet.
 
+154. **Settings on the play page** (message 2026-12-18-02):
+     (a) The herd's size: 10, Block W, says `in_herd` is chosen before the use, not its range. The page offers 1 to 10.
+     (b) The beam's shapes and the cutters' outlines are not specified; the page has placeholder shapes (5 beams of
+     slopes -1 to 1, discs for the cuts). Beam and cut damage on the page follows those, not the game's.
+     (c) The tool to pick a character is left out at practice, as there is only one player character.
+
 A case with `aim_fold_rule` on is refused, because 04 does not cover it.
 
 ## Answered
