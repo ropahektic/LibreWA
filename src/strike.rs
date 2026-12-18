@@ -110,6 +110,11 @@ impl Plane {
         }
     }
 
+    /// Where it is: high above the map, at the height of its drops.
+    pub fn position(&self) -> Vector {
+        Vector::new(self.x, HEIGHT)
+    }
+
     /// One frame of its flight. Returns the drop it makes, if any.
     pub fn fly(&mut self, frame: i32) -> Option<Projectile> {
         if frame < self.first_frame {

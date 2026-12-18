@@ -21,6 +21,17 @@
             border-radius: 6px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; }
   #message { position: fixed; top: 40%; width: 100%; text-align: center; font-size: 20px;
              font-weight: 600; pointer-events: none; }
+  #arms { left: auto; right: 12px; top: 64px; width: 250px; max-height: calc(100% - 260px);
+          display: flex; flex-direction: column; gap: 6px; }
+  #weapons { overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+  #weapons button { width: 100%; display: flex; justify-content: space-between; gap: 8px;
+                    padding: 1px 6px; border: 0; background: none; text-align: left; cursor: pointer; }
+  #weapons button:hover { background: #0000000d; }
+  #weapons .chosen button { background: #d9772b40; font-weight: 600; }
+  #weapons .proof { font-size: 11px; color: #6d7471; white-space: nowrap; }
+  #weapons .proven .proof { color: #3c6e47; }
+  #settings { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; }
+  #settings p { grid-column: 1 / -1; margin: 0; font-size: 12px; }
   #recording { top: 64px; width: min(520px, calc(100% - 48px)); }
   #recording textarea { width: 100%; height: 220px; box-sizing: border-box;
                         font: 12px/1.4 ui-monospace, Consolas, monospace; }
@@ -51,14 +62,36 @@
   <button id="close-recording" type="button">Close</button>
 </div>
 
+<div class="panel" id="arms">
+  <strong>Weapons and tools</strong>
+  <ul id="weapons"></ul>
+  <div id="settings">
+    <label for="fuse" data-need="1">Fuse</label>
+    <select id="fuse" data-need="1">
+      <option value="1">1 s</option><option value="2">2 s</option><option value="3" selected>3 s</option>
+      <option value="4">4 s</option><option value="5">5 s</option>
+    </select>
+    <label for="bounce" data-need="2">Bounce</label>
+    <select id="bounce" data-need="2"><option value="low" selected>low</option><option value="high">high</option></select>
+    <label for="direction" data-need="8">Strike</label>
+    <select id="direction" data-need="8"><option value="right" selected>to the right</option><option value="left">to the left</option></select>
+    <label for="beam" data-need="16">Beam</label>
+    <select id="beam" data-need="16"></select>
+    <label for="herd" data-need="32">Herd</label>
+    <input id="herd" data-need="32" type="number" min="1" max="10" step="1" value="1">
+    <p data-need="4">Click the map to put the target point down.</p>
+  </div>
+</div>
+
 <div class="panel" id="keys">
   <dl>
     <dt>Left / Right</dt><dd>walk; push on the rope</dd>
     <dt>Up / Down</dt><dd>aim; reel the rope in and out</dd>
-    <dt>Space</dt><dd>rope: shoot, let go, and shoot again in the air<br>launcher: hold for power, let go to shoot</dd>
-    <dt>Enter</dt><dd>jump; on the rope: drop the launcher</dd>
+    <dt>Space</dt><dd>rope: shoot, let go, and shoot again in the air<br>other weapons: use; hold for power where it has some</dd>
+    <dt>Enter</dt><dd>jump; on the rope: drop what is in hand</dd>
     <dt>Backspace</dt><dd>jump straight up (twice: a higher back jump)</dd>
-    <dt>Tab</dt><dd>switch between rope and launcher</dd>
+    <dt>Tab / Shift+Tab</dt><dd>next / previous weapon, or pick one in the list</dd>
+    <dt>Click</dt><dd>target point, for weapons that take one; a strike comes at once</dd>
     <dt>R</dt><dd>restart</dd>
     <dt>+ / - or wheel</dt><dd>zoom</dd>
     <dt>0</dt><dd>true size: a pixel of the map is a pixel of the screen</dd>

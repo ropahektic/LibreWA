@@ -79,9 +79,14 @@ impl Cloud {
         frame % SICKENING_FRAMES == 0
     }
 
+    /// How far it reaches, in whole pixels across and down together.
+    pub fn reach(&self) -> i32 {
+        GROWTH * self.age / LIFETIME + LEAST_REACH
+    }
+
     /// Whether somebody at `position` is inside it, counted in whole pixels.
     pub fn reaches(&self, position: Vector) -> bool {
-        let reach = GROWTH * self.age / LIFETIME + LEAST_REACH;
+        let reach = self.reach();
         let across = (position.x.pixel() - self.position.x.pixel()).abs();
         let down = (position.y.pixel() - self.position.y.pixel()).abs();
         across + down <= reach

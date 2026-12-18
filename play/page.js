@@ -28,7 +28,16 @@ const COLOURS = {
   sky: "#b9d3dc", water: "#4f7f95", rope: "#5a3d22", shot: "#8a5a2c", sight: "#b3261e",
   body: "#d9772b", target: "#6a5fa8", beaten: "#8f9493", eye: "#23302f", projectile: "#2e2b28",
   blast: "#f2b84b", power: "#b3261e", grave: "#6d7471",
+  walker: "#3c6e47", trap: "#5b4a7a", keg: "#9c3d2e", flame: "#e8641c", plane: "#56606b",
+  box: "#c9a24a", cloud: "#7fa35a",
 };
+// The numbers are those of `Kind` in play/src/picture.rs.
+const KINDS = {
+  shot: 0, walker: 1, trap: 2, keg: 3, arrow: 4, flame: 5, plane: 6, box: 7, cloud: 8, impact: 9,
+  target: 10,
+};
+// The camera goes after these while the player only watches.
+const FOLLOWED = [KINDS.shot, KINDS.walker, KINDS.arrow];
 const EARTH = [122, 92, 66];
 const GRASS = [94, 133, 72];
 const GRASS_DEPTH = 3;
@@ -52,6 +61,8 @@ let zoom = 1;
 let lastTime = null;
 let timeOwed = 0;
 let lastDrawn = null;
+// Where the last picture put the map on the drawing area, for clicks to find their pixel.
+let drawnAt = { left: 0, top: 0, scale: 1 };
 
 // ---- Reading what the simulation leaves in its memory ----
 
@@ -72,7 +83,7 @@ function readPicture() {
   const takeList = (takeItem) => Array.from({ length: take() }, takeItem);
   return {
     frame: take(),
-    hasLauncher: take() === 1,
+    weapon: take(),
     power: pixels(take()),
     speed: takePlace(),
     sight: takePlace(),
@@ -83,7 +94,7 @@ function readPicture() {
       rotationBefore: take(), rotation: take(), facing: take(), health: take(),
       framesDying: take(),
     })),
-    projectiles: takeList(() => ({ before: takePlace(), now: takePlace() })),
+    things: takeList(() => ({ kind: take(), size: take(), before: takePlace(), now: takePlace() })),
     blasts: takeList(() => ({ center: takePlace(), radius: take(), age: take() })),
     graves: takeList(() => ({ before: takePlace(), now: takePlace() })),
     joints: Array.from({ length: (numbers.length - next) / 2 }, takePlace),
@@ -102,6 +113,7 @@ async function load() {
   for (let map = 0; map < simulation.map_count(); map++) {
     byId("map").add(new Option(text(simulation.map_name(map)), map));
   }
+  listWeapons();
   startMap();
   listen();
   requestAnimationFrame(showFrame);
@@ -113,19 +125,100 @@ function startMap() {
   simulation.start(Number(byId("map").value), seed);
   simulation.set_rope_reach(Number(byId("rope").value));
   setWind();
+  sendSettings();
   drawWholeLand();
   beginAnew();
+}
+
+// ---- Weapons and their settings ----
+
+// The bits of `weapon_needs` in play/src/lib.rs.
+const NEEDS = { fuse: 1, bounce: 2, target: 4, direction: 8, beam: 16, herd: 32 };
+let shownWeapon = null;
+
+/** One entry per weapon in the arsenal, each with what the recorded cases say of it. */
+function listWeapons() {
+  for (let place = 0; place < simulation.weapon_count(); place++) {
+    const isProven = simulation.weapon_is_proven(place);
+    const entry = document.createElement("li");
+    entry.className = isProven ? "proven" : "";
+    entry.innerHTML = '<button type="button"><span class="name"></span><span class="proof"></span></button>';
+    entry.querySelector(".name").textContent = text(simulation.weapon_name(place));
+    entry.querySelector(".proof").textContent = isProven ? "proven against cases" : "built, hardly tested";
+    entry.querySelector("button").addEventListener("click", (event) => {
+      event.currentTarget.blur();
+      simulation.select_weapon(place);
+    });
+    byId("weapons").append(entry);
+  }
+  for (let shape = 0; shape < simulation.beam_shape_count(); shape++) {
+    byId("beam").add(new Option(`shape ${shape + 1}`, shape));
+  }
+  byId("beam").value = Math.floor(simulation.beam_shape_count() / 2);
+}
+
+/** Marks the weapon in hand and shows only the settings it goes by. */
+function showWeapon(place) {
+  if (place === shownWeapon) return;
+  shownWeapon = place;
+  const entries = byId("weapons").children;
+  for (let other = 0; other < entries.length; other++) {
+    entries[other].classList.toggle("chosen", other === place);
+  }
+  if (place >= 0) entries[place].scrollIntoView({ block: "nearest" });
+  const needs = place < 0 ? 0 : simulation.weapon_needs(place);
+  for (const element of byId("settings").querySelectorAll("[data-need]")) {
+    element.hidden = (needs & Number(element.dataset.need)) === 0;
+  }
+}
+
+function sendThrowSettings() {
+  simulation.set_throw_settings(Number(byId("fuse").value), byId("bounce").value === "high");
+}
+
+function sendStrikeDirection() {
+  simulation.set_strike_direction(byId("direction").value === "left");
+}
+
+function sendBeamShape() {
+  simulation.set_beam_shape(Number(byId("beam").value));
+}
+
+function sendHerdSize() {
+  const size = Math.min(10, Math.max(1, Math.round(Number(byId("herd").value)) || 1));
+  byId("herd").value = size;
+  simulation.set_herd_size(size);
+}
+
+/** A new start forgets what was set; the panel still shows it, so it is sent again. */
+function sendSettings() {
+  sendThrowSettings();
+  sendStrikeDirection();
+  sendBeamShape();
+  sendHerdSize();
+}
+
+/** From a point of the window to a pixel of the map, through the same camera the picture used. */
+function putTarget(event) {
+  if (shownWeapon === null || shownWeapon < 0) return;
+  if ((simulation.weapon_needs(shownWeapon) & NEEDS.target) === 0) return;
+  const density = window.devicePixelRatio || 1;
+  const column = Math.floor((event.offsetX * density - drawnAt.left) / drawnAt.scale);
+  const row = Math.floor((event.offsetY * density - drawnAt.top) / drawnAt.scale);
+  simulation.put_target(column, row);
 }
 
 /** Another rope on the same map. The weapon and the wind stay. */
 function changeRope() {
   simulation.set_rope_reach(Number(byId("rope").value));
+  sendSettings();
   drawWholeLand();
   beginAnew();
 }
 
 function restart() {
   simulation.restart();
+  sendSettings();
   drawWholeLand();
   beginAnew();
 }
@@ -164,6 +257,12 @@ function listen() {
   byId("smooth").addEventListener("change", (event) => event.target.blur());
   byId("wind").addEventListener("input", setWind);
   byId("wind").addEventListener("change", (event) => event.target.blur());
+  const settings = { fuse: sendThrowSettings, bounce: sendThrowSettings, direction: sendStrikeDirection,
+    beam: sendBeamShape, herd: sendHerdSize };
+  for (const id of Object.keys(settings)) {
+    byId(id).addEventListener("change", (event) => { settings[id](); event.target.blur(); });
+  }
+  view.addEventListener("click", putTarget);
   onClick("new-seed", () => {
     byId("seed").value = Math.floor(Math.random() * 1000000);
     startMap();
@@ -186,7 +285,7 @@ function keyDown(event) {
     simulation.key_down(GAME_KEYS[event.code]);
   } else if (event.code === "Tab") {
     event.preventDefault();
-    if (!event.repeat) simulation.switch_weapon();
+    if (!event.repeat) simulation.next_weapon(event.shiftKey ? -1 : 1);
   } else if (event.code === "KeyR" && !event.repeat) {
     restart();
   } else if (event.key === "+" || event.key === "=") {
@@ -292,7 +391,7 @@ function angleBetween(before, now, part) {
 /** What the camera looks after: the player, or a shot or a death that the player only watches. */
 function findFocus(player, picture, part) {
   const isWaiting = simulation.player_only_watches();
-  const shot = picture.projectiles[0];
+  const shot = picture.things.find(({ kind }) => FOLLOWED.includes(kind));
   const dying = picture.characters.find(({ framesDying }) => framesDying > 0);
   if (isWaiting && shot) return { name: "shot", place: placeBetween(shot, part) };
   if (isWaiting && dying) return { name: "death", place: dying.now };
@@ -358,6 +457,7 @@ function draw(picture, part, elapsed) {
   const scale = zoom;
   const left = Math.round(width / 2 - camera.x * scale), top = Math.round(height / 2 - camera.y * scale);
   pen.setTransform(scale, 0, 0, scale, left, top);
+  drawnAt = { left, top, scale };
   pen.imageSmoothingEnabled = false;
   pen.fillStyle = COLOURS.water;
   pen.fillRect(camera.x - width / scale, mapHeight, 2 * width / scale, height / scale + mapHeight);
@@ -373,8 +473,9 @@ function draw(picture, part, elapsed) {
   drawShot(picture, place, part);
   drawSight(picture, place);
   if (isHere(player)) drawCharacter(player, COLOURS.body, part, textSize);
-  for (const projectile of picture.projectiles) drawProjectile(placeBetween(projectile, part));
+  for (const thing of picture.things) drawThing(thing, placeBetween(thing, part));
   for (const blast of picture.blasts) drawBlast(blast, part);
+  showWeapon(picture.weapon);
   writeStatus(picture);
 }
 
@@ -416,6 +517,44 @@ function drawProjectile({ x, y }) {
   pen.ellipse(x, y, 3.5, 2.5, 0, 0, 2 * Math.PI);
   pen.fillStyle = COLOURS.projectile;
   pen.fill();
+}
+
+function fillRect(x, y, width, height, colour) {
+  pen.fillStyle = colour;
+  pen.fillRect(x - width / 2, y - height / 2, width, height);
+}
+
+function fillCircle(x, y, radius, colour, alpha = 1) {
+  pen.globalAlpha = alpha;
+  pen.beginPath();
+  pen.arc(x, y, radius, 0, 2 * Math.PI);
+  pen.fillStyle = colour;
+  pen.fill();
+  pen.globalAlpha = 1;
+}
+
+/** Plain shapes, one for each kind in play/src/picture.rs, about as large as their outlines. */
+function drawThing({ kind, size }, place) {
+  const { x, y } = place;
+  switch (kind) {
+    case KINDS.shot: return drawProjectile(place);
+    case KINDS.walker: return fillRect(x, y - 1, 7, 7, COLOURS.walker);
+    case KINDS.trap: return fillRect(x, y, 7, 5, COLOURS.trap);
+    case KINDS.keg: return fillRect(x, y - 2, 21, 27, COLOURS.keg);
+    case KINDS.arrow: return fillCircle(x, y, 1.5, COLOURS.projectile);
+    case KINDS.flame: return fillCircle(x, y, 2.5, COLOURS.flame);
+    case KINDS.plane: return fillRect(x, y, 30, 6, COLOURS.plane);
+    // Its outline runs from 19 rows above to 9 below, 24 pixels wide.
+    case KINDS.box: return fillRect(x - 0.5, y - 5, 24, 29, COLOURS.box);
+    case KINDS.cloud: return fillCircle(x, y, size, COLOURS.cloud, 0.35);
+    case KINDS.impact: return fillCircle(x, y, 2, COLOURS.blast);
+    case KINDS.target: return drawTargetMark(place);
+  }
+}
+
+function drawTargetMark({ x, y }) {
+  drawLine([[x - 5, y], [x + 5, y]], COLOURS.sight, 1);
+  drawLine([[x, y - 5], [x, y + 5]], COLOURS.sight, 1);
 }
 
 /** A disc that fills the new hole and fades. */
@@ -472,9 +611,10 @@ function drawCharacter(character, colour, part, textSize) {
 function writeStatus(picture) {
   const decimal = (number) => number.toFixed(2).padStart(8);
   const [player] = picture.characters;
-  const mustWait = picture.hasLauncher && !simulation.may_shoot();
+  const weapon = picture.weapon < 0 ? "none" : text(simulation.weapon_name(picture.weapon));
+  const mustWait = weapon !== "rope" && !simulation.may_shoot();
   byId("status").textContent = [
-    `weapon   ${picture.hasLauncher ? "launcher" : "rope"}${mustWait ? " (wait for the last shot)" : ""}`,
+    `weapon   ${weapon}${mustWait ? " (wait for the last shot)" : ""}`,
     `frame    ${String(picture.frame).padStart(8)}`,
     `position ${decimal(player.now.x)} ${decimal(player.now.y)}`,
     `speed    ${decimal(picture.speed.x)} ${decimal(picture.speed.y)}`,

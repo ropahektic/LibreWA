@@ -27,8 +27,11 @@ const SPACE: u64 = 6;
 /// Where the joints of the rope begin in the list of `play/src/picture.rs`, with six characters and
 /// neither a projectile nor a blast nor a grave.
 const JOINTS: usize = 69;
-/// Where the numbers of projectiles, blasts and graves are, as long as all of them are 0.
+/// Where the numbers of things (projectiles and the like), blasts and graves are, as long as all
+/// of them are 0.
 const PROJECTILES: usize = 66;
+/// Kind, size, the place before and the place now.
+const PER_THING: usize = 6;
 const PER_CHARACTER: usize = 9;
 
 struct Page {
@@ -84,6 +87,24 @@ impl Page {
         let start = self.simulation.call(function, &[]).unwrap() as usize;
         let length = self.simulation.call("text_length", &[]).unwrap() as usize;
         String::from_utf8(self.simulation.memory[start..start + length].to_vec()).unwrap()
+    }
+
+    /// Takes the weapon with this name in hand, as a click in the page's list of weapons does.
+    fn take(&mut self, name: &str) {
+        let place = self.place_of(name);
+        self.simulation.call("select_weapon", &[place as u64]);
+    }
+
+    fn place_of(&mut self, name: &str) -> i32 {
+        let count = self.simulation.call("weapon_count", &[]).unwrap();
+        let names: Vec<String> = (0..count)
+            .map(|place| {
+                let start = self.simulation.call("weapon_name", &[place]).unwrap() as usize;
+                let length = self.simulation.call("text_length", &[]).unwrap() as usize;
+                String::from_utf8(self.simulation.memory[start..start + length].to_vec()).unwrap()
+            })
+            .collect();
+        names.iter().position(|other| other == name).expect("the page offers it") as i32
     }
 
     fn picture(&mut self) -> Vec<i32> {
@@ -176,13 +197,15 @@ fn the_page_shows_a_shot_and_its_hole() {
         pixels.iter().map(|&solid| usize::from(solid)).sum::<usize>()
     };
     let whole = count_land(&mut page);
-    page.simulation.call("switch_weapon", &[]);
+    page.take("launcher");
     page.key(SPACE, true);
     page.advance(20);
-    assert_eq!(page.picture()[1..3], [1, 20 * 873]);
+    let launcher = page.place_of("launcher");
+    assert_eq!(page.picture()[1..3], [launcher, 20 * 873]);
     page.key(SPACE, false);
     page.advance(2);
-    assert_eq!((page.picture()[PROJECTILES], page.picture().len()), (1, JOINTS + 4));
+    assert_eq!((page.picture()[PROJECTILES], page.picture().len()), (1, JOINTS + PER_THING));
+    assert_eq!(page.picture()[PROJECTILES + 1], 0, "a shot");
     while page.picture()[PROJECTILES] == 1 {
         page.advance(1);
     }
@@ -198,17 +221,17 @@ fn the_page_shows_a_shot_and_its_hole() {
 /// Shoots the launcher to both sides in the wind, from the ground and from the rope.
 fn shoot(page: &mut Page, variation: usize) {
     page.simulation.call("set_wind", &[1872 * 3]);
-    page.simulation.call("switch_weapon", &[]);
+    page.take("launcher");
     for direction in [RIGHT, LEFT] {
         page.hold(&[direction], 5);
         page.hold(&[UP], 15 + variation);
         page.hold(&[SPACE], 30 + 4 * variation);
         page.advance(200);
     }
-    page.simulation.call("switch_weapon", &[]);
+    page.take("rope");
     page.hold(&[SPACE], 1);
     page.advance(25);
-    page.simulation.call("switch_weapon", &[]);
+    page.take("launcher");
     page.hold(&[ENTER], 1);
     page.advance(60);
 }
@@ -216,7 +239,7 @@ fn shoot(page: &mut Page, variation: usize) {
 #[test]
 fn a_player_that_shoots_itself_dies_and_leaves_a_grave() {
     let mut page = Page::open(1, 0);
-    page.simulation.call("switch_weapon", &[]);
+    page.take("launcher");
     // Straight down. The hills are thick enough for three holes in the same place.
     page.hold(&[DOWN], 70);
     let player = 12;
@@ -333,7 +356,7 @@ fn enter_drops_the_launcher_only_from_an_attached_rope() {
     page.press(SPACE);
     page.wait_for("rope");
     page.hold(&[UP], 50);
-    page.simulation.call("switch_weapon", &[]);
+    page.take("launcher");
 
     page.press(SPACE);
     assert_eq!(page.text("state_name"), "rope_fall");
@@ -356,7 +379,7 @@ fn enter_is_a_jump_again_after_a_fall_from_the_rope() {
     page.press(SPACE);
     page.wait_for("rope");
     page.hold(&[UP], 20);
-    page.simulation.call("switch_weapon", &[]);
+    page.take("launcher");
     page.hold(&[RIGHT], 20);
     page.press(SPACE);
     assert_eq!(page.text("state_name"), "rope_fall");
@@ -396,7 +419,7 @@ fn one_key_does_all_the_roping() {
     page.press(SPACE);
     assert!(page.wait_for("rope") > 0);
 
-    page.simulation.call("switch_weapon", &[]);
+    page.take("launcher");
     page.press(ENTER);
     assert_eq!(page.picture()[PROJECTILES], 1, "the launcher is dropped");
     assert_eq!(page.text("state_name"), "rope");
@@ -408,7 +431,59 @@ fn one_key_does_all_the_roping() {
     assert_eq!(page.picture()[PROJECTILES], 1);
     page.press(SPACE);
     assert!(page.wait_for("rope") > 0);
-    assert_eq!(page.picture()[1], 1, "the launcher is still selected");
+    let launcher = page.place_of("launcher");
+    assert_eq!(page.picture()[1], launcher, "the launcher is still selected");
+}
+
+/// Gives the last use time to settle, so that the next weapon may be taken.
+fn wait_to_shoot(page: &mut Page) {
+    // The shot leaves a frame after the key goes up.
+    page.advance(5);
+    for _ in 0..1500 {
+        if page.simulation.call("may_shoot", &[]) == Some(1) {
+            return;
+        }
+        page.advance(1);
+    }
+    panic!("never free to shoot again, {}", page.text("state_name"));
+}
+
+#[test]
+fn a_recording_from_the_page_keeps_every_weapon_and_setting() {
+    let mut page = Page::open(0, 0);
+    // Away from the water at the edge of the map.
+    page.hold(&[RIGHT], 300);
+    page.take("bouncer");
+    page.simulation.call("set_throw_settings", &[2, 1]);
+    page.hold(&[UP], 10);
+    page.hold(&[SPACE], 40);
+    wait_to_shoot(&mut page);
+    // Used twice in a row: the page has no end of shots.
+    page.hold(&[SPACE], 40);
+    wait_to_shoot(&mut page);
+
+    page.take("beam");
+    page.simulation.call("set_beam_shape", &[1]);
+    page.advance(1);
+    page.take("bomb_strike");
+    page.simulation.call("set_strike_direction", &[1]);
+    page.simulation.call("put_target", &[700, 300]);
+    page.advance(1);
+    wait_to_shoot(&mut page);
+
+    // Last, as here the walkers come back to the player, who stands against a wall.
+    page.take("herd_walker");
+    page.simulation.call("set_herd_size", &[3]);
+    page.hold(&[SPACE], 10);
+    page.advance(100);
+
+    let text = page.text("recording");
+    for words in
+        ["weapon bouncer", "throw 2 high", "herd 3", "beam 1", "strike left", "target 700 300"]
+    {
+        assert!(text.contains(words), "no {words} in\n{text}");
+    }
+    assert_replays(&text, "every-setting.txt");
 }
 
 #[test]
